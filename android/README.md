@@ -1,79 +1,91 @@
-# Spotin for Android (Native Companion Blueprint)
+# Spotin for Android (Native Kotlin + Jetpack Compose)
 
-This directory defines the **native Android** companion app for **Spotin** (mobile/tablet only — **no Android TV** in the initial release scope). It is designed as a genuine **Kotlin + Jetpack Compose + Material 3 + Media3** app — **never a sluggish desktop wrapper** — sharing the same backend (`spotin_db`, Database ID `6b2560ea0007d621f443`) and Obsidian + Electric Cyan / Indigo identity as the web app.
+This directory contains the **native Android** companion app for **Spotin** (`com.spotin.app`) built with **Kotlin + Jetpack Compose + Material 3 + Navigation Compose + Coil + OkHttp** (no WebView wrapper).
 
-> **Mobile Web & APK Parity:** The web app itself is now built to feel like a full mobile app (safe-area edge-to-edge layout, bottom-sheet modals, `44px+` touch targets, `100dvh` height, non-zooming inputs, and `manifest.json`). If you ship an early **Trusted Web Activity (TWA)** / Bubblewrap APK before the native Compose screens are finished, users automatically get that exact full mobile-friendly experience right away—plus **Add to Home Screen** works instantly on both Android and iPhone today.
+It shares the same **Obsidian `#07090F` + Electric Cyan `#22D3EE` / Indigo `#818CF8`** identity and public backend (`spotin_db`, Database ID `6b2560ea0007d621f443`) as the web app, with zero admin keys or hardcoded secrets.
 
-## Tech Stack
+## App Details
 
-- **Language & UI:** Kotlin + Jetpack Compose (Material 3 styled with Spotin's **Obsidian `#07090F` + Electric Cyan `#22D3EE` / Indigo `#818CF8`** dark palette and `#F4F7FB` / `#0284C7` / `#4F46E5` light palette)
-- **Media / Trailers:** AndroidX Media3 (`ExoPlayer`) for official trailers and permitted previews only — zero unauthorized streams
-- **Navigation & Feel:** Material 3 bottom navigation (`Home`, `Watch`, `Nearby`, `Calendar`, `Profile`), edge-to-edge system bars, haptic tap feedback, and `LazyRow`/`LazyColumn` momentum scrolling
-- **Backend:** Appwrite Android SDK connecting to the same `spotin_db` (`6b2560ea0007d621f443`)
-- **Offline Cache:** Room / DataStore for Watchlist, local currency preference, and release calendar cache (never storing passwords, raw session tokens, or precise GPS history)
-- **Distribution:** Direct signed APK via GitHub Releases (`https://github.com/SaiPogiri/spotin/releases/latest/download/spotin.apk`) so `VITE_APK_DOWNLOAD_URL` stays automatic
+- **Application ID:** `com.spotin.app`
+- **Display Name:** Spotin
+- **Version:** `1.0.0` (`versionCode = 1`)
+- **SDK Targets:** `minSdk = 24`, `targetSdk = 35`, `compileSdk = 35`
+- **Bottom Navigation (5 Tabs):**
+  1. **Home** — Live & Happening Now strip (real Cricket & Football scores + today's releases + nearby picks), Featured hero, Trending carousel, and Latest Updates.
+  2. **Watch (Entertainment)** — `All`, `Movies`, `Series`, and `Anime` filters with poster grid and native detail bottom sheet (`View Full Details` opens safe `https://` links in Chrome Custom Tabs).
+  3. **Nearby** — City selector (`All`, `Visakhapatnam`, `Hyderabad`, `Bengaluru`), radius slider, local currency formatting (`₹` / `$` / `€` / `£` via `NumberFormat`), and verification badges.
+  4. **Calendar** — Upcoming releases grouped by **Today**, **This Week**, and **Upcoming**.
+  5. **Profile** — Guest Mode notice, local Watchlist, Terms & Privacy link, and app version.
 
 ## Project Structure
 
 ```text
 android/
+├── settings.gradle.kts
+├── build.gradle.kts
+├── gradle.properties
+├── gradlew / gradlew.bat
+├── gradle/wrapper/gradle-wrapper.properties
 ├── app/
 │   ├── build.gradle.kts
+│   ├── proguard-rules.pro
 │   └── src/main/
 │       ├── AndroidManifest.xml
-│       ├── java/com/spotin/app/
-│       │   ├── SpotinApplication.kt
-│       │   ├── MainActivity.kt          # Edge-to-edge host + bottom navigation
-│       │   ├── data/
-│       │   │   ├── AppwriteClient.kt    # Shared spotin_db client (public IDs only)
-│       │   │   ├── CatalogRepository.kt # Movies, series, anime, news, schedules
-│       │   │   ├── NearbyRepository.kt  # City picks, offers, optional session location
-│       │   │   ├── WatchlistStore.kt    # Owner-only sync + Room offline cache
-│       │   │   └── CurrencyFormatter.kt # Local currency formatting (₹, $, €, £)
-│       │   ├── model/                   # Entertainment, Event, Promotion, Fixture, Post
-│       │   ├── ui/
-│       │   │   ├── theme/               # Color.kt, Type.kt, Theme.kt (Obsidian/Cyan/Indigo)
-│       │   │   ├── components/          # SpotinLogo (GIF + vector fallback), LiveStrip,
-│       │   │   │                        # VerificationBadge, PosterCard, DetailSheet
-│       │   │   └── screens/             # HomeScreen, WatchScreen, NearbyScreen,
-│       │   │                            # CalendarScreen, SportsScreen, CommunitiesScreen,
-│       │   │                            # WatchlistScreen, ProfileScreen, LegalScreen
-│       │   └── player/                  # Media3 trailer/preview player wrapper
-│       └── res/
-│           ├── drawable/                # Adaptive launcher icon (#0F1420 + Cyan→Indigo pin)
-│           └── values/                  # themes.xml, strings.xml
-├── build.gradle.kts
-├── settings.gradle.kts
+│       ├── res/
+│       │   ├── drawable/          # #0F1420 background + Cyan→Indigo pin vector
+│       │   ├── mipmap-anydpi-v26/ # Adaptive launcher icons
+│       │   └── values/            # strings.xml, themes.xml
+│       └── java/com/spotin/app/
+│           ├── MainActivity.kt
+│           ├── model/SpotinModels.kt
+│           ├── data/
+│           │   ├── SpotinRepository.kt
+│           │   ├── SpotinPreviewData.kt
+│           │   └── Formatting.kt
+│           └── ui/
+│               ├── theme/Theme.kt
+│               ├── components/SpotinComponents.kt
+│               ├── SpotinApp.kt
+│               └── screens/
+│                   ├── HomeScreen.kt
+│                   ├── EntertainmentScreen.kt
+│                   ├── NearbyScreen.kt
+│                   ├── CalendarScreen.kt
+│                   └── ProfileScreen.kt
 └── README.md
 ```
 
-## Automated APK Release Workflow
+## Triggering the Automated APK Build
 
-To keep the web app's **Get Android App** button (`VITE_APK_DOWNLOAD_URL` → `https://github.com/SaiPogiri/spotin/releases/latest/download/spotin.apk`) automatic, add the release workflow at:
+The GitHub Actions workflow at **`.github/workflows/build-android.yml`** automatically compiles and publishes `spotin.apk` directly to GitHub Releases so the website's **Install App** button (`https://github.com/SaiPogiri/spotin/releases/latest/download/spotin.apk`) works immediately:
 
-- **`.github/workflows/build-android.yml`** (triggered on `v*` tags or manual `workflow_dispatch`)
+1. **Automatic triggers:** Any push affecting `android/**` or `.github/workflows/build-android.yml`, or any pushed version tag (`v*`, e.g., `v1.0.1`).
+2. **Manual trigger:** Open your repository on GitHub → **Actions** → **Build & Release Android APK** → **Run workflow**.
+3. Wait for the job to finish. The workflow automatically publishes/updates the **latest** GitHub Release (`v1.0.0` by default, or the pushed `v*` tag) with both `spotin.apk` and `spotin.apk.sha256`.
 
-### Required GitHub Actions Secrets
+### Copying the SHA-256 Checksum into the Web Modal
 
-1. `ANDROID_KEYSTORE_BASE64` — base64-encoded release `.jks` / `.keystore`
-2. `ANDROID_KEYSTORE_PASSWORD` — keystore password
-3. `ANDROID_KEY_ALIAS` — signing key alias
-4. `ANDROID_KEY_PASSWORD` — signing key password
-5. `APPWRITE_ENDPOINT` / `APPWRITE_PROJECT_ID` / `APPWRITE_DATABASE_ID` — public build config injected via `BuildConfig`
+1. Open the finished workflow run's **Summary** tab (or the Release notes on GitHub).
+2. Copy the printed **SHA-256** checksum and **File Size**.
+3. Paste them into `ANDROID_APP_RELEASE` inside `web/src/lib/appConfig.ts` (`sha256Checksum`, `fileSize`, `version`, `releaseDate`) so the web **Install App** modal displays the exact verified checksum.
 
-### Release Steps
+## Adding Signing Secrets for Production Releases
 
-1. Run `./gradlew assembleRelease` in `android/`.
-2. Rename the signed artifact to `spotin.apk` and compute its checksum:
+When no signing secrets exist yet, the workflow builds an installable **Debug Preview** APK renamed to `spotin.apk` and clearly notes that in the job summary. To publish **signed release APKs** (required for Play Store and seamless in-place upgrades):
+
+1. Generate one dedicated release keystore **outside the repo** (never commit `.jks` / `.keystore` files):
    ```bash
-   sha256sum app/build/outputs/apk/release/app-release.apk > spotin.apk.sha256
+   keytool -genkeypair -v -keystore spotin-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias spotin
    ```
-3. Publish both `spotin.apk` and `spotin.apk.sha256` to the latest GitHub Release so `https://github.com/SaiPogiri/spotin/releases/latest/download/spotin.apk` resolves automatically.
-4. Update `ANDROID_APP_RELEASE.sha256Checksum`, `version`, `fileSize`, and `releaseDate` in `web/src/lib/appConfig.ts`.
-
-## Release Signing-Key Backup Checklist
-
-- Generate **one dedicated release keystore** (never reuse a debug keystore).
-- **Never commit `.jks` / `.keystore` files or passwords** to Git.
-- Store encrypted backups in **at least two separate locations** (e.g., password manager + offline encrypted drive).
-- Keep the certificate SHA-256 fingerprint privately so future in-place upgrades stay verifiable.
+2. Back up `spotin-release.jks` and its passwords in at least two secure locations.
+3. Base64-encode the keystore:
+   ```bash
+   base64 -w 0 spotin-release.jks
+   ```
+4. Add these 4 **Repository Secrets** in GitHub → **Settings → Secrets and variables → Actions**:
+   - `KEYSTORE_BASE64` — base64-encoded `.jks` content
+   - `KEYSTORE_PASSWORD` — keystore password
+   - `KEY_ALIAS` — key alias (e.g., `spotin`)
+   - `KEY_PASSWORD` — key password
+5. *(Optional)* Ensure your existing public **Repository Variables** (`VITE_APPWRITE_ENDPOINT`, `VITE_APPWRITE_PROJECT_ID`, `VITE_APPWRITE_DATABASE_ID`) are set so the APK reads live catalog data automatically. If unset, the app gracefully displays rich curated featured picks.
+6. Re-run **Build & Release Android APK** — the workflow automatically switches to `assembleRelease`, signs `spotin.apk`, deletes the temporary keystore file after building, and publishes the signed release.

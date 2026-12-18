@@ -8,6 +8,7 @@ import {
   X,
 } from "lucide-react";
 import { ANDROID_APP_RELEASE } from "../lib/appConfig";
+import { usePWAInstall } from "../lib/pwa";
 import { SpotinLogo } from "./SpotinLogo";
 
 interface InstallAppModalProps {
@@ -36,6 +37,7 @@ const INSTALL_STEPS: ReadonlyArray<{ title: string; detail: string }> = [
 
 export function InstallAppModal({ open, onClose }: InstallAppModalProps) {
   const [copiedChecksum, setCopiedChecksum] = useState(false);
+  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
 
   useEffect(() => {
     if (!open) return;
@@ -132,18 +134,53 @@ export function InstallAppModal({ open, onClose }: InstallAppModalProps) {
             </div>
           )}
 
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3.5 text-xs">
-            <p className="font-semibold text-[var(--text)]">
-              Instant Full-Screen App (Android &amp; iPhone)
-            </p>
-            <p className="mt-1 leading-relaxed text-[var(--muted)]">
-              Open your browser menu (<strong className="text-[var(--text)]">⋮</strong> on
-              Chrome or <strong className="text-[var(--text)]">Share</strong> on Safari) and
-              tap <strong className="text-[var(--text)]">Add to Home screen</strong> or{" "}
-              <strong className="text-[var(--text)]">Install app</strong>. Spotin opens like
-              a native mobile app with no download needed.
-            </p>
-          </div>
+          {isInstalled ? (
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs">
+              <p className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-300">
+                <Check className="h-4 w-4" aria-hidden={true} />
+                <span>Already installed on this device</span>
+              </p>
+              <p className="mt-1 leading-relaxed text-[var(--muted)]">
+                Spotin is running in full-screen mode. You can still download the Android APK above anytime.
+              </p>
+            </div>
+          ) : isInstallable ? (
+            <button
+              type="button"
+              onClick={() => void install()}
+              className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-[var(--accent)]/40 bg-[var(--accent)]/12 px-5 py-3 text-sm font-semibold text-[var(--accent)] transition-colors hover:bg-[var(--accent)]/20 active:scale-[0.98]"
+            >
+              <Smartphone className="h-4 w-4" aria-hidden={true} />
+              <span>Install Instant Web App (Works Offline)</span>
+            </button>
+          ) : (
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3.5 text-xs">
+              <p className="font-semibold text-[var(--text)]">
+                {isIOS
+                  ? "Add Spotin to your iPhone Home Screen"
+                  : "Instant Full-Screen App (Android & iPhone)"}
+              </p>
+              <p className="mt-1 leading-relaxed text-[var(--muted)]">
+                {isIOS ? (
+                  <>
+                    Tap the <strong className="text-[var(--text)]">Share</strong> button in
+                    Safari, then choose{" "}
+                    <strong className="text-[var(--text)]">Add to Home Screen</strong>.
+                    Spotin opens full-screen and saves pages for offline viewing.
+                  </>
+                ) : (
+                  <>
+                    Open your browser menu (<strong className="text-[var(--text)]">⋮</strong>{" "}
+                    on Chrome or <strong className="text-[var(--text)]">Share</strong> on
+                    Safari) and tap{" "}
+                    <strong className="text-[var(--text)]">Add to Home screen</strong> or{" "}
+                    <strong className="text-[var(--text)]">Install app</strong>. Spotin opens
+                    like a native app and works offline.
+                  </>
+                )}
+              </p>
+            </div>
+          )}
         </div>
 
         <div className="mt-6">

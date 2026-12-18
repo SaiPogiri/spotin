@@ -1,0 +1,123 @@
+name: Build & Release Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - "android/**"
+      - ".github/workflows/build-android.yml"
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Build Android APK
+        working-directory: android
+        env:
+          SPOTIN_BACKEND_ENDPOINT: ${{ vars.VITE_APPWRITE_ENDPOINT }}
+          SPOTIN_BACKEND_PROJECT_ID: ${{ vars.VITE_APPWRITE_PROJECT_ID }}
+          SPOTIN_BACKEND_DATABASE_ID: ${{ vars.VITE_APPWRITE_DATABASE_ID }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          KEYSTORE_FILE="$RUNNER_TEMP/spotin-release.jks"
+          if [ -n "${KEYSTORE_BASE64}" ] && [ -n "${KEYSTORE_PASSWORD}" ] && [ -n "${KEY_ALIAS}" ] && [ -n "${KEY_PASSWORD}" ]; then
+            echo "::notice::Signing secrets detected — building signed release APK."
+            printf '%s' "${KEYSTORE_BASE64}" | base64 -d > "${KEYSTORE_FILE}"
+            export ANDROID_KEYSTORE_PATH="${KEYSTORE_FILE}"
+            export ANDROID_KEYSTORE_PASSWORD="${KEYSTORE_PASSWORD}"
+            export ANDROID_KEY_ALIAS="${KEY_ALIAS}"
+            export ANDROID_KEY_PASSWORD="${KEY_PASSWORD}"
+            gradle :app:assembleRelease --no-daemon --stacktrace
+            cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/spotin.apk"
+            echo "BUILD_MODE=Signed Release" >> "$GITHUB_ENV"
+          else
+            echo "::notice::No signing secrets configured — building debug APK renamed to spotin.apk for immediate testing."
+            gradle :app:assembleDebug --no-daemon --stacktrace
+            cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/spotin.apk"
+            echo "BUILD_MODE=Debug Preview (unsigned with release keystore)" >> "$GITHUB_ENV"
+          fi
+
+      - name: Remove temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/spotin-release.jks"
+
+      - name: Compute SHA-256 checksum and write summary
+        run: |
+          set -euo pipefail
+          ls -lh spotin.apk
+          CHECKSUM="$(sha256sum spotin.apk | awk '{print $1}')"
+          FILE_SIZE="$(du -h spotin.apk | awk '{print $1}')"
+          printf '%s  spotin.apk\n' "$CHECKSUM" > spotin.apk.sha256
+
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            RELEASE_TAG="${GITHUB_REF_NAME}"
+          else
+            RELEASE_TAG="v1.0.0"
+          fi
+
+          echo "RELEASE_TAG=${RELEASE_TAG}" >> "$GITHUB_ENV"
+          echo "APK_SHA256=${CHECKSUM}" >> "$GITHUB_ENV"
+          echo "APK_SIZE=${FILE_SIZE}" >> "$GITHUB_ENV"
+
+          {
+            echo "## Spotin Android APK Build"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Artifact | \`spotin.apk\` |"
+            echo "| Release Tag | \`${RELEASE_TAG}\` (latest) |"
+            echo "| Build Mode | ${BUILD_MODE} |"
+            echo "| File Size | ${FILE_SIZE} |"
+            echo "| SHA-256 | \`${CHECKSUM}\` |"
+            echo ""
+            echo "Direct download URL once published:"
+            echo "\`https://github.com/SaiPogiri/spotin/releases/latest/download/spotin.apk\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "SHA-256: ${CHECKSUM}"
+
+      - name: Publish spotin.apk to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: "Spotin Android ${{ env.RELEASE_TAG }}"
+          make_latest: "true"
+          draft: false
+          prerelease: false
+          body: |
+            Native Spotin Android app (**${{ env.BUILD_MODE }}**).
+
+            - **File:** `spotin.apk` (${{ env.APK_SIZE }})
+            - **SHA-256:** `${{ env.APK_SHA256 }}`
+            - **Direct Link:** `https://github.com/SaiPogiri/spotin/releases/latest/download/spotin.apk`
+          files: |
+            spotin.apk
+            spotin.apk.sha256

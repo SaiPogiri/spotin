@@ -1,0 +1,202 @@
+package com.spotin.app.data
+
+import com.spotin.app.model.EntertainmentItem
+import com.spotin.app.model.NearbyItem
+import com.spotin.app.model.NewsUpdateItem
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+
+object SpotinPreviewData {
+    private fun offsetIsoDate(daysFromToday: Int): String {
+        val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, daysFromToday) }
+        return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
+    }
+
+    val featuredEntertainment: List<EntertainmentItem> = listOf(
+        EntertainmentItem(
+            id = "feat_movie_1",
+            title = "Glass Harbor",
+            type = "movie",
+            source = "Spotin Picks",
+            releaseDate = offsetIsoDate(0),
+            rating = 8.4,
+            genres = listOf("Thriller", "Mystery"),
+            synopsis = "A coastal sound archivist uncovers a forgotten distress signal echoing beneath a busy port city.",
+            officialUrl = "https://www.imdb.com/",
+        ),
+        EntertainmentItem(
+            id = "feat_movie_2",
+            title = "Monsoon Letters",
+            type = "movie",
+            source = "Spotin Picks",
+            releaseDate = offsetIsoDate(3),
+            rating = 8.1,
+            genres = listOf("Drama", "Romance"),
+            synopsis = "Two strangers swap misdelivered notebooks across a rain-soaked train route between coastal towns.",
+            officialUrl = "https://variety.com/",
+        ),
+        EntertainmentItem(
+            id = "feat_series_1",
+            title = "Frequencies at Dawn",
+            type = "series",
+            source = "TVmaze",
+            releaseDate = offsetIsoDate(0),
+            rating = 8.6,
+            genres = listOf("Sci-Fi", "Drama"),
+            synopsis = "An overnight community radio team begins picking up broadcasts from neighborhoods hours ahead of sunrise.",
+            officialUrl = "https://www.tvmaze.com/",
+        ),
+        EntertainmentItem(
+            id = "feat_series_2",
+            title = "The Night Shift Kitchen",
+            type = "series",
+            source = "TVmaze",
+            releaseDate = offsetIsoDate(4),
+            rating = 7.9,
+            genres = listOf("Comedy", "Slice of Life"),
+            synopsis = "Inside a 24-hour diner where chefs, couriers, and night-owl students share stories over hot bowls.",
+            officialUrl = "https://www.tvmaze.com/",
+        ),
+        EntertainmentItem(
+            id = "feat_anime_1",
+            title = "Starbound Express",
+            type = "anime",
+            source = "AniList",
+            releaseDate = offsetIsoDate(1),
+            rating = 8.8,
+            genres = listOf("Adventure", "Fantasy"),
+            synopsis = "Young cartographers board a sleeper train racing across floating archipelagos to map lost skies.",
+            officialUrl = "https://anilist.co/",
+        ),
+        EntertainmentItem(
+            id = "feat_anime_2",
+            title = "Paper Lantern Runners",
+            type = "anime",
+            source = "AniList",
+            releaseDate = offsetIsoDate(9),
+            rating = 8.3,
+            genres = listOf("Action", "Supernatural"),
+            synopsis = "Rooftop couriers protect a bustling harbor festival by delivering wishes before midnight.",
+            officialUrl = "https://anilist.co/",
+        ),
+    )
+
+    val featuredNews: List<NewsUpdateItem> = listOf(
+        NewsUpdateItem(
+            id = "news_1",
+            title = "Winter Festival Cinema Slate & Upcoming Theatrical Releases",
+            summary = "Fresh trailers, premiere windows, and critic picks from major film outlets.",
+            sourceName = "Variety",
+            category = "movie",
+            sourceUrl = "https://variety.com/v/film/",
+            publishedAt = offsetIsoDate(0),
+        ),
+        NewsUpdateItem(
+            id = "news_2",
+            title = "This Week's Returning TV Series & Episode Drops",
+            summary = "Track new episodes and season finales airing across streaming and broadcast networks.",
+            sourceName = "TVmaze",
+            category = "series",
+            sourceUrl = "https://www.tvmaze.com/schedule",
+            publishedAt = offsetIsoDate(0),
+        ),
+        NewsUpdateItem(
+            id = "news_3",
+            title = "Seasonal Anime Airing Highlights & Studio Announcements",
+            summary = "Upcoming episode schedules and family-friendly seasonal premieres credited to AniList.",
+            sourceName = "AniList",
+            category = "anime",
+            sourceUrl = "https://anilist.co/search/anime/trending",
+            publishedAt = offsetIsoDate(-1),
+        ),
+    )
+
+    val featuredNearby: List<NearbyItem> = listOf(
+        NearbyItem(
+            id = "near_vizag_1",
+            title = "Beach Road Acoustic Evening",
+            subtitle = "Live indie sets under the palms",
+            category = "Events",
+            city = "Visakhapatnam",
+            venueOrBrand = "RK Beach Amphitheatre",
+            dateLabel = "Tonight · 6:30 PM",
+            minBill = 0.0,
+            distanceKm = 2.4,
+            verificationStatus = "officially_confirmed",
+            sourceUrl = "https://www.aptourism.gov.in/",
+            details = "Open-air local musicians performing sunset acoustic sets. Free entry for early arrivals.",
+            isOffer = false,
+        ),
+        NearbyItem(
+            id = "near_vizag_2",
+            title = "20% Off Wood-Fired Combos",
+            subtitle = "Weekday dinner perk for Spotin guests",
+            category = "Restaurant Offers",
+            city = "Visakhapatnam",
+            venueOrBrand = "Harbor Hearth Cafe",
+            dateLabel = "Ends Sunday",
+            minBill = 600.0,
+            distanceKm = 4.1,
+            verificationStatus = "community_confirmed",
+            details = "Applicable on dine-in orders after 6 PM. Confirm availability directly at the counter.",
+            isOffer = true,
+        ),
+        NearbyItem(
+            id = "near_hyd_1",
+            title = "Courtyard Vinyl & Coffee Pop-Up",
+            subtitle = "Rare LPs, pour-overs & listening booths",
+            category = "Events",
+            city = "Hyderabad",
+            venueOrBrand = "Jubilee Roastery Yard",
+            dateLabel = "Tomorrow · 11:00 AM",
+            minBill = 0.0,
+            distanceKm = 5.6,
+            verificationStatus = "officially_confirmed",
+            details = "Weekend market featuring independent record sellers and specialty coffee tastings.",
+            isOffer = false,
+        ),
+        NearbyItem(
+            id = "near_hyd_2",
+            title = "Free Dessert on Sharing Platters",
+            subtitle = "Available for groups of 2 or more",
+            category = "Restaurant Offers",
+            city = "Hyderabad",
+            venueOrBrand = "Saffron Terrace Kitchen",
+            dateLabel = "Valid this week",
+            minBill = 999.0,
+            distanceKm = 8.2,
+            verificationStatus = "community_reported",
+            details = "Ask the host for the seasonal dessert offer before placing your order.",
+            isOffer = true,
+        ),
+        NearbyItem(
+            id = "near_blr_1",
+            title = "Indie Film Club Open Screening",
+            subtitle = "Short films followed by creator Q&A",
+            category = "Events",
+            city = "Bengaluru",
+            venueOrBrand = "Indiranagar Studio Loft",
+            dateLabel = "Saturday · 7:00 PM",
+            minBill = 250.0,
+            distanceKm = 3.8,
+            verificationStatus = "community_confirmed",
+            details = "Curated evening of regional short films with open audience discussion.",
+            isOffer = false,
+        ),
+        NearbyItem(
+            id = "near_blr_2",
+            title = "Buy 1 Get 1 Cold Brew",
+            subtitle = "Morning commuter special",
+            category = "Restaurant Offers",
+            city = "Bengaluru",
+            venueOrBrand = "Monsoon Bean House",
+            dateLabel = "Daily until 11 AM",
+            minBill = 220.0,
+            distanceKm = 6.9,
+            verificationStatus = "officially_confirmed",
+            details = "Valid on takeaway and dine-in cold brew orders during morning hours.",
+            isOffer = true,
+        ),
+    )
+}

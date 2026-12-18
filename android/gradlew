@@ -1,0 +1,12 @@
+#!/bin/sh
+# Spotin Gradle runner helper (uses installed Gradle or wrapper jar when present).
+DIR="$(cd "$(dirname "$0")" && pwd)"
+if [ -f "$DIR/gradle/wrapper/gradle-wrapper.jar" ]; then
+    exec java -jar "$DIR/gradle/wrapper/gradle-wrapper.jar" "$@"
+elif command -v gradle >/dev/null 2>&1; then
+    exec gradle "$@"
+else
+    echo "Gradle is not installed and gradle-wrapper.jar is missing." >&2
+    echo "Open this folder in Android Studio or run via GitHub Actions (.github/workflows/build-android.yml)." >&2
+    exit 1
+fi

@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
-import { Download } from "lucide-react";
+import { Download, WifiOff } from "lucide-react";
 import { AuthModal } from "./components/AuthModal";
 import { DetailModal, type DetailModalItem } from "./components/DetailModal";
+import { GlobalSearchModal } from "./components/GlobalSearchModal";
 import { InstallAppModal } from "./components/InstallAppModal";
 import { SpotinLogo } from "./components/SpotinLogo";
 import { TopNav } from "./components/TopNav";
 import { SITE_METADATA } from "./lib/appConfig";
 import { useAuth } from "./lib/auth";
+import { useOnlineStatus } from "./lib/pwa";
 import { useWatchlist } from "./lib/watchlist";
 import { CalendarPage } from "./pages/CalendarPage";
 import { CommunitiesPage } from "./pages/Communities";
@@ -81,12 +83,14 @@ function getInitialTheme(): ThemeMode {
 
 export function App() {
   const { user, signIn, signUp, signOut } = useAuth();
+  const isOnline = useOnlineStatus();
   const watchlistState = useWatchlist(user?.$id ?? null);
 
   const [activeRoute, setActiveRoute] = useState<SpotinRoute>(parseInitialRoute);
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
   const [installModalOpen, setInstallModalOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [searchModalOpen, setSearchModalOpen] = useState(false);
   const [selectedDetail, setSelectedDetail] = useState<DetailModalItem | null>(null);
 
   const [entertainment, setEntertainment] = useState<EntertainmentItemRow[]>([]);
@@ -144,6 +148,27 @@ export function App() {
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSearchModalOpen((prev) => !prev);
+        return;
+      }
+      if (event.key === "/" && !searchModalOpen && !authModalOpen && !installModalOpen && !selectedDetail) {
+        const target = event.target as HTMLElement | null;
+        const tag = target?.tagName?.toLowerCase();
+        if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) {
+          return;
+        }
+        event.preventDefault();
+        setSearchModalOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [searchModalOpen, authModalOpen, installModalOpen, selectedDetail]);
 
   const loadCatalog = useCallback(async (searchQuery?: string) => {
     setLoadingCatalog(true);
@@ -316,8 +341,20 @@ export function App() {
         onToggleTheme={toggleTheme}
         onOpenInstall={() => setInstallModalOpen(true)}
         onOpenAuth={() => setAuthModalOpen(true)}
+        onOpenSearch={() => setSearchModalOpen(true)}
         onSignOut={handleSignOut}
       />
+
+      {!isOnline && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center justify-center gap-2 border-b border-amber-500/30 bg-amber-500/12 px-4 py-2 text-xs font-medium text-amber-700 dark:text-amber-300 sm:px-6"
+        >
+          <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden={true} />
+          <span>You are offline — showing saved content until you reconnect.</span>
+        </div>
+      )}
 
       {catalogNotice && (
         <div className="border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-center text-xs text-[var(--muted)] sm:px-6">
@@ -441,6 +478,17 @@ export function App() {
         onUpdateVerification={(kind, rowId, status) =>
           void handleUpdateVerification(kind, rowId, status)
         }
+      />
+
+      <GlobalSearchModal
+        open={searchModalOpen}
+        onClose={() => setSearchModalOpen(false)}
+        entertainment={entertainment}
+        events={events}
+        promotions={promotions}
+        newsFeed={newsFeed}
+        onSelectDetail={setSelectedDetail}
+        onNavigate={navigate}
       />
 
       <InstallAppModal

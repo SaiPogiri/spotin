@@ -9,6 +9,7 @@ import {
   Home,
   LogOut,
   Menu,
+  Search,
   Trophy,
   User,
   Users,
@@ -28,6 +29,7 @@ interface TopNavProps {
   onToggleTheme: () => void;
   onOpenInstall: () => void;
   onOpenAuth: () => void;
+  onOpenSearch: () => void;
   onSignOut: () => Promise<void>;
 }
 
@@ -64,6 +66,7 @@ export function TopNav({
   onToggleTheme,
   onOpenInstall,
   onOpenAuth,
+  onOpenSearch,
   onSignOut,
 }: TopNavProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -153,7 +156,20 @@ export function TopNav({
             })}
           </nav>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0 sm:gap-2.5">
+            <button
+              type="button"
+              onClick={onOpenSearch}
+              aria-label="Search Spotin"
+              title="Search (Ctrl+K)"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] transition-colors hover:border-[var(--accent)]/50 active:scale-[0.97] sm:h-9 sm:w-auto sm:gap-2 sm:px-3"
+            >
+              <Search className="h-4 w-4 text-[var(--accent)]" aria-hidden={true} />
+              <span className="hidden text-xs font-medium text-[var(--muted)] 2xl:inline whitespace-nowrap">
+                Search
+              </span>
+            </button>
+
             <button
               type="button"
               onClick={onOpenInstall}

@@ -22,7 +22,7 @@ export const ANDROID_APP_RELEASE: AndroidAppReleaseConfig = {
   version: "Latest Release",
   releaseDate: "Rolling latest",
   fileSize: "TBA (~18 MB est.)",
-  minAndroidVersion: "Android 8.0+ (API 26)",
+  minAndroidVersion: "Android 7.0+ (API 24)",
   sha256Checksum: "Published upon official signed APK release",
 };
 
