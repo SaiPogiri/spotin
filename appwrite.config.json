@@ -12,7 +12,7 @@
   "tables": [
     {
       "$id": "entertainment_items",
-      "databaseId": "spotin_db",
+      "databaseId": "6b2560ea0007d621f443",
       "name": "entertainment_items",
       "enabled": true,
       "rowSecurity": false,
@@ -113,7 +113,7 @@
     },
     {
       "$id": "watchlists",
-      "databaseId": "spotin_db",
+      "databaseId": "6b2560ea0007d621f443",
       "name": "watchlists",
       "enabled": true,
       "rowSecurity": true,
@@ -175,7 +175,7 @@
     },
     {
       "$id": "local_events",
-      "databaseId": "spotin_db",
+      "databaseId": "6b2560ea0007d621f443",
       "name": "local_events",
       "enabled": true,
       "rowSecurity": false,
@@ -261,7 +261,7 @@
     },
     {
       "$id": "promotions",
-      "databaseId": "spotin_db",
+      "databaseId": "6b2560ea0007d621f443",
       "name": "promotions",
       "enabled": true,
       "rowSecurity": false,
