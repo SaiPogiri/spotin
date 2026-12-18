@@ -25,11 +25,10 @@ jobs:
         working-directory: scripts
         run: npm install --no-audit --no-fund
 
-      - name: Sync AniList, TMDB, and RSS feeds
+      - name: Sync TVmaze, AniList, and RSS feeds
         env:
           APPWRITE_ENDPOINT: ${{ vars.VITE_APPWRITE_ENDPOINT }}
           APPWRITE_PROJECT_ID: ${{ vars.VITE_APPWRITE_PROJECT_ID }}
           APPWRITE_DATABASE_ID: ${{ vars.VITE_APPWRITE_DATABASE_ID }}
           APPWRITE_API_KEY: ${{ secrets.APPWRITE_API_KEY }}
-          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: node scripts/sync-feeds.mjs

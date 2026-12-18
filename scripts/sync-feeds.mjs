@@ -6,29 +6,41 @@ const APPWRITE_ENDPOINT = (process.env.APPWRITE_ENDPOINT ?? "").trim();
 const APPWRITE_PROJECT_ID = (process.env.APPWRITE_PROJECT_ID ?? "").trim();
 const APPWRITE_DATABASE_ID = (process.env.APPWRITE_DATABASE_ID ?? "6b2560ea0007d621f443").trim();
 const APPWRITE_API_KEY = (process.env.APPWRITE_API_KEY ?? "").trim();
-const TMDB_API_KEY = (process.env.TMDB_API_KEY ?? "").trim();
 
 const TABLE_IDS = {
   entertainmentItems: "entertainment_items",
   newsFeed: "news_feed",
 };
 
+// Public, keyless RSS feeds covering movies, entertainment news, trailers, and anime.
 const RSS_FEEDS = [
+  {
+    name: "Variety",
+    category: "Movies & TV",
+    url: "https://variety.com/v/film/feed/",
+    limit: 8,
+  },
+  {
+    name: "Collider",
+    category: "Movies & Trailers",
+    url: "https://collider.com/feed/",
+    limit: 8,
+  },
   {
     name: "Anime News Network",
     category: "Anime",
     url: "https://www.animenewsnetwork.com/all/rss.xml?ann-edition=us",
-    limit: 10,
+    limit: 8,
   },
   {
     name: "Crunchyroll News",
     category: "Anime",
     url: "https://cr-news-api-service.prd.crunchyrollsvc.com/v1/en-US/rss",
-    limit: 10,
+    limit: 8,
   },
 ];
 
-const USER_AGENT = "SpotinSyncBot/1.0 (+https://spotin.spotinmyapps.workers.dev)";
+const USER_AGENT = "SpotInSyncBot/1.0 (+https://spotin.spotinmyapps.workers.dev)";
 
 function createDeterministicRowId(namespace, externalId) {
   return crypto
@@ -53,7 +65,7 @@ function toSafeHttpsUrl(rawUrl) {
 function sanitizeText(input, maxLength = 500) {
   if (input === null || input === undefined) return "";
   const str = typeof input === "string" ? input : String(input);
-  // Strip tags iteratively without complex nested regex backtracking, collapse whitespace.
+  // Strip HTML/XML tags iteratively without nested regex backtracking.
   let cleaned = "";
   let inTag = false;
   for (let i = 0; i < str.length; i += 1) {
@@ -71,6 +83,8 @@ function sanitizeText(input, maxLength = 500) {
     .replaceAll("&amp;", "&")
     .replaceAll("&quot;", '"')
     .replaceAll("&#39;", "'")
+    .replaceAll("&#039;", "'")
+    .replaceAll("&nbsp;", " ")
     .replaceAll("&lt;", "<")
     .replaceAll("&gt;", ">")
     .replace(/\s+/g, " ")
@@ -108,7 +122,9 @@ async function fetchWithRetry(url, options = {}, retries = 2) {
           Number.isFinite(retryAfterSec) && retryAfterSec > 0
             ? Math.min(retryAfterSec * 1000, 15000)
             : 2500 * (attempt + 1);
-        console.warn(`[sync] HTTP 429 from ${new URL(url).hostname}; waiting ${waitMs}ms...`);
+        console.warn(
+          `[sync] HTTP 429 from ${new URL(url).hostname}; waiting ${waitMs}ms...`
+        );
         if (attempt < retries) {
           await sleep(waitMs);
           continue;
@@ -133,9 +149,202 @@ async function fetchWithRetry(url, options = {}, retries = 2) {
   return null;
 }
 
+/**
+ * TVmaze API (keyless, CC BY-SA attribution required).
+ * Rate limit: <= 20 requests per 10 seconds. We make only 3 sequential paced calls.
+ */
+async function fetchTVmazeData() {
+  const entertainment = [];
+  const news = [];
+  const seenShowIds = new Set();
+
+  const todayDate = new Date().toISOString().slice(0, 10);
+
+  // 1) Today's broadcast TV schedule
+  const scheduleRes = await fetchWithRetry(
+    `https://api.tvmaze.com/schedule?date=${todayDate}`,
+    { headers: { Accept: "application/json" } }
+  );
+  await sleep(600);
+
+  // 2) Today's streaming / web TV schedule
+  const webScheduleRes = await fetchWithRetry(
+    `https://api.tvmaze.com/schedule/web?date=${todayDate}`,
+    { headers: { Accept: "application/json" } }
+  );
+  await sleep(600);
+
+  // 3) Popular TV series catalog (page 0)
+  const showsRes = await fetchWithRetry("https://api.tvmaze.com/shows?page=0", {
+    headers: { Accept: "application/json" },
+  });
+
+  const scheduleEntries = [];
+  if (scheduleRes) {
+    try {
+      const data = await scheduleRes.json();
+      if (Array.isArray(data)) scheduleEntries.push(...data);
+    } catch {
+      console.warn("[sync] Failed parsing TVmaze /schedule response.");
+    }
+  }
+  if (webScheduleRes) {
+    try {
+      const data = await webScheduleRes.json();
+      if (Array.isArray(data)) scheduleEntries.push(...data);
+    } catch {
+      console.warn("[sync] Failed parsing TVmaze /schedule/web response.");
+    }
+  }
+
+  // Upsert up to 10 scheduled episodes as "TV Schedule" items in news_feed
+  let scheduleAdded = 0;
+  for (const entry of scheduleEntries) {
+    if (scheduleAdded >= 10) break;
+    const show = entry?.show ?? entry?._embedded?.show;
+    if (!show || !show.id) continue;
+
+    const showTitle = sanitizeText(show.name, 160);
+    const episodeName = sanitizeText(entry?.name, 120);
+    const officialUrl = toSafeHttpsUrl(entry?.url || show.url);
+    if (!showTitle || !officialUrl) continue;
+
+    const networkName = sanitizeText(
+      show.network?.name || show.webChannel?.name || "TV",
+      60
+    );
+    const season = entry?.season;
+    const number = entry?.number;
+    const epTag =
+      Number.isFinite(season) && Number.isFinite(number)
+        ? `S${season}E${number}`
+        : "";
+    const airDateTime = toIsoDateTime(entry?.airstamp || entry?.airdate || todayDate);
+    const posterUrl = toSafeHttpsUrl(
+      show.image?.original || show.image?.medium || entry?.image?.original
+    );
+    const summary = sanitizeText(
+      entry?.summary || show.summary || `${showTitle} airing on ${networkName}.`,
+      360
+    );
+
+    const headline = epTag
+      ? `${showTitle} — ${epTag}${episodeName ? `: ${episodeName}` : ""}`
+      : `${showTitle}${episodeName ? `: ${episodeName}` : ""}`;
+
+    news.push({
+      rowId: createDeterministicRowId("tvmaze-sched", String(entry.id ?? `${show.id}-${epTag}`)),
+      data: {
+        external_id: `tvmaze-ep-${entry.id ?? `${show.id}-${epTag}`}`,
+        source_name: "TVmaze",
+        source_type: "tvmaze",
+        category: "TV Schedule",
+        title: headline.slice(0, 250),
+        summary: `${networkName} · ${summary}`.slice(0, 420),
+        image_url: posterUrl,
+        source_url: officialUrl,
+        published_at: airDateTime,
+      },
+    });
+    scheduleAdded += 1;
+
+    // Also include the show in entertainment_items if not yet seen
+    if (!seenShowIds.has(show.id) && entertainment.length < 18) {
+      seenShowIds.add(show.id);
+      const genres = Array.isArray(show.genres)
+        ? show.genres.map((g) => sanitizeText(g, 60)).filter(Boolean).slice(0, 5)
+        : [];
+      const rating =
+        typeof show.rating?.average === "number"
+          ? Math.min(10, Math.max(0, Number(show.rating.average.toFixed(1))))
+          : null;
+      const showUrl = toSafeHttpsUrl(show.url) || officialUrl;
+      const showSummary = sanitizeText(show.summary, 1000);
+      const releaseDate = sanitizeText(show.premiered || entry?.airdate, 32) || null;
+
+      entertainment.push({
+        rowId: createDeterministicRowId("tvmaze", String(show.id)),
+        data: {
+          external_id: String(show.id),
+          source: "tvmaze",
+          type: "series",
+          title: showTitle,
+          poster_url: posterUrl,
+          release_date: releaseDate,
+          rating,
+          genres,
+          synopsis: showSummary,
+          official_url: showUrl,
+        },
+      });
+    }
+  }
+
+  // Add top-rated popular TV shows from /shows?page=0
+  if (showsRes) {
+    try {
+      const shows = await showsRes.json();
+      if (Array.isArray(shows)) {
+        const ranked = [...shows]
+          .filter((s) => s && s.id && s.rating?.average)
+          .sort((a, b) => (b.rating?.average ?? 0) - (a.rating?.average ?? 0))
+          .slice(0, 12);
+
+        for (const show of ranked) {
+          if (seenShowIds.has(show.id)) continue;
+          seenShowIds.add(show.id);
+
+          const title = sanitizeText(show.name, 250);
+          const officialUrl = toSafeHttpsUrl(show.url);
+          if (!title || !officialUrl) continue;
+
+          const posterUrl = toSafeHttpsUrl(
+            show.image?.original || show.image?.medium
+          );
+          const genres = Array.isArray(show.genres)
+            ? show.genres.map((g) => sanitizeText(g, 60)).filter(Boolean).slice(0, 5)
+            : [];
+          const rating =
+            typeof show.rating?.average === "number"
+              ? Math.min(10, Math.max(0, Number(show.rating.average.toFixed(1))))
+              : null;
+          const synopsis = sanitizeText(show.summary, 1000);
+          const releaseDate = sanitizeText(show.premiered, 32) || null;
+
+          entertainment.push({
+            rowId: createDeterministicRowId("tvmaze", String(show.id)),
+            data: {
+              external_id: String(show.id),
+              source: "tvmaze",
+              type: "series",
+              title,
+              poster_url: posterUrl,
+              release_date: releaseDate,
+              rating,
+              genres,
+              synopsis,
+              official_url: officialUrl,
+            },
+          });
+        }
+      }
+    } catch {
+      console.warn("[sync] Failed parsing TVmaze /shows?page=0 response.");
+    }
+  }
+
+  console.log(
+    `[sync] TVmaze fetched ${entertainment.length} series rows and ${news.length} schedule updates.`
+  );
+  return { entertainment, news };
+}
+
+/**
+ * AniList GraphQL (keyless, isAdult: false enforced).
+ */
 async function fetchAniListData() {
   const query = `
-    query SpotinTrendingAnime {
+    query SpotInTrendingAnime {
       trending: Page(page: 1, perPage: 10) {
         media(type: ANIME, sort: TRENDING_DESC, isAdult: false) {
           id
@@ -197,8 +406,12 @@ async function fetchAniListData() {
     if (!title || !officialUrl) continue;
 
     const year = media.startDate?.year;
-    const month = media.startDate?.month ? String(media.startDate.month).padStart(2, "0") : "01";
-    const day = media.startDate?.day ? String(media.startDate.day).padStart(2, "0") : "01";
+    const month = media.startDate?.month
+      ? String(media.startDate.month).padStart(2, "0")
+      : "01";
+    const day = media.startDate?.day
+      ? String(media.startDate.day).padStart(2, "0")
+      : "01";
     const releaseDate = year ? `${year}-${month}-${day}` : null;
     const posterUrl = toSafeHttpsUrl(media.coverImage?.large);
     const synopsis = sanitizeText(media.description, 1000);
@@ -233,7 +446,8 @@ async function fetchAniListData() {
           external_id: `anilist-${media.id}`,
           source_name: "AniList",
           source_type: "anilist",
-          category: media.status === "NOT_YET_RELEASED" ? "Upcoming Anime" : "Trending Anime",
+          category:
+            media.status === "NOT_YET_RELEASED" ? "Upcoming Anime" : "Trending Anime",
           title,
           summary: synopsis.slice(0, 320) || "Trending anime metadata via AniList.",
           image_url: posterUrl,
@@ -246,96 +460,6 @@ async function fetchAniListData() {
 
   console.log(
     `[sync] AniList fetched ${entertainment.length} anime items and ${news.length} feed highlights.`
-  );
-  return { entertainment, news };
-}
-
-async function fetchTmdbData() {
-  if (!TMDB_API_KEY) {
-    console.log("[sync] TMDB_API_KEY not set — skipping TMDB sync cleanly.");
-    return { entertainment: [], news: [] };
-  }
-
-  const endpoint = new URL("https://api.themoviedb.org/3/trending/all/day");
-  endpoint.searchParams.set("api_key", TMDB_API_KEY);
-  endpoint.searchParams.set("include_adult", "false");
-
-  const response = await fetchWithRetry(endpoint.toString(), {
-    headers: { Accept: "application/json" },
-  });
-
-  if (!response) {
-    console.warn("[sync] Skipping TMDB due to unavailable response.");
-    return { entertainment: [], news: [] };
-  }
-
-  const payload = await response.json();
-  const results = Array.isArray(payload?.results) ? payload.results.slice(0, 12) : [];
-
-  const entertainment = [];
-  const news = [];
-
-  for (const item of results) {
-    if (!item || !item.id || item.adult === true) continue;
-    const isTv = item.media_type === "tv";
-    if (!isTv && item.media_type !== "movie") continue;
-
-    const title = sanitizeText(isTv ? item.name : item.title, 250);
-    if (!title) continue;
-
-    const officialUrl = toSafeHttpsUrl(
-      `https://www.themoviedb.org/${isTv ? "tv" : "movie"}/${item.id}`
-    );
-    if (!officialUrl) continue;
-
-    const posterPath = typeof item.poster_path === "string" ? item.poster_path : "";
-    const posterUrl = posterPath
-      ? toSafeHttpsUrl(`https://image.tmdb.org/t/p/w500${posterPath}`)
-      : null;
-
-    const releaseDate = sanitizeText(isTv ? item.first_air_date : item.release_date, 32) || null;
-    const synopsis = sanitizeText(item.overview, 1000);
-    const rating =
-      typeof item.vote_average === "number"
-        ? Math.min(10, Math.max(0, Number(item.vote_average.toFixed(1))))
-        : null;
-
-    entertainment.push({
-      rowId: createDeterministicRowId("tmdb", `${item.media_type}-${item.id}`),
-      data: {
-        external_id: `${item.media_type}-${item.id}`,
-        source: "tmdb",
-        type: isTv ? "series" : "movie",
-        title,
-        poster_url: posterUrl,
-        release_date: releaseDate,
-        rating,
-        genres: [],
-        synopsis,
-        official_url: officialUrl,
-      },
-    });
-
-    if (news.length < 6) {
-      news.push({
-        rowId: createDeterministicRowId("news-tmdb", `${item.media_type}-${item.id}`),
-        data: {
-          external_id: `tmdb-${item.media_type}-${item.id}`,
-          source_name: "TMDB",
-          source_type: "tmdb",
-          category: isTv ? "Trending Series" : "Trending Film",
-          title,
-          summary: synopsis.slice(0, 320) || "Trending title metadata via TMDB.",
-          image_url: posterUrl,
-          source_url: officialUrl,
-          published_at: toIsoDateTime(releaseDate),
-        },
-      });
-    }
-  }
-
-  console.log(
-    `[sync] TMDB fetched ${entertainment.length} titles and ${news.length} feed highlights.`
   );
   return { entertainment, news };
 }
@@ -354,6 +478,9 @@ function extractRssImage(item) {
   }
   if (item["media:content"]?.["@_url"]) {
     return toSafeHttpsUrl(item["media:content"]["@_url"]);
+  }
+  if (Array.isArray(item["media:content"]) && item["media:content"][0]?.["@_url"]) {
+    return toSafeHttpsUrl(item["media:content"][0]["@_url"]);
   }
   if (item.enclosure?.["@_url"]) {
     const type = String(item.enclosure["@_type"] ?? "");
@@ -387,8 +514,7 @@ async function fetchRssFeeds() {
     try {
       const xmlText = await response.text();
       const parsed = parser.parse(xmlText);
-      const rawItems =
-        parsed?.rss?.channel?.item ?? parsed?.feed?.entry ?? [];
+      const rawItems = parsed?.rss?.channel?.item ?? parsed?.feed?.entry ?? [];
       const items = Array.isArray(rawItems) ? rawItems : [rawItems];
 
       let added = 0;
@@ -475,19 +601,19 @@ async function upsertRowSafe(tablesDB, tableId, rowId, data) {
 }
 
 async function run() {
-  console.log("[sync] Starting Spotin feed sync...");
+  console.log("[sync] Starting keyless SpotIn feed sync (TVmaze + AniList + RSS)...");
 
-  const [anilistResult, tmdbResult, rssNews] = await Promise.all([
+  const [tvmazeResult, anilistResult, rssNews] = await Promise.all([
+    fetchTVmazeData(),
     fetchAniListData(),
-    fetchTmdbData(),
     fetchRssFeeds(),
   ]);
 
   const entertainmentRecords = [
+    ...tvmazeResult.entertainment,
     ...anilistResult.entertainment,
-    ...tmdbResult.entertainment,
   ];
-  const newsRecords = [...rssNews, ...anilistResult.news, ...tmdbResult.news];
+  const newsRecords = [...tvmazeResult.news, ...rssNews, ...anilistResult.news];
 
   console.log(
     `[sync] Collected ${entertainmentRecords.length} entertainment rows and ${newsRecords.length} news_feed rows.`

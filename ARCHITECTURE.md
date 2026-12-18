@@ -22,10 +22,13 @@ When `VITE_APPWRITE_*` variables are absent or unreachable, Spotin gracefully fa
   - Surfaces version, release date, file size, minimum Android API level, SHA-256 checksum with copy button, and sideload instructions.
 - **Trust & Verification UI (`web/src/components/VerificationBadge.tsx`):**
   - Supports `officially_confirmed`, `community_confirmed`, `community_reported`, `needs_recheck`, and `expired` (with fallback mapping for legacy statuses).
+- **Quick-View Detail Modal (`web/src/components/DetailModal.tsx`):**
+  - Accessible modal (`role="dialog"`, `Escape`/backdrop close) triggered by clicking any entertainment, news, event, or promotion card.
+  - Displays cover artwork or gradient fallback, category pill, rating, verification badge, schedule/venue details, **Save to Watchlist** action, and an HTTPS-validated **"View Full Details on {Source}"** external link.
 - **Discovery Pages (`web/src/pages/*`):**
-  - `HomePage.tsx`: Full-width hero spotlight, horizontal Trending & Upcoming carousels, Bento grid for local events & perks.
-  - `EntertainmentPage.tsx`: Searchable catalog with pill format filters, genre selector, skeleton loaders, and HTTPS-only official reference links.
-  - `ExploreNearbyPage.tsx`: Manual city search, pill filters, opt-in-only geolocation button, verified events & offers.
+  - `HomePage.tsx`: Full-width hero spotlight, category filter pills (`All`, `Movies`, `Series`, `Anime`, `Schedules`), horizontal Trending & Upcoming carousels, Latest News & Feed Updates, and Bento grid for local events & perks.
+  - `EntertainmentPage.tsx`: Searchable catalog with pill format filters (`All`, `Movies`, `Series`, `Anime`, `Schedules`, `Documentaries`), genre selector, skeleton loaders, clickable Quick-View cards, and HTTPS-only official reference links.
+  - `ExploreNearbyPage.tsx`: Manual city search, pill filters, opt-in-only geolocation button, and clickable verified events & offers.
   - `CalendarPage.tsx`: Unified chronological schedule for releases, local events, and perk expiration deadlines.
   - `CommunitiesPage.tsx`: City-filterable local circles.
   - `WatchlistPage.tsx`: Session-only in Guest Mode; owner-scoped Appwrite TablesDB rows when authenticated.
@@ -55,27 +58,27 @@ When `VITE_APPWRITE_*` variables are absent or unreachable, Spotin gracefully fa
 - **Sync Runner (`scripts/sync-feeds.mjs` + `scripts/package.json`):**
   - Uses Node.js 22, `node-appwrite` (`TablesDB`), and `fast-xml-parser` (`processEntities: false`).
   - Generates deterministic SHA-256 `rowId` hashes (32 hex chars) per `(source, external_id)` so repeated runs are fully idempotent with zero duplicate rows.
-  - Fetches from:
-    1. **AniList GraphQL** (`https://graphql.anilist.co`) — trending and upcoming airing anime with `isAdult: false`.
-    2. **TMDB v3 API** — daily trending movies and TV shows (`include_adult=false`), skipped cleanly when `TMDB_API_KEY` is unset.
-    3. **Public RSS Feeds** — Anime News Network & Crunchyroll News, parsed safely via `fast-xml-parser`.
+  - Fetches from keyless, zero-signup sources:
+    1. **TVmaze API** (`https://api.tvmaze.com`, CC BY-SA) — today's/upcoming schedules (`/schedule`, `/schedule/web`) and popular shows (`/shows?page=0`), paced to respect ≤ 20 requests per 10 seconds with HTML tags safely stripped.
+    2. **AniList GraphQL** (`https://graphql.anilist.co`) — trending and upcoming airing anime with `isAdult: false`.
+    3. **Public Movie & Anime RSS Feeds** — Variety, Collider, Anime News Network, and Crunchyroll News, parsed safely via `fast-xml-parser`.
   - Handles HTTP `429` responses with `Retry-After` backoff and never logs secrets.
   - Strictly validates all `source_url`, `official_url`, `poster_url`, and `image_url` values for `https://` only.
   - Upserts rows into Appwrite `entertainment_items` and `news_feed` tables (`spotin_db`, ID `6b2560ea0007d621f443`).
 - **Scheduled Workflow (`.github/workflows/sync-feeds.yml`):**
   - Runs on `cron: "0 */6 * * *"` (every 6 hours) and `workflow_dispatch`.
   - Least-privilege `permissions: contents: read`.
-  - Reads `APPWRITE_ENDPOINT`, `APPWRITE_PROJECT_ID`, `APPWRITE_DATABASE_ID` from repository variables and `APPWRITE_API_KEY` / optional `TMDB_API_KEY` from repository secrets.
+  - Reads `APPWRITE_ENDPOINT`, `APPWRITE_PROJECT_ID`, `APPWRITE_DATABASE_ID` from repository variables and `APPWRITE_API_KEY` from repository secrets (no third-party media API keys required).
 - **Attribution Policy:**
   - Every `news_feed` card displays `source_name`, relative `published_at`, and a safe external **"Read Source"** link (`target="_blank" rel="noopener noreferrer"`).
-  - Footer explicitly attributes TMDB and AniList with a clear non-endorsement notice.
+  - Footer explicitly attributes **TVmaze (CC BY-SA)**, **AniList**, and public RSS sources (**Variety**, **Collider**, **Anime News Network**, **Crunchyroll News**).
 
 ## Phase 0–6 Roadmap
 
 - **Phase 0 — Foundation (Complete):** Appwrite schema (`spotin_db`), Cloudflare Workers static deployment, CI/CD workflow, Guest Mode preview fallback.
 - **Phase 1 — Modern UI & Brand Redesign (Complete):** Dark/Light CSS token system, glassmorphism shell, animated `SpotIn` logo & two-tone wordmark, hero spotlight, horizontal carousels, Bento grid, local showcase imagery.
 - **Phase 2 — Trust & Android Delivery (Complete):** `VerificationBadge` states, `InstallAppModal` direct APK distribution experience (`spotin.apk`), HTTPS-only URL hardening, privacy-first location UX.
-- **Phase 3 / Phase B — Live Data Ingestion & Automation (Complete):** Scheduled GitHub Actions feed sync (`scripts/sync-feeds.mjs` + `.github/workflows/sync-feeds.yml`) upserting AniList, optional TMDB, and public RSS updates into `news_feed` and `entertainment_items` with attribution.
+- **Phase 3 / Phase B — Live Data Ingestion & Automation (Complete):** Keyless scheduled GitHub Actions feed sync (`scripts/sync-feeds.mjs` + `.github/workflows/sync-feeds.yml`) upserting TVmaze, AniList, and public movie/anime RSS updates into `news_feed` and `entertainment_items` with attribution.
 - **Phase 4 — Community Reporting & Moderation:** Authenticated submission forms for local events/perks with automated `community_reported` → `community_confirmed` → `officially_confirmed` review workflows.
 - **Phase 5 — Signed Android Companion App:** Native Android release updates published with SHA-256 verification checksum metadata.
 - **Phase 6 — Personalization & Notifications:** Opt-in release reminders, city-level event digests, and cross-device watchlist sync backed by Appwrite owner-scoped permissions.

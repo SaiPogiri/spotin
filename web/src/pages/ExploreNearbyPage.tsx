@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { ExternalLink, LocateFixed, MapPin, Search, Tag } from "lucide-react";
+import type { DetailModalItem } from "../components/DetailModal";
 import { VerificationBadge } from "../components/VerificationBadge";
 import {
   formatCurrency,
@@ -12,11 +13,13 @@ import type { LocalEventRow, PromotionRow } from "../types/spotin";
 interface ExploreNearbyPageProps {
   events: LocalEventRow[];
   promotions: PromotionRow[];
+  onOpenDetail: (item: DetailModalItem) => void;
 }
 
 export function ExploreNearbyPage({
   events,
   promotions,
+  onOpenDetail,
 }: ExploreNearbyPageProps) {
   const [citySearch, setCitySearch] = useState("");
   const [selectedCity, setSelectedCity] = useState<string>("all");
@@ -187,56 +190,69 @@ export function ExploreNearbyPage({
           </div>
         ) : (
           <div className="grid gap-5 md:grid-cols-2">
-            {visibleEvents.map((evt) => (
-              <article
-                key={evt.$id}
-                className="spotin-card flex flex-col justify-between rounded-2xl p-6 hover:-translate-y-0.5"
-              >
-                <div>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-[var(--muted)]">
-                      {evt.category} · {evt.city}
+            {visibleEvents.map((evt) => {
+              const target: DetailModalItem = { kind: "event", data: evt };
+              return (
+                <article
+                  key={evt.$id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onOpenDetail(target)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onOpenDetail(target);
+                    }
+                  }}
+                  className="spotin-card flex cursor-pointer flex-col justify-between rounded-2xl p-6 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-[var(--muted)]">
+                        {evt.category} · {evt.city}
+                      </span>
+                      <VerificationBadge status={evt.verification_status} />
+                    </div>
+
+                    <h3 className="mt-3 font-display text-xl font-semibold text-[var(--text)]">
+                      {evt.title}
+                    </h3>
+
+                    <div className="mt-3 space-y-1.5 text-sm text-[var(--muted)]">
+                      <p className="flex items-center gap-2">
+                        <MapPin
+                          className="h-4 w-4 shrink-0 text-[var(--accent)]"
+                          aria-hidden={true}
+                        />
+                        <span>{evt.venue}</span>
+                      </p>
+                      <p className="font-mono text-xs tabular-nums">
+                        Starts {formatDateTime(evt.start_date)}
+                        {evt.end_date ? ` · Ends ${formatDateTime(evt.end_date)}` : ""}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-5 flex items-center justify-between border-t border-[var(--border)] pt-4 text-xs text-[var(--muted)]">
+                    <span className="font-mono tabular-nums">
+                      Checked {formatShortDate(evt.last_checked_at)}
                     </span>
-                    <VerificationBadge status={evt.verification_status} />
+                    {isSafeHttpsUrl(evt.source_url) && evt.source_url ? (
+                      <a
+                        href={evt.source_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex items-center gap-1.5 font-semibold text-[var(--accent)] hover:underline"
+                      >
+                        <span>Source Details</span>
+                        <ExternalLink className="h-3.5 w-3.5" aria-hidden={true} />
+                      </a>
+                    ) : null}
                   </div>
-
-                  <h3 className="mt-3 font-display text-xl font-semibold text-[var(--text)]">
-                    {evt.title}
-                  </h3>
-
-                  <div className="mt-3 space-y-1.5 text-sm text-[var(--muted)]">
-                    <p className="flex items-center gap-2">
-                      <MapPin
-                        className="h-4 w-4 shrink-0 text-[var(--accent)]"
-                        aria-hidden={true}
-                      />
-                      <span>{evt.venue}</span>
-                    </p>
-                    <p className="font-mono text-xs tabular-nums">
-                      Starts {formatDateTime(evt.start_date)}
-                      {evt.end_date ? ` · Ends ${formatDateTime(evt.end_date)}` : ""}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="mt-5 flex items-center justify-between border-t border-[var(--border)] pt-4 text-xs text-[var(--muted)]">
-                  <span className="font-mono tabular-nums">
-                    Checked {formatShortDate(evt.last_checked_at)}
-                  </span>
-                  {isSafeHttpsUrl(evt.source_url) && evt.source_url ? (
-                    <a
-                      href={evt.source_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 font-semibold text-[var(--accent)] hover:underline"
-                    >
-                      <span>Source Details</span>
-                      <ExternalLink className="h-3.5 w-3.5" aria-hidden={true} />
-                    </a>
-                  ) : null}
-                </div>
-              </article>
-            ))}
+                </article>
+              );
+            })}
           </div>
         )}
       </section>
@@ -282,57 +298,70 @@ export function ExploreNearbyPage({
           </div>
         ) : (
           <div className="grid gap-5 md:grid-cols-2">
-            {visiblePromotions.map((promo) => (
-              <article
-                key={promo.$id}
-                className="spotin-card flex flex-col justify-between rounded-2xl p-6 hover:-translate-y-0.5"
-              >
-                <div>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--muted)]">
-                      <Tag
-                        className="h-3.5 w-3.5 text-[var(--accent)]"
-                        aria-hidden={true}
-                      />
-                      <span>
-                        {promo.brand} · {promo.category} · {promo.city}
+            {visiblePromotions.map((promo) => {
+              const target: DetailModalItem = { kind: "promotion", data: promo };
+              return (
+                <article
+                  key={promo.$id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onOpenDetail(target)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onOpenDetail(target);
+                    }
+                  }}
+                  className="spotin-card flex cursor-pointer flex-col justify-between rounded-2xl p-6 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--muted)]">
+                        <Tag
+                          className="h-3.5 w-3.5 text-[var(--accent)]"
+                          aria-hidden={true}
+                        />
+                        <span>
+                          {promo.brand} · {promo.category} · {promo.city}
+                        </span>
                       </span>
-                    </span>
-                    <VerificationBadge status={promo.verification_status} />
+                      <VerificationBadge status={promo.verification_status} />
+                    </div>
+
+                    <h3 className="mt-3 font-display text-xl font-semibold text-[var(--text)]">
+                      {promo.title}
+                    </h3>
+
+                    <p className="mt-2 text-sm leading-relaxed text-[var(--muted)]">
+                      {promo.benefit_details}
+                    </p>
                   </div>
 
-                  <h3 className="mt-3 font-display text-xl font-semibold text-[var(--text)]">
-                    {promo.title}
-                  </h3>
+                  <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-4 text-xs text-[var(--muted)]">
+                    <div className="font-mono tabular-nums">
+                      <span>Min Bill {formatCurrency(promo.min_bill)}</span>
+                      <span className="mx-2" aria-hidden="true">
+                        ·
+                      </span>
+                      <span>Valid until {formatShortDate(promo.end_date)}</span>
+                    </div>
 
-                  <p className="mt-2 text-sm leading-relaxed text-[var(--muted)]">
-                    {promo.benefit_details}
-                  </p>
-                </div>
-
-                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-4 text-xs text-[var(--muted)]">
-                  <div className="font-mono tabular-nums">
-                    <span>Min Bill {formatCurrency(promo.min_bill)}</span>
-                    <span className="mx-2" aria-hidden="true">
-                      ·
-                    </span>
-                    <span>Valid until {formatShortDate(promo.end_date)}</span>
+                    {isSafeHttpsUrl(promo.source_url) && promo.source_url ? (
+                      <a
+                        href={promo.source_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex items-center gap-1.5 font-semibold text-[var(--accent)] hover:underline"
+                      >
+                        <span>Terms</span>
+                        <ExternalLink className="h-3.5 w-3.5" aria-hidden={true} />
+                      </a>
+                    ) : null}
                   </div>
-
-                  {isSafeHttpsUrl(promo.source_url) && promo.source_url ? (
-                    <a
-                      href={promo.source_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 font-semibold text-[var(--accent)] hover:underline"
-                    >
-                      <span>Terms</span>
-                      <ExternalLink className="h-3.5 w-3.5" aria-hidden={true} />
-                    </a>
-                  ) : null}
-                </div>
-              </article>
-            ))}
+                </article>
+              );
+            })}
           </div>
         )}
       </section>

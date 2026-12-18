@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   Bookmark,
@@ -15,6 +15,7 @@ import {
   Star,
   Tag,
 } from "lucide-react";
+import type { DetailModalItem } from "../components/DetailModal";
 import { PosterArtwork } from "../components/PosterArtwork";
 import { VerificationBadge } from "../components/VerificationBadge";
 import { ANDROID_APP_RELEASE } from "../lib/appConfig";
@@ -46,7 +47,18 @@ interface HomePageProps {
   onNavigate: (route: SpotinRoute) => void;
   onAddToWatchlist: (itemId: string) => void;
   onOpenInstall: () => void;
+  onOpenDetail: (item: DetailModalItem) => void;
 }
+
+type HomeCategoryFilter = "all" | "movie" | "series" | "anime" | "schedules";
+
+const CATEGORY_PILLS: ReadonlyArray<{ id: HomeCategoryFilter; label: string }> = [
+  { id: "all", label: "All" },
+  { id: "movie", label: "Movies" },
+  { id: "series", label: "Series" },
+  { id: "anime", label: "Anime" },
+  { id: "schedules", label: "Schedules" },
+];
 
 export function HomePage({
   entertainment,
@@ -58,23 +70,74 @@ export function HomePage({
   onNavigate,
   onAddToWatchlist,
   onOpenInstall,
+  onOpenDetail,
 }: HomePageProps) {
+  const [categoryFilter, setCategoryFilter] = useState<HomeCategoryFilter>("all");
   const trendingRef = useRef<HTMLDivElement>(null);
   const upcomingRef = useRef<HTMLDivElement>(null);
 
   const heroItem = entertainment[0];
-  const trendingItems = entertainment.slice(0);
-  const upcomingItems = [...entertainment].sort((a, b) => {
-    const tA = a.release_date ? new Date(a.release_date).getTime() : 0;
-    const tB = b.release_date ? new Date(b.release_date).getTime() : 0;
-    return tB - tA;
-  });
+
+  const trendingItems = useMemo(() => {
+    if (categoryFilter === "all" || categoryFilter === "schedules") {
+      return entertainment;
+    }
+    return entertainment.filter(
+      (item) => item.type.toLowerCase() === categoryFilter
+    );
+  }, [entertainment, categoryFilter]);
+
+  const upcomingItems = useMemo(() => {
+    return [...trendingItems].sort((a, b) => {
+      const tA = a.release_date ? new Date(a.release_date).getTime() : 0;
+      const tB = b.release_date ? new Date(b.release_date).getTime() : 0;
+      return tB - tA;
+    });
+  }, [trendingItems]);
+
+  const filteredNews = useMemo(() => {
+    if (categoryFilter === "schedules") {
+      return newsFeed.filter(
+        (n) =>
+          n.source_type === "tvmaze" ||
+          n.category.toLowerCase().includes("schedule")
+      );
+    }
+    if (categoryFilter === "movie") {
+      return newsFeed.filter((n) =>
+        n.category.toLowerCase().includes("movie") ||
+        n.category.toLowerCase().includes("film")
+      );
+    }
+    if (categoryFilter === "anime") {
+      return newsFeed.filter((n) => n.category.toLowerCase().includes("anime"));
+    }
+    if (categoryFilter === "series") {
+      return newsFeed.filter(
+        (n) =>
+          n.source_type === "tvmaze" ||
+          n.category.toLowerCase().includes("tv") ||
+          n.category.toLowerCase().includes("series")
+      );
+    }
+    return newsFeed;
+  }, [newsFeed, categoryFilter]);
 
   const leadEvent = events[0];
   const sideEvents = events.slice(1, 4);
   const topPromos = promotions.slice(0, 3);
 
   const isSaved = (itemId: string) => watchlist.some((row) => row.item_id === itemId);
+
+  const handleCardKeyDown = (
+    event: React.KeyboardEvent,
+    target: DetailModalItem
+  ) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      onOpenDetail(target);
+    }
+  };
 
   const scrollCarousel = (
     ref: React.RefObject<HTMLDivElement | null>,
@@ -109,7 +172,7 @@ export function HomePage({
         : null;
 
   return (
-    <div className="space-y-14">
+    <div className="space-y-12">
       {/* Hero Spotlight */}
       {heroItem ? (
         <section
@@ -130,7 +193,6 @@ export function HomePage({
             />
           )}
 
-          {/* Measured scrim for crisp WCAG AA readability in both themes */}
           <div
             aria-hidden="true"
             className="absolute inset-0 bg-gradient-to-r from-[#0b0d12]/95 via-[#0b0d12]/72 to-[#0b0d12]/25"
@@ -166,13 +228,13 @@ export function HomePage({
 
             <p className="mt-4 max-w-2xl text-sm leading-relaxed text-slate-200 sm:text-base">
               {heroItem.synopsis ??
-                "Curated cinema, series, and neighborhood experiences selected for Spotin."}
+                "Curated cinema, series, and neighborhood experiences selected for SpotIn."}
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                onClick={() => onNavigate("entertainment")}
+                onClick={() => onOpenDetail({ kind: "entertainment", data: heroItem })}
                 className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-5 py-3 text-sm font-semibold text-white transition-all duration-150 hover:brightness-110 whitespace-nowrap shrink-0"
                 style={{ boxShadow: "0 12px 32px -10px var(--accent-glow)" }}
               >
@@ -216,6 +278,31 @@ export function HomePage({
         </section>
       ) : null}
 
+      {/* Pill-style Category Filter Bar */}
+      <div
+        role="group"
+        aria-label="Filter home discovery"
+        className="flex flex-wrap items-center gap-2"
+      >
+        {CATEGORY_PILLS.map((pill) => {
+          const active = categoryFilter === pill.id;
+          return (
+            <button
+              key={pill.id}
+              type="button"
+              onClick={() => setCategoryFilter(pill.id)}
+              className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
+                active
+                  ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                  : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
+              }`}
+            >
+              {pill.label}
+            </button>
+          );
+        })}
+      </div>
+
       {/* Trending Entertainment Carousel */}
       <section aria-labelledby="trending-heading" className="space-y-5">
         <div className="flex items-end justify-between gap-4">
@@ -227,7 +314,7 @@ export function HomePage({
               Trending Entertainment
             </h2>
             <p className="mt-1 text-sm text-[var(--muted)]">
-              Curated films, series, documentaries, and animation worth planning around.
+              Click any card for quick details, schedules, and official links.
             </p>
           </div>
 
@@ -259,75 +346,89 @@ export function HomePage({
           </div>
         </div>
 
-        <div
-          ref={trendingRef}
-          className="no-scrollbar flex snap-x snap-mandatory gap-5 overflow-x-auto pb-2"
-        >
-          {trendingItems.map((item) => {
-            const saved = isSaved(item.$id);
-            return (
-              <article
-                key={item.$id}
-                className="spotin-card group flex w-[240px] shrink-0 snap-start flex-col overflow-hidden rounded-2xl shadow-lg hover:-translate-y-1 sm:w-[260px]"
-              >
-                <div className="relative">
-                  <PosterArtwork
-                    title={item.title}
-                    type={item.type}
-                    posterUrl={item.poster_url}
-                    releaseDate={item.release_date}
-                    aspect="portrait"
-                  />
-                  <div className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/65 px-2.5 py-1 font-mono text-xs font-medium tabular-nums text-white backdrop-blur-md">
-                    <Star
-                      className="h-3 w-3 fill-amber-400 text-amber-400"
-                      aria-hidden={true}
+        {trendingItems.length === 0 ? (
+          <div className="spotin-card rounded-2xl p-8 text-center text-sm text-[var(--muted)]">
+            No titles match this category filter yet.
+          </div>
+        ) : (
+          <div
+            ref={trendingRef}
+            className="no-scrollbar flex snap-x snap-mandatory gap-5 overflow-x-auto pb-2"
+          >
+            {trendingItems.map((item) => {
+              const saved = isSaved(item.$id);
+              const detailTarget: DetailModalItem = { kind: "entertainment", data: item };
+              return (
+                <article
+                  key={item.$id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onOpenDetail(detailTarget)}
+                  onKeyDown={(e) => handleCardKeyDown(e, detailTarget)}
+                  className="spotin-card group flex w-[240px] shrink-0 snap-start cursor-pointer flex-col overflow-hidden rounded-2xl shadow-lg hover:-translate-y-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] sm:w-[260px]"
+                >
+                  <div className="relative">
+                    <PosterArtwork
+                      title={item.title}
+                      type={item.type}
+                      posterUrl={item.poster_url}
+                      releaseDate={item.release_date}
+                      aspect="portrait"
                     />
-                    <span>{formatRating(item.rating)}</span>
-                  </div>
-                </div>
-
-                <div className="flex flex-1 flex-col justify-between p-4">
-                  <div>
-                    <p className="text-xs text-[var(--muted)]">
-                      <span className="capitalize">{item.type}</span>
-                      <span className="mx-1.5" aria-hidden="true">
-                        ·
-                      </span>
-                      <span>{(item.genres ?? [])[0] ?? "Featured"}</span>
-                    </p>
-                    <h3 className="mt-1 line-clamp-1 font-display text-lg font-semibold text-[var(--text)]">
-                      {item.title}
-                    </h3>
+                    <div className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/65 px-2.5 py-1 font-mono text-xs font-medium tabular-nums text-white backdrop-blur-md">
+                      <Star
+                        className="h-3 w-3 fill-amber-400 text-amber-400"
+                        aria-hidden={true}
+                      />
+                      <span>{formatRating(item.rating)}</span>
+                    </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => onAddToWatchlist(item.$id)}
-                    disabled={saved}
-                    className={`mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
-                      saved
-                        ? "border border-[var(--border)] bg-[var(--surface-elevated)] text-emerald-600 dark:text-emerald-300"
-                        : "bg-[var(--surface-elevated)] text-[var(--text)] hover:bg-[var(--accent)] hover:text-white"
-                    }`}
-                  >
-                    {saved ? (
-                      <>
-                        <Check className="h-3.5 w-3.5" aria-hidden={true} />
-                        <span>In Watchlist</span>
-                      </>
-                    ) : (
-                      <>
-                        <Bookmark className="h-3.5 w-3.5" aria-hidden={true} />
-                        <span>Add to Watchlist</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </article>
-            );
-          })}
-        </div>
+                  <div className="flex flex-1 flex-col justify-between p-4">
+                    <div>
+                      <p className="text-xs text-[var(--muted)]">
+                        <span className="capitalize">{item.type}</span>
+                        <span className="mx-1.5" aria-hidden="true">
+                          ·
+                        </span>
+                        <span>{(item.genres ?? [])[0] ?? "Featured"}</span>
+                      </p>
+                      <h3 className="mt-1 line-clamp-1 font-display text-lg font-semibold text-[var(--text)]">
+                        {item.title}
+                      </h3>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onAddToWatchlist(item.$id);
+                      }}
+                      disabled={saved}
+                      className={`mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
+                        saved
+                          ? "border border-[var(--border)] bg-[var(--surface-elevated)] text-emerald-600 dark:text-emerald-300"
+                          : "bg-[var(--surface-elevated)] text-[var(--text)] hover:bg-[var(--accent)] hover:text-white"
+                      }`}
+                    >
+                      {saved ? (
+                        <>
+                          <Check className="h-3.5 w-3.5" aria-hidden={true} />
+                          <span>In Watchlist</span>
+                        </>
+                      ) : (
+                        <>
+                          <Bookmark className="h-3.5 w-3.5" aria-hidden={true} />
+                          <span>Add to Watchlist</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* Upcoming Releases Carousel */}
@@ -341,7 +442,7 @@ export function HomePage({
               Upcoming Releases
             </h2>
             <p className="mt-1 text-sm text-[var(--muted)]">
-              Premiering dates across theaters, broadcast, and specialty showcases.
+              Premiering dates across TVmaze schedules, anime seasons, and specialty releases.
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -376,177 +477,61 @@ export function HomePage({
           ref={upcomingRef}
           className="no-scrollbar flex snap-x snap-mandatory gap-5 overflow-x-auto pb-2"
         >
-          {upcomingItems.map((item) => (
-            <article
-              key={`up_${item.$id}`}
-              className="spotin-card group flex w-[320px] shrink-0 snap-start overflow-hidden rounded-2xl hover:-translate-y-0.5 sm:w-[360px]"
-            >
-              <div className="w-28 shrink-0">
-                <PosterArtwork
-                  title={item.title}
-                  type={item.type}
-                  posterUrl={item.poster_url}
-                  releaseDate={item.release_date}
-                  aspect="portrait"
-                  className="h-full"
-                />
-              </div>
-              <div className="flex flex-1 flex-col justify-between p-4">
-                <div>
-                  <p className="font-mono text-xs font-medium tabular-nums text-[var(--accent)]">
-                    {formatShortDate(item.release_date)}
-                  </p>
-                  <h3 className="mt-1 line-clamp-1 font-display text-lg font-semibold text-[var(--text)]">
-                    {item.title}
-                  </h3>
-                  <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[var(--muted)]">
-                    {item.synopsis ?? "Upcoming curated release."}
-                  </p>
-                </div>
-                <div className="mt-3 flex items-center justify-between text-xs text-[var(--muted)]">
-                  <span className="capitalize">{item.type}</span>
-                  <button
-                    type="button"
-                    onClick={() => onAddToWatchlist(item.$id)}
-                    className="font-semibold text-[var(--accent)] hover:underline"
-                  >
-                    {isSaved(item.$id) ? "Saved" : "Remind me"}
-                  </button>
-                </div>
-              </div>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      {/* Bento Grid: Nearby Events, Offers & Goodies */}
-      <section aria-labelledby="bento-local-heading" className="space-y-5">
-        <div className="flex items-end justify-between gap-4">
-          <div>
-            <h2
-              id="bento-local-heading"
-              className="font-display text-2xl font-bold tracking-tight text-[var(--text)] sm:text-3xl"
-            >
-              Nearby Events, Offers &amp; Goodies
-            </h2>
-            <p className="mt-1 text-sm text-[var(--muted)]">
-              Verified city gatherings and partner perks checked with transparent status labels.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigate("explore")}
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--accent)] hover:underline whitespace-nowrap shrink-0"
-          >
-            <Compass className="h-4 w-4" aria-hidden={true} />
-            <span>Explore all</span>
-          </button>
-        </div>
-
-        <div className="grid gap-5 lg:grid-cols-12">
-          {/* Featured Event Bento Tile */}
-          {leadEvent ? (
-            <article className="spotin-card relative flex flex-col justify-between overflow-hidden rounded-3xl p-6 lg:col-span-7 sm:p-8">
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -right-20 -top-20 h-60 w-60 rounded-full opacity-35 blur-3xl"
-                style={{ background: "var(--accent-glow)" }}
-              />
-              <div className="relative space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <span className="text-xs font-medium text-[var(--muted)]">
-                    {leadEvent.category} · {leadEvent.city}
-                  </span>
-                  <VerificationBadge status={leadEvent.verification_status} />
-                </div>
-
-                <div>
-                  <h3 className="font-display text-2xl font-bold leading-snug text-[var(--text)] sm:text-3xl">
-                    {leadEvent.title}
-                  </h3>
-                  <p className="mt-3 flex items-center gap-2 text-sm text-[var(--muted)]">
-                    <MapPin className="h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden={true} />
-                    <span>{leadEvent.venue}</span>
-                  </p>
-                </div>
-              </div>
-
-              <div className="relative mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--border)] pt-5">
-                <span className="font-mono text-sm font-medium tabular-nums text-[var(--text)]">
-                  {formatDateTime(leadEvent.start_date)}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onNavigate("explore")}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--surface-elevated)] px-4 py-2 text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--accent)] hover:text-white"
-                >
-                  <span>View Details</span>
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden={true} />
-                </button>
-              </div>
-            </article>
-          ) : null}
-
-          {/* Stacked Side Events */}
-          <div className="flex flex-col gap-4 lg:col-span-5">
-            {sideEvents.map((evt) => (
+          {upcomingItems.map((item) => {
+            const detailTarget: DetailModalItem = { kind: "entertainment", data: item };
+            return (
               <article
-                key={evt.$id}
-                className="spotin-card flex flex-1 flex-col justify-between rounded-2xl p-5 hover:-translate-y-0.5"
+                key={`up_${item.$id}`}
+                role="button"
+                tabIndex={0}
+                onClick={() => onOpenDetail(detailTarget)}
+                onKeyDown={(e) => handleCardKeyDown(e, detailTarget)}
+                className="spotin-card group flex w-[320px] shrink-0 snap-start cursor-pointer overflow-hidden rounded-2xl hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] sm:w-[360px]"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs text-[var(--muted)]">
-                    {evt.category} · {evt.city}
-                  </span>
-                  <VerificationBadge status={evt.verification_status} />
+                <div className="w-28 shrink-0">
+                  <PosterArtwork
+                    title={item.title}
+                    type={item.type}
+                    posterUrl={item.poster_url}
+                    releaseDate={item.release_date}
+                    aspect="portrait"
+                    className="h-full"
+                  />
                 </div>
-                <h3 className="mt-2 font-display text-lg font-semibold text-[var(--text)]">
-                  {evt.title}
-                </h3>
-                <div className="mt-3 flex items-center justify-between gap-3 text-xs text-[var(--muted)]">
-                  <span className="truncate">{evt.venue}</span>
-                  <span className="font-mono tabular-nums shrink-0">
-                    {formatDateTime(evt.start_date)}
-                  </span>
+                <div className="flex flex-1 flex-col justify-between p-4">
+                  <div>
+                    <p className="font-mono text-xs font-medium tabular-nums text-[var(--accent)]">
+                      {formatShortDate(item.release_date)}
+                    </p>
+                    <h3 className="mt-1 line-clamp-1 font-display text-lg font-semibold text-[var(--text)]">
+                      {item.title}
+                    </h3>
+                    <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[var(--muted)]">
+                      {item.synopsis ?? "Upcoming curated release."}
+                    </p>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between text-xs text-[var(--muted)]">
+                    <span className="capitalize">{item.type}</span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onAddToWatchlist(item.$id);
+                      }}
+                      className="font-semibold text-[var(--accent)] hover:underline"
+                    >
+                      {isSaved(item.$id) ? "Saved" : "Remind me"}
+                    </button>
+                  </div>
                 </div>
               </article>
-            ))}
-          </div>
-
-          {/* Bottom Row: Offers & Goodies */}
-          {topPromos.map((promo) => (
-            <article
-              key={promo.$id}
-              className="spotin-card flex flex-col justify-between rounded-2xl p-5 hover:-translate-y-0.5 lg:col-span-4"
-            >
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--muted)]">
-                    <Tag className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
-                    <span>{promo.brand}</span>
-                  </span>
-                  <VerificationBadge status={promo.verification_status} />
-                </div>
-                <h3 className="mt-3 font-display text-lg font-semibold leading-snug text-[var(--text)]">
-                  {promo.title}
-                </h3>
-                <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-[var(--muted)]">
-                  {promo.benefit_details}
-                </p>
-              </div>
-              <div className="mt-4 flex items-center justify-between border-t border-[var(--border)] pt-3 text-xs text-[var(--muted)]">
-                <span>{promo.city}</span>
-                <span className="font-mono font-medium tabular-nums text-[var(--text)]">
-                  Min {formatCurrency(promo.min_bill)}
-                </span>
-              </div>
-            </article>
-          ))}
+            );
+          })}
         </div>
       </section>
 
-      {/* Live Synced News & Feed Updates */}
-      {newsFeed.length > 0 && (
+      {/* Latest News & Live Feed Updates */}
+      {filteredNews.length > 0 && (
         <section aria-labelledby="news-feed-heading" className="space-y-5">
           <div className="flex items-end justify-between gap-4">
             <div>
@@ -554,27 +539,34 @@ export function HomePage({
                 id="news-feed-heading"
                 className="font-display text-2xl font-bold tracking-tight text-[var(--text)] sm:text-3xl"
               >
-                Latest News &amp; Feed Updates
+                {categoryFilter === "schedules"
+                  ? "TV & Streaming Schedules"
+                  : "Latest News & Feed Updates"}
               </h2>
               <p className="mt-1 text-sm text-[var(--muted)]">
-                Scheduled updates from AniList, TMDB, and public RSS feeds with full source attribution.
+                Synced every 6 hours from keyless TVmaze schedules, AniList, and public movie/anime RSS feeds.
               </p>
             </div>
             <span className="hidden items-center gap-1.5 text-xs font-medium text-[var(--muted)] sm:inline-flex shrink-0">
               <Newspaper className="h-4 w-4 text-[var(--accent)]" aria-hidden={true} />
-              <span>Refreshed every 6h</span>
+              <span>Keyless live sync</span>
             </span>
           </div>
 
           <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-            {newsFeed.slice(0, 6).map((item) => {
+            {filteredNews.slice(0, 6).map((item) => {
               const safeSourceUrl = isSafeHttpsUrl(item.source_url)
                 ? item.source_url
                 : null;
+              const detailTarget: DetailModalItem = { kind: "news", data: item };
               return (
                 <article
                   key={item.$id}
-                  className="spotin-card group flex flex-col justify-between overflow-hidden rounded-2xl hover:-translate-y-0.5"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onOpenDetail(detailTarget)}
+                  onKeyDown={(e) => handleCardKeyDown(e, detailTarget)}
+                  className="spotin-card group flex cursor-pointer flex-col justify-between overflow-hidden rounded-2xl hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
                 >
                   {item.image_url && isSafeImageSrc(item.image_url) ? (
                     <div className="relative h-40 overflow-hidden bg-[var(--surface-elevated)]">
@@ -619,6 +611,7 @@ export function HomePage({
                           href={safeSourceUrl}
                           target="_blank"
                           rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
                           className="inline-flex items-center gap-1.5 font-semibold text-[var(--accent)] hover:underline whitespace-nowrap shrink-0"
                         >
                           <span>Read Source</span>
@@ -633,6 +626,147 @@ export function HomePage({
           </div>
         </section>
       )}
+
+      {/* Bento Grid: Nearby Events, Offers & Goodies */}
+      <section aria-labelledby="bento-local-heading" className="space-y-5">
+        <div className="flex items-end justify-between gap-4">
+          <div>
+            <h2
+              id="bento-local-heading"
+              className="font-display text-2xl font-bold tracking-tight text-[var(--text)] sm:text-3xl"
+            >
+              Nearby Events, Offers &amp; Goodies
+            </h2>
+            <p className="mt-1 text-sm text-[var(--muted)]">
+              Verified city gatherings and partner perks checked with transparent status labels.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate("explore")}
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--accent)] hover:underline whitespace-nowrap shrink-0"
+          >
+            <Compass className="h-4 w-4" aria-hidden={true} />
+            <span>Explore all</span>
+          </button>
+        </div>
+
+        <div className="grid gap-5 lg:grid-cols-12">
+          {leadEvent ? (
+            <article
+              role="button"
+              tabIndex={0}
+              onClick={() => onOpenDetail({ kind: "event", data: leadEvent })}
+              onKeyDown={(e) =>
+                handleCardKeyDown(e, { kind: "event", data: leadEvent })
+              }
+              className="spotin-card relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-3xl p-6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] lg:col-span-7 sm:p-8"
+            >
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -right-20 -top-20 h-60 w-60 rounded-full opacity-35 blur-3xl"
+                style={{ background: "var(--accent-glow)" }}
+              />
+              <div className="relative space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-xs font-medium text-[var(--muted)]">
+                    {leadEvent.category} · {leadEvent.city}
+                  </span>
+                  <VerificationBadge status={leadEvent.verification_status} />
+                </div>
+
+                <div>
+                  <h3 className="font-display text-2xl font-bold leading-snug text-[var(--text)] sm:text-3xl">
+                    {leadEvent.title}
+                  </h3>
+                  <p className="mt-3 flex items-center gap-2 text-sm text-[var(--muted)]">
+                    <MapPin className="h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden={true} />
+                    <span>{leadEvent.venue}</span>
+                  </p>
+                </div>
+              </div>
+
+              <div className="relative mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--border)] pt-5">
+                <span className="font-mono text-sm font-medium tabular-nums text-[var(--text)]">
+                  {formatDateTime(leadEvent.start_date)}
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--surface-elevated)] px-4 py-2 text-xs font-semibold text-[var(--text)]">
+                  <span>Quick View</span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden={true} />
+                </span>
+              </div>
+            </article>
+          ) : null}
+
+          <div className="flex flex-col gap-4 lg:col-span-5">
+            {sideEvents.map((evt) => {
+              const target: DetailModalItem = { kind: "event", data: evt };
+              return (
+                <article
+                  key={evt.$id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onOpenDetail(target)}
+                  onKeyDown={(e) => handleCardKeyDown(e, target)}
+                  className="spotin-card flex flex-1 cursor-pointer flex-col justify-between rounded-2xl p-5 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs text-[var(--muted)]">
+                      {evt.category} · {evt.city}
+                    </span>
+                    <VerificationBadge status={evt.verification_status} />
+                  </div>
+                  <h3 className="mt-2 font-display text-lg font-semibold text-[var(--text)]">
+                    {evt.title}
+                  </h3>
+                  <div className="mt-3 flex items-center justify-between gap-3 text-xs text-[var(--muted)]">
+                    <span className="truncate">{evt.venue}</span>
+                    <span className="font-mono tabular-nums shrink-0">
+                      {formatDateTime(evt.start_date)}
+                    </span>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          {topPromos.map((promo) => {
+            const target: DetailModalItem = { kind: "promotion", data: promo };
+            return (
+              <article
+                key={promo.$id}
+                role="button"
+                tabIndex={0}
+                onClick={() => onOpenDetail(target)}
+                onKeyDown={(e) => handleCardKeyDown(e, target)}
+                className="spotin-card flex cursor-pointer flex-col justify-between rounded-2xl p-5 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] lg:col-span-4"
+              >
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--muted)]">
+                      <Tag className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
+                      <span>{promo.brand}</span>
+                    </span>
+                    <VerificationBadge status={promo.verification_status} />
+                  </div>
+                  <h3 className="mt-3 font-display text-lg font-semibold leading-snug text-[var(--text)]">
+                    {promo.title}
+                  </h3>
+                  <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-[var(--muted)]">
+                    {promo.benefit_details}
+                  </p>
+                </div>
+                <div className="mt-4 flex items-center justify-between border-t border-[var(--border)] pt-3 text-xs text-[var(--muted)]">
+                  <span>{promo.city}</span>
+                  <span className="font-mono font-medium tabular-nums text-[var(--text)]">
+                    Min {formatCurrency(promo.min_bill)}
+                  </span>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 }

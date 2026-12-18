@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Bookmark, Check, ExternalLink, Search, Star } from "lucide-react";
+import type { DetailModalItem } from "../components/DetailModal";
 import { PosterArtwork } from "../components/PosterArtwork";
 import { formatRating, isSafeHttpsUrl } from "../lib/url";
 import type { EntertainmentItemRow, WatchlistRow } from "../types/spotin";
@@ -10,9 +11,17 @@ interface EntertainmentPageProps {
   loading: boolean;
   onSearchSubmit: (query: string) => void;
   onAddToWatchlist: (itemId: string) => void;
+  onOpenDetail: (item: DetailModalItem) => void;
 }
 
-const TYPE_FILTERS = ["all", "movie", "series", "documentary", "anime"] as const;
+const TYPE_FILTERS = [
+  { id: "all", label: "All" },
+  { id: "movie", label: "Movies" },
+  { id: "series", label: "Series" },
+  { id: "anime", label: "Anime" },
+  { id: "schedules", label: "Schedules" },
+  { id: "documentary", label: "Documentaries" },
+] as const;
 
 export function EntertainmentPage({
   items,
@@ -20,6 +29,7 @@ export function EntertainmentPage({
   loading,
   onSearchSubmit,
   onAddToWatchlist,
+  onOpenDetail,
 }: EntertainmentPageProps) {
   const [searchInput, setSearchInput] = useState("");
   const [selectedType, setSelectedType] = useState<string>("all");
@@ -37,7 +47,12 @@ export function EntertainmentPage({
     const query = searchInput.trim().toLowerCase();
     return items.filter((item) => {
       const matchesType =
-        selectedType === "all" || item.type.toLowerCase() === selectedType;
+        selectedType === "all" ||
+        (selectedType === "schedules"
+          ? Boolean(item.release_date) &&
+            (item.source.toLowerCase() === "tvmaze" ||
+              item.source.toLowerCase() === "anilist")
+          : item.type.toLowerCase() === selectedType);
       const matchesGenre =
         selectedGenre === "all" ||
         Boolean(item.genres?.some((g) => g === selectedGenre));
@@ -109,19 +124,19 @@ export function EntertainmentPage({
           className="flex flex-wrap items-center gap-2"
         >
           {TYPE_FILTERS.map((typeOption) => {
-            const active = selectedType === typeOption;
+            const active = selectedType === typeOption.id;
             return (
               <button
-                key={typeOption}
+                key={typeOption.id}
                 type="button"
-                onClick={() => setSelectedType(typeOption)}
-                className={`rounded-full border px-4 py-1.5 text-xs font-semibold capitalize transition-all whitespace-nowrap shrink-0 ${
+                onClick={() => setSelectedType(typeOption.id)}
+                className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                   active
                     ? "border-[var(--accent)] bg-[var(--accent)] text-white"
                     : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
                 }`}
               >
-                {typeOption}
+                {typeOption.label}
               </button>
             );
           })}
@@ -189,11 +204,21 @@ export function EntertainmentPage({
           {filteredItems.map((item) => {
             const savedEntry = watchlistByItemId.get(item.$id);
             const hasOfficialUrl = isSafeHttpsUrl(item.official_url);
+            const detailTarget: DetailModalItem = { kind: "entertainment", data: item };
 
             return (
               <article
                 key={item.$id}
-                className="spotin-card group flex flex-col justify-between overflow-hidden rounded-2xl shadow-lg hover:-translate-y-1"
+                role="button"
+                tabIndex={0}
+                onClick={() => onOpenDetail(detailTarget)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onOpenDetail(detailTarget);
+                  }
+                }}
+                className="spotin-card group flex cursor-pointer flex-col justify-between overflow-hidden rounded-2xl shadow-lg hover:-translate-y-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
               >
                 <div className="relative">
                   <PosterArtwork
@@ -246,7 +271,10 @@ export function EntertainmentPage({
                   <div className="mt-5 flex items-center justify-between gap-3 border-t border-[var(--border)] pt-4">
                     <button
                       type="button"
-                      onClick={() => onAddToWatchlist(item.$id)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onAddToWatchlist(item.$id);
+                      }}
                       disabled={Boolean(savedEntry)}
                       className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                         savedEntry
@@ -272,6 +300,7 @@ export function EntertainmentPage({
                         href={item.official_url}
                         target="_blank"
                         rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
                         className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--muted)] transition-colors hover:text-[var(--accent)] whitespace-nowrap shrink-0"
                       >
                         <span>Official Page</span>

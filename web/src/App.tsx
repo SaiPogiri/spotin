@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Download } from "lucide-react";
+import { DetailModal, type DetailModalItem } from "./components/DetailModal";
 import { InstallAppModal } from "./components/InstallAppModal";
 import { SpotinLogo } from "./components/SpotinLogo";
 import { TopNav } from "./components/TopNav";
@@ -76,6 +77,7 @@ export function App() {
   const [activeRoute, setActiveRoute] = useState<SpotinRoute>(parseInitialRoute);
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
   const [installModalOpen, setInstallModalOpen] = useState(false);
+  const [selectedDetail, setSelectedDetail] = useState<DetailModalItem | null>(null);
 
   const [user, setUser] = useState<AuthUser | null>(null);
   const [entertainment, setEntertainment] = useState<EntertainmentItemRow[]>([]);
@@ -261,6 +263,7 @@ export function App() {
             onNavigate={navigate}
             onAddToWatchlist={handleAddToWatchlist}
             onOpenInstall={() => setInstallModalOpen(true)}
+            onOpenDetail={setSelectedDetail}
           />
         )}
 
@@ -271,11 +274,16 @@ export function App() {
             loading={loadingCatalog}
             onSearchSubmit={(query) => void loadCatalog(query)}
             onAddToWatchlist={handleAddToWatchlist}
+            onOpenDetail={setSelectedDetail}
           />
         )}
 
         {activeRoute === "explore" && (
-          <ExploreNearbyPage events={events} promotions={promotions} />
+          <ExploreNearbyPage
+            events={events}
+            promotions={promotions}
+            onOpenDetail={setSelectedDetail}
+          />
         )}
 
         {activeRoute === "calendar" && (
@@ -312,6 +320,17 @@ export function App() {
           />
         )}
       </main>
+
+      <DetailModal
+        item={selectedDetail}
+        onClose={() => setSelectedDetail(null)}
+        isSaved={
+          selectedDetail?.kind === "entertainment"
+            ? watchlist.some((row) => row.item_id === selectedDetail.data.$id)
+            : false
+        }
+        onAddToWatchlist={handleAddToWatchlist}
+      />
 
       <InstallAppModal
         open={installModalOpen}
@@ -380,16 +399,16 @@ export function App() {
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-4 text-[11px] text-[var(--muted)]">
             <p>
-              Metadata attributed to{" "}
+              Data credited to{" "}
               <a
-                href="https://www.themoviedb.org/"
+                href="https://www.tvmaze.com/"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="font-medium text-[var(--text)] underline-offset-2 hover:text-[var(--accent)] hover:underline"
               >
-                TMDB
-              </a>{" "}
-              and{" "}
+                TVmaze (CC BY-SA)
+              </a>
+              ,{" "}
               <a
                 href="https://anilist.co/"
                 target="_blank"
@@ -398,7 +417,7 @@ export function App() {
               >
                 AniList
               </a>
-              . SpotIn is not endorsed or certified by TMDB.
+              , and public RSS sources (Variety, Collider, Anime News Network, Crunchyroll News).
             </p>
             <p>No unauthorized streams or scraped content.</p>
           </div>
