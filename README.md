@@ -1,6 +1,6 @@
 # Spotin
 
-**Spotin** is an Entertainment & Local Discovery web platform built for browsing curated films, series, documentaries, and animation alongside verified neighborhood events and local partner perks.
+**Spotin** is an Entertainment & Local Discovery web platform for browsing movies, TV series, upcoming airing schedules, anime, and entertainment news alongside verified neighborhood events and local partner perks.
 
 - **Live Production URL:** https://spotin.spotinmyapps.workers.dev
 - **Hosting:** Cloudflare Workers (Static Assets) via `.github/workflows/deploy-web.yml`
@@ -8,52 +8,74 @@
 
 ## Features
 
-- **Modern Dark/Light Media Interface:** Sleek glassmorphism sticky navigation, full-width featured spotlight hero, category filter pills (`All`, `Movies`, `Series`, `Anime`, `Schedules`), horizontal carousels for Trending Entertainment and Upcoming Releases, Latest News & Feed Updates, and a Bento grid for nearby events, offers, and goodies.
-- **Quick-View Detail Modal:** Click any entertainment, news, event, or perk card to inspect its summary, rating, airing schedule or venue details, save to watchlist, and open the attributed source link safely.
-- **Keyless Scheduled Feed Sync:** Automated GitHub Actions job (`scripts/sync-feeds.mjs`) pulls TV series and airing schedules from **TVmaze (CC BY-SA)**, trending/upcoming anime from **AniList**, and movie/entertainment news from public RSS feeds (**Variety**, **Collider**, **Anime News Network**, **Crunchyroll News**) with zero third-party API keys required.
-- **Persistent Theme Toggle:** Defaults to sleek Dark Mode (`#0b0d12`) with Light Mode (`#f6f7f9`) persisted exclusively in `localStorage` under `spotin-theme`.
+- **Modern Dark/Light Media Interface:** Glassmorphism sticky navbar (`z-50`, `backdrop-filter: blur(12px)`), full-width hero spotlight, category filter pills (`All`, `Movies`, `Series`, `Anime`, `Schedules`), horizontal carousels for Trending Entertainment and strictly upcoming Releases (`>= today`, soonest-first), newest-first Latest News & Feed Updates, and a Bento grid for nearby events, offers, and goodies.
+- **Clickable Quick-View Detail Modal:** Every card across Home, Entertainment, and Explore Nearby opens an accessible dialog (`Enter`/`Space`/`Escape` keyboard support) displaying artwork or gradient fallback, category pill, rating, status, release date or airing schedule, summary, source attribution, last updated timestamp, **Save to Watchlist** action, and **"View Full Details on {Source}"** external link (`target="_blank" rel="noopener noreferrer"`).
+- **2-Hour Keyless Feed Sync & Auto-Pruning:** Scheduled GitHub Actions job (`.github/workflows/sync-feeds.yml`, `cron: "17 */2 * * *"`) syncs with zero third-party API keys and automatically prunes expired rows to keep Appwrite free-tier storage lean:
+  - **TVmaze (CC BY-SA):** Rolling today + 7-day `/schedule/web` and `/schedule?country=US` episodes (archival `/shows?page=0` removed).
+  - **AniList GraphQL:** Current/upcoming airing schedules and trending seasonal anime (`isAdult: false`).
+  - **Verified Public RSS Aggregator (26 sources):**
+    - *Movies:* Variety, The Hollywood Reporter, IndieWire, FirstShowing, Collider, /Film, TheWrap, The Playlist, ComingSoon, Dark Horizons, Roger Ebert, Screen Rant
+    - *Series & Streaming:* Deadline, What's on Netflix, TVLine, TV Insider, Decider
+    - *Anime:* MyAnimeList News, Crunchyroll News, Anime Corner, Anime UK News, CBR, Anime News Network *(skipped gracefully if blocked by edge rules)*
+    - *News:* The A.V. Club, ComicBook, IGN Movies
+  - **Storage Pruning:** Deletes `news_feed` rows older than 14 days (capped at newest 150) and removes outdated shows/schedules earlier than 2 days ago while leaving user-generated tables (`watchlists`, `profiles`, `communities`, `local_events`, `promotions`) untouched.
+- **Per-Table Preview Fallbacks:** If Appwrite is unconfigured or any table returns `0` rows, Spotin displays balanced curated preview cards with a subtle inline `"Showing curated preview"` indicator—never empty blank sections.
+- **Persistent Theme Toggle:** Defaults to Dark Mode (`#0b0d12`) with Light Mode (`#f6f7f9`) persisted exclusively in `localStorage` under `spotin-theme`.
 - **Verification Status Badges:** Standardized trust labels for local listings — `officially_confirmed`, `community_confirmed`, `community_reported`, `needs_recheck`, and `expired`.
-- **Direct Android APK Install Modal:** In-app modal defaulting to `https://github.com/SaiPogiri/spotin/releases/latest/download/spotin.apk` (overridable via `VITE_APK_DOWNLOAD_URL`), displaying release metadata (version, release date, file size, minimum Android version), SHA-256 checksum with one-click copy, and sideloading instructions.
+- **Direct Android APK Install Modal:** Defaults to `https://github.com/SaiPogiri/spotin/releases/latest/download/spotin.apk` (overridable via `VITE_APK_DOWNLOAD_URL`), showing release metadata, SHA-256 checksum with one-click copy, and sideloading instructions.
 - **Privacy-First Local Discovery:** Defaults to manual city search and pill filters. Browser geolocation is never requested automatically on page load.
-- **Read-Only Guest Mode + Appwrite Sync:** Browse the full public catalog without an account. Guest Mode watchlist selections stay in session memory only; signing in enables private Appwrite TablesDB sync with owner-only row permissions.
+- **Read-Only Guest Mode + Appwrite Sync:** Browse the full catalog without an account. Guest watchlist selections live in session memory only; signing in enables private Appwrite TablesDB sync with owner-only row permissions.
 
 ## Tech Stack
 
 - **Frontend:** React 19, TypeScript, Vite 8, Tailwind CSS v4, Lucide React
 - **Backend SDK:** Appwrite Web SDK (`TablesDB`, `Account`)
+- **Feed Sync Script:** Node.js 22, `node-appwrite`, `fast-xml-parser` (`scripts/sync-feeds.mjs`)
 - **Typography:** Outfit (display), Plus Jakarta Sans (body), JetBrains Mono (tabular metadata & checksums)
-- **CI/CD:** GitHub Actions deploying `web/dist` to Cloudflare Workers
+- **CI/CD:** GitHub Actions deploying `web/dist` to Cloudflare Workers + 2-hour scheduled sync workflow
 
 ## Environment Variables
 
-Configure public identifiers in your build environment (never commit secrets or `.env` files):
+Configure public identifiers in your frontend build environment (never commit secrets or `.env` files):
 
-| Variable | Required | Description |
-| --- | --- | --- |
-| `VITE_APPWRITE_ENDPOINT` | Optional | Public Appwrite API endpoint (falls back to curated preview if unset) |
-| `VITE_APPWRITE_PROJECT_ID` | Optional | Public Appwrite project ID |
-| `VITE_APPWRITE_DATABASE_ID` | Optional | Appwrite database ID (defaults to `spotin_db`) |
-| `VITE_APK_DOWNLOAD_URL` | Optional | Direct `https://` URL to a signed Android `.apk` package (object storage or Worker proxy) |
+| Variable | Scope | Required | Description |
+| --- | --- | --- | --- |
+| `VITE_APPWRITE_ENDPOINT` | Frontend | Optional | Public Appwrite API endpoint (falls back to curated preview if unset) |
+| `VITE_APPWRITE_PROJECT_ID` | Frontend | Optional | Public Appwrite project ID |
+| `VITE_APPWRITE_DATABASE_ID` | Frontend | Optional | Appwrite database ID (defaults to `spotin_db`) |
+| `VITE_APK_DOWNLOAD_URL` | Frontend | Optional | Direct `https://` URL to a signed Android `.apk` package |
+| `APPWRITE_API_KEY` | GitHub Action Secret | For live sync | Server API key used strictly inside `.github/workflows/sync-feeds.yml` |
 
-## Local Development
+## Local Development & Verification
 
 ```bash
 npm install
 npm run dev
 ```
 
-To verify types and production build inside `web/`:
+Verify sync script syntax, TypeScript types, and production build:
 
 ```bash
+node --check scripts/sync-feeds.mjs
 cd web
 npx tsc --noEmit
 npm run build
 ```
 
+Dry-run the keyless feed sync locally without writing to Appwrite:
+
+```bash
+node scripts/sync-feeds.mjs
+```
+
+## Documentation
+
+See [`ARCHITECTURE.md`](./ARCHITECTURE.md) for the full architecture, security practices, 2-hour sync pipeline, pruning rules, and Phase A–E status.
+
 ## Cloudflare Workers Note
 
 Do **not** create `web/public/_redirects`. Cloudflare Workers Static Assets rejects `_redirects` files with error code `100324`.
 
-## Legal Boundary
+## Attribution & Legal Boundary
 
-Spotin indexes official metadata, reference links, verified public events, and partner offers only. Spotin does **not** host, link, or promote unauthorized streaming, scraping, or piracy sources.
+Spotin credits **TVmaze (CC BY-SA)**, **AniList**, and the verified public RSS publishers listed above. Spotin indexes official metadata, reference links, verified public events, and partner offers only and does **not** host, link, or promote unauthorized streaming, scraping, or piracy sources.

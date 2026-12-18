@@ -37,6 +37,8 @@ import type {
   WatchlistRow,
 } from "../types/spotin";
 
+import type { CatalogFallbackFlags } from "../services/spotinService";
+
 interface HomePageProps {
   entertainment: EntertainmentItemRow[];
   events: LocalEventRow[];
@@ -44,6 +46,7 @@ interface HomePageProps {
   newsFeed: NewsFeedRow[];
   watchlist: WatchlistRow[];
   loading: boolean;
+  fallbackFlags: CatalogFallbackFlags;
   onNavigate: (route: SpotinRoute) => void;
   onAddToWatchlist: (itemId: string) => void;
   onOpenInstall: () => void;
@@ -67,6 +70,7 @@ export function HomePage({
   newsFeed,
   watchlist,
   loading,
+  fallbackFlags,
   onNavigate,
   onAddToWatchlist,
   onOpenInstall,
@@ -75,6 +79,7 @@ export function HomePage({
   const [categoryFilter, setCategoryFilter] = useState<HomeCategoryFilter>("all");
   const trendingRef = useRef<HTMLDivElement>(null);
   const upcomingRef = useRef<HTMLDivElement>(null);
+  const todayDate = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
   const heroItem = entertainment[0];
 
@@ -88,39 +93,47 @@ export function HomePage({
   }, [entertainment, categoryFilter]);
 
   const upcomingItems = useMemo(() => {
-    return [...trendingItems].sort((a, b) => {
-      const tA = a.release_date ? new Date(a.release_date).getTime() : 0;
-      const tB = b.release_date ? new Date(b.release_date).getTime() : 0;
-      return tB - tA;
+    const dated = trendingItems.filter((item) => {
+      const dateStr = item.release_date?.trim().slice(0, 10);
+      return Boolean(dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr) && dateStr >= todayDate);
     });
-  }, [trendingItems]);
+    const source = dated.length > 0 ? dated : trendingItems;
+    return [...source].sort((a, b) => {
+      const tA = a.release_date ? new Date(a.release_date).getTime() : Number.MAX_SAFE_INTEGER;
+      const tB = b.release_date ? new Date(b.release_date).getTime() : Number.MAX_SAFE_INTEGER;
+      return tA - tB;
+    });
+  }, [trendingItems, todayDate]);
 
   const filteredNews = useMemo(() => {
-    if (categoryFilter === "schedules") {
-      return newsFeed.filter(
-        (n) =>
+    const matches = newsFeed.filter((n) => {
+      const cat = n.category.toLowerCase();
+      if (categoryFilter === "all") return true;
+      if (categoryFilter === "schedules") {
+        return n.source_type === "tvmaze" || n.source_type === "anilist" || cat.includes("schedule");
+      }
+      if (categoryFilter === "movie") {
+        return cat === "movie" || cat.includes("movie") || cat.includes("film");
+      }
+      if (categoryFilter === "anime") {
+        return cat === "anime" || cat.includes("anime");
+      }
+      if (categoryFilter === "series") {
+        return (
+          cat === "series" ||
           n.source_type === "tvmaze" ||
-          n.category.toLowerCase().includes("schedule")
-      );
-    }
-    if (categoryFilter === "movie") {
-      return newsFeed.filter((n) =>
-        n.category.toLowerCase().includes("movie") ||
-        n.category.toLowerCase().includes("film")
-      );
-    }
-    if (categoryFilter === "anime") {
-      return newsFeed.filter((n) => n.category.toLowerCase().includes("anime"));
-    }
-    if (categoryFilter === "series") {
-      return newsFeed.filter(
-        (n) =>
-          n.source_type === "tvmaze" ||
-          n.category.toLowerCase().includes("tv") ||
-          n.category.toLowerCase().includes("series")
-      );
-    }
-    return newsFeed;
+          cat.includes("tv") ||
+          cat.includes("series")
+        );
+      }
+      return true;
+    });
+
+    return [...matches].sort((a, b) => {
+      const tA = new Date(a.published_at).getTime() || 0;
+      const tB = new Date(b.published_at).getTime() || 0;
+      return tB - tA;
+    });
   }, [newsFeed, categoryFilter]);
 
   const leadEvent = events[0];
@@ -313,8 +326,13 @@ export function HomePage({
             >
               Trending Entertainment
             </h2>
-            <p className="mt-1 text-sm text-[var(--muted)]">
-              Click any card for quick details, schedules, and official links.
+            <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-[var(--muted)]">
+              <span>Click any card for quick details, schedules, and official links.</span>
+              {fallbackFlags.entertainment && (
+                <span className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--muted)]">
+                  Showing curated preview
+                </span>
+              )}
             </p>
           </div>
 
@@ -442,7 +460,7 @@ export function HomePage({
               Upcoming Releases
             </h2>
             <p className="mt-1 text-sm text-[var(--muted)]">
-              Premiering dates across TVmaze schedules, anime seasons, and specialty releases.
+              Dates from today onward sorted soonest-first across TVmaze schedules, anime, and releases.
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -543,8 +561,15 @@ export function HomePage({
                   ? "TV & Streaming Schedules"
                   : "Latest News & Feed Updates"}
               </h2>
-              <p className="mt-1 text-sm text-[var(--muted)]">
-                Synced every 6 hours from keyless TVmaze schedules, AniList, and public movie/anime RSS feeds.
+              <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-[var(--muted)]">
+                <span>
+                  Synced every 2 hours from keyless TVmaze schedules, AniList, and verified public RSS feeds.
+                </span>
+                {fallbackFlags.newsFeed && (
+                  <span className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--muted)]">
+                    Showing curated preview
+                  </span>
+                )}
               </p>
             </div>
             <span className="hidden items-center gap-1.5 text-xs font-medium text-[var(--muted)] sm:inline-flex shrink-0">
@@ -637,8 +662,15 @@ export function HomePage({
             >
               Nearby Events, Offers &amp; Goodies
             </h2>
-            <p className="mt-1 text-sm text-[var(--muted)]">
-              Verified city gatherings and partner perks checked with transparent status labels.
+            <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-[var(--muted)]">
+              <span>
+                Verified city gatherings and partner perks checked with transparent status labels.
+              </span>
+              {(fallbackFlags.events || fallbackFlags.promotions) && (
+                <span className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--muted)]">
+                  Showing curated preview
+                </span>
+              )}
             </p>
           </div>
           <button

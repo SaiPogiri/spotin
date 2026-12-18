@@ -16,7 +16,7 @@
   --border: rgba(17, 24, 39, 0.08);
   --accent: #c84b20;
   --accent-glow: rgba(200, 75, 32, 0.18);
-  --header-bg: rgba(246, 247, 249, 0.82);
+  --header-bg: rgba(246, 247, 249, 0.9);
   color-scheme: light;
 }
 
@@ -29,7 +29,7 @@
   --border: rgba(255, 255, 255, 0.08);
   --accent: #e05a2b;
   --accent-glow: rgba(224, 90, 43, 0.25);
-  --header-bg: rgba(11, 13, 18, 0.78);
+  --header-bg: rgba(11, 13, 18, 0.88);
   color-scheme: dark;
 }
 
@@ -52,6 +52,11 @@
   h2,
   h3 {
     text-wrap: balance;
+    scroll-margin-top: 80px;
+  }
+
+  section {
+    scroll-margin-top: 80px;
   }
 
   button,
@@ -90,8 +95,8 @@
 
 .spotin-glass {
   background-color: var(--header-bg);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 @keyframes spotin-pin-float {

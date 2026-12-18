@@ -67,7 +67,7 @@ export function TopNav({
 
   return (
     <>
-      <header className="spotin-glass sticky top-0 z-30 border-b border-[var(--border)]">
+      <header className="spotin-glass sticky top-0 z-50 border-b border-[var(--border)]">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:gap-8">
           <button
             type="button"
@@ -217,7 +217,7 @@ export function TopNav({
 
       <nav
         aria-label="Mobile quick navigation"
-        className="spotin-glass fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-[var(--border)] px-2 pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="spotin-glass fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-[var(--border)] px-2 pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         {MOBILE_BOTTOM_TABS.map((tab) => {
           const isActive = activeRoute === tab.id;

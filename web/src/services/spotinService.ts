@@ -46,12 +46,20 @@ function normalizeProgress(value?: number): number {
   return Math.max(0, Math.min(9999, Math.floor(value)));
 }
 
+export interface CatalogFallbackFlags {
+  entertainment: boolean;
+  events: boolean;
+  promotions: boolean;
+  newsFeed: boolean;
+}
+
 export interface CatalogBundle {
   entertainment: EntertainmentItemRow[];
   events: LocalEventRow[];
   promotions: PromotionRow[];
   newsFeed: NewsFeedRow[];
   sourceMode: "appwrite" | "guest-preview";
+  fallbackFlags: CatalogFallbackFlags;
   notice?: string;
 }
 
@@ -65,13 +73,19 @@ export async function fetchDiscoveryCatalog(searchQuery?: string): Promise<Catal
       promotions: PREVIEW_PROMOTIONS,
       newsFeed: PREVIEW_NEWS,
       sourceMode: "guest-preview",
+      fallbackFlags: {
+        entertainment: true,
+        events: true,
+        promotions: true,
+        newsFeed: true,
+      },
       notice:
         "Preview Mode active — showing curated public catalog. Connect Appwrite environment variables for live database sync.",
     };
   }
 
   try {
-    const entertainmentQueries = [Query.limit(50), Query.orderDesc("$createdAt")];
+    const entertainmentQueries = [Query.limit(100), Query.orderDesc("$createdAt")];
     if (safeQuery.length > 0) {
       entertainmentQueries.push(Query.search("title", safeQuery));
     }
@@ -94,26 +108,45 @@ export async function fetchDiscoveryCatalog(searchQuery?: string): Promise<Catal
       }),
     ]);
 
+    const useEntFallback = entRes.rows.length === 0 && safeQuery.length === 0;
+    const useEvtFallback = evtRes.rows.length === 0;
+    const usePromoFallback = promoRes.rows.length === 0;
+
     let newsFeed: NewsFeedRow[] = PREVIEW_NEWS;
+    let useNewsFallback = true;
     try {
       const newsRes = await tablesDB.listRows({
         databaseId: APPWRITE_CONFIG.databaseId,
         tableId: TABLE_IDS.newsFeed,
-        queries: [Query.limit(12), Query.orderDesc("published_at")],
+        queries: [Query.limit(40), Query.orderDesc("published_at")],
       });
       if (newsRes.rows.length > 0) {
         newsFeed = newsRes.rows as unknown as NewsFeedRow[];
+        useNewsFallback = false;
       }
     } catch {
       newsFeed = PREVIEW_NEWS;
+      useNewsFallback = true;
     }
 
     return {
-      entertainment: entRes.rows as unknown as EntertainmentItemRow[],
-      events: evtRes.rows as unknown as LocalEventRow[],
-      promotions: promoRes.rows as unknown as PromotionRow[],
+      entertainment: useEntFallback
+        ? PREVIEW_ENTERTAINMENT
+        : (entRes.rows as unknown as EntertainmentItemRow[]),
+      events: useEvtFallback
+        ? PREVIEW_EVENTS
+        : (evtRes.rows as unknown as LocalEventRow[]),
+      promotions: usePromoFallback
+        ? PREVIEW_PROMOTIONS
+        : (promoRes.rows as unknown as PromotionRow[]),
       newsFeed,
       sourceMode: "appwrite",
+      fallbackFlags: {
+        entertainment: useEntFallback,
+        events: useEvtFallback,
+        promotions: usePromoFallback,
+        newsFeed: useNewsFallback,
+      },
     };
   } catch {
     return {
@@ -122,6 +155,12 @@ export async function fetchDiscoveryCatalog(searchQuery?: string): Promise<Catal
       promotions: PREVIEW_PROMOTIONS,
       newsFeed: PREVIEW_NEWS,
       sourceMode: "guest-preview",
+      fallbackFlags: {
+        entertainment: true,
+        events: true,
+        promotions: true,
+        newsFeed: true,
+      },
       notice:
         "Live catalog temporarily unavailable. Showing curated preview listings instead.",
     };

@@ -3,6 +3,7 @@ import {
   Bookmark,
   Calendar,
   Check,
+  Clock,
   ExternalLink,
   MapPin,
   Star,
@@ -50,6 +51,30 @@ function getCategoryLabel(item: DetailModalItem): string {
   if (item.kind === "news") return item.data.category || "News";
   if (item.kind === "event") return "Event";
   return "Offer";
+}
+
+function getStatusLabel(item: DetailModalItem): string | null {
+  if (item.kind === "entertainment") {
+    const today = new Date().toISOString().slice(0, 10);
+    const rel = item.data.release_date?.slice(0, 10);
+    if (!rel) return "Catalog";
+    if (rel > today) return "Upcoming";
+    if (rel === today) return "Airing Today";
+    return "Released";
+  }
+  if (item.kind === "news") {
+    const cat = item.data.category.toLowerCase();
+    return cat.includes("schedule") ? "Scheduled" : "Live Feed";
+  }
+  return null;
+}
+
+function getLastUpdated(item: DetailModalItem): string {
+  if (item.kind === "news") return item.data.published_at;
+  if (item.kind === "event" || item.kind === "promotion") {
+    return item.data.last_checked_at || item.data.$updatedAt;
+  }
+  return item.data.$updatedAt;
 }
 
 function getSourceLabel(item: DetailModalItem): string {
@@ -113,9 +138,12 @@ export function DetailModal({
   const rawImageUrl = getImageUrl(item);
   const showImage = Boolean(rawImageUrl && !imageFailed);
 
+  const statusLabel = getStatusLabel(item);
+  const lastUpdated = getLastUpdated(item);
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="detail-modal-title"
@@ -167,6 +195,12 @@ export function DetailModal({
                   aria-hidden={true}
                 />
                 <span>{formatRating(item.data.rating)} / 10</span>
+              </span>
+            )}
+
+            {statusLabel && (
+              <span className="rounded-full border border-white/15 bg-black/60 px-3 py-1 text-xs font-medium text-white backdrop-blur-md">
+                {statusLabel}
               </span>
             )}
 
@@ -243,6 +277,11 @@ export function DetailModal({
                 </span>
               </>
             )}
+
+            <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
+              <Clock className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
+              <span>Updated {formatRelativeTime(lastUpdated)}</span>
+            </span>
           </div>
 
           {/* Summary / Description */}

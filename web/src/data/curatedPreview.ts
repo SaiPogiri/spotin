@@ -6,10 +6,24 @@ import type {
   PromotionRow,
 } from "../types/spotin";
 
+function relativeDate(daysOffset: number): string {
+  const d = new Date();
+  d.setUTCHours(12, 0, 0, 0);
+  d.setUTCDate(d.getUTCDate() + daysOffset);
+  return d.toISOString().slice(0, 10);
+}
+
+function relativeDateTime(daysOffset: number, hourUtc = 19, minuteUtc = 0): string {
+  const d = new Date();
+  d.setUTCHours(hourUtc, minuteUtc, 0, 0);
+  d.setUTCDate(d.getUTCDate() + daysOffset);
+  return d.toISOString();
+}
+
 const BASE_META = {
   $sequence: "0",
-  $createdAt: "2026-12-01T09:00:00.000Z",
-  $updatedAt: "2026-12-10T09:00:00.000Z",
+  $createdAt: relativeDateTime(-2, 9, 0),
+  $updatedAt: relativeDateTime(0, 9, 0),
   $permissions: ['read("any")'],
   $databaseId: "spotin_db",
 };
@@ -25,12 +39,12 @@ export const PREVIEW_ENTERTAINMENT: EntertainmentItemRow[] = [
     title: "The Glass Harbor",
     poster_url: "/images/hero-glass-harbor.jpg",
     backdrop_url: "/images/hero-glass-harbor.jpg",
-    release_date: "2026-11-20",
+    release_date: relativeDate(0),
     rating: 8.4,
     genres: ["Mystery", "Drama"],
     synopsis:
       "An architectural restorer uncovers correspondence hidden inside a coastal lighthouse gallery, reshaping a town's fifty-year maritime memory.",
-    official_url: "https://variety.com/v/film/",
+    official_url: "https://variety.com/",
   },
   {
     ...BASE_META,
@@ -42,29 +56,12 @@ export const PREVIEW_ENTERTAINMENT: EntertainmentItemRow[] = [
     title: "Frequencies of Dawn",
     poster_url: "/images/poster-frequencies-dawn.jpg",
     backdrop_url: "/images/poster-frequencies-dawn.jpg",
-    release_date: "2026-12-04",
+    release_date: relativeDate(1),
     rating: 8.7,
     genres: ["Sci-Fi", "Thriller"],
     synopsis:
       "Two regional radio archivists track an anomalous shortwave broadcast moving northward across mountain observatories.",
-    official_url: "https://www.tvmaze.com/",
-  },
-  {
-    ...BASE_META,
-    $id: "ent_copper_kiln",
-    $tableId: "entertainment_items",
-    external_id: "tvmaze-77319",
-    source: "tvmaze",
-    type: "documentary",
-    title: "Kiln & Monsoon",
-    poster_url: "/images/poster-kiln-monsoon.jpg",
-    backdrop_url: "/images/poster-kiln-monsoon.jpg",
-    release_date: "2026-10-12",
-    rating: 8.1,
-    genres: ["Documentary", "Craft"],
-    synopsis:
-      "A four-season portrait of studio potters and acoustic luthiers preserving regional materials across shifting monsoon cycles.",
-    official_url: "https://www.tvmaze.com/",
+    official_url: "https://www.tvmaze.com/schedule",
   },
   {
     ...BASE_META,
@@ -76,7 +73,7 @@ export const PREVIEW_ENTERTAINMENT: EntertainmentItemRow[] = [
     title: "Night Express to Kiso",
     poster_url: "/images/poster-night-express.jpg",
     backdrop_url: "/images/poster-night-express.jpg",
-    release_date: "2026-12-19",
+    release_date: relativeDate(2),
     rating: 8.9,
     genres: ["Animation", "Slice of Life"],
     synopsis:
@@ -93,7 +90,7 @@ export const PREVIEW_ENTERTAINMENT: EntertainmentItemRow[] = [
     title: "Sunday at the Courtyard",
     poster_url: "/images/poster-courtyard-jazz.jpg",
     backdrop_url: "/images/poster-courtyard-jazz.jpg",
-    release_date: "2026-12-26",
+    release_date: relativeDate(4),
     rating: 7.9,
     genres: ["Music", "Drama"],
     synopsis:
@@ -110,11 +107,28 @@ export const PREVIEW_ENTERTAINMENT: EntertainmentItemRow[] = [
     title: "The Civic Cartographer",
     poster_url: "/images/poster-civic-cartographer.jpg",
     backdrop_url: "/images/poster-civic-cartographer.jpg",
-    release_date: "2027-01-08",
+    release_date: relativeDate(6),
     rating: 8.2,
     genres: ["History", "Mystery"],
     synopsis:
       "Municipal mapmakers catalog forgotten transit tunnels while navigating city politics and civic preservation debates.",
+    official_url: "https://www.tvmaze.com/schedule/web",
+  },
+  {
+    ...BASE_META,
+    $id: "ent_copper_kiln",
+    $tableId: "entertainment_items",
+    external_id: "tvmaze-77319",
+    source: "tvmaze",
+    type: "documentary",
+    title: "Kiln & Monsoon",
+    poster_url: "/images/poster-kiln-monsoon.jpg",
+    backdrop_url: "/images/poster-kiln-monsoon.jpg",
+    release_date: relativeDate(9),
+    rating: 8.1,
+    genres: ["Documentary", "Craft"],
+    synopsis:
+      "A four-season portrait of studio potters and acoustic luthiers preserving regional materials across shifting monsoon cycles.",
     official_url: "https://www.tvmaze.com/",
   },
 ];
@@ -128,11 +142,11 @@ export const PREVIEW_EVENTS: LocalEventRow[] = [
     category: "Cinema",
     city: "Bengaluru",
     venue: "Indiranagar Conservatory Terrace",
-    start_date: "2026-12-20T19:30:00.000Z",
-    end_date: "2026-12-20T22:15:00.000Z",
+    start_date: relativeDateTime(2, 19, 30),
+    end_date: relativeDateTime(2, 22, 15),
     source_url: "https://example.com/events/35mm-showcase",
     verification_status: "officially_confirmed",
-    last_checked_at: "2026-12-18T08:00:00.000Z",
+    last_checked_at: relativeDateTime(0, 8, 0),
   },
   {
     ...BASE_META,
@@ -142,11 +156,11 @@ export const PREVIEW_EVENTS: LocalEventRow[] = [
     category: "Music",
     city: "Mumbai",
     venue: "Bandra Press Annex",
-    start_date: "2026-12-21T17:00:00.000Z",
-    end_date: "2026-12-21T20:00:00.000Z",
+    start_date: relativeDateTime(3, 17, 0),
+    end_date: relativeDateTime(3, 20, 0),
     source_url: "https://example.com/events/jazz-listening-room",
     verification_status: "community_confirmed",
-    last_checked_at: "2026-12-18T07:30:00.000Z",
+    last_checked_at: relativeDateTime(0, 7, 30),
   },
   {
     ...BASE_META,
@@ -156,11 +170,11 @@ export const PREVIEW_EVENTS: LocalEventRow[] = [
     category: "Arts",
     city: "Hyderabad",
     venue: "Jubilee Foundry Courtyard",
-    start_date: "2026-12-22T07:00:00.000Z",
-    end_date: "2026-12-22T09:30:00.000Z",
+    start_date: relativeDateTime(4, 7, 0),
+    end_date: relativeDateTime(4, 9, 30),
     source_url: "https://example.com/events/printmakers-walk",
     verification_status: "officially_confirmed",
-    last_checked_at: "2026-12-17T18:00:00.000Z",
+    last_checked_at: relativeDateTime(-1, 18, 0),
   },
   {
     ...BASE_META,
@@ -170,11 +184,11 @@ export const PREVIEW_EVENTS: LocalEventRow[] = [
     category: "Theater",
     city: "Delhi",
     venue: "Lodhi Studio Hall",
-    start_date: "2026-12-24T18:30:00.000Z",
-    end_date: "2026-12-24T20:45:00.000Z",
+    start_date: relativeDateTime(6, 18, 30),
+    end_date: relativeDateTime(6, 20, 45),
     source_url: "https://example.com/events/screenplay-salon",
     verification_status: "needs_recheck",
-    last_checked_at: "2026-12-17T12:00:00.000Z",
+    last_checked_at: relativeDateTime(-1, 12, 0),
   },
 ];
 
@@ -190,10 +204,10 @@ export const PREVIEW_PROMOTIONS: PromotionRow[] = [
     min_bill: 12,
     benefit_details:
       "Present any neighborhood theater ticket stub from the same calendar day for 25% off beverage and pastry orders.",
-    end_date: "2026-12-31T23:59:00.000Z",
+    end_date: relativeDateTime(13, 23, 59),
     source_url: "https://example.com/perks/cinema-stub-coffee",
     verification_status: "officially_confirmed",
-    last_checked_at: "2026-12-18T08:15:00.000Z",
+    last_checked_at: relativeDateTime(0, 8, 15),
   },
   {
     ...BASE_META,
@@ -206,10 +220,10 @@ export const PREVIEW_PROMOTIONS: PromotionRow[] = [
     min_bill: 15,
     benefit_details:
       "Valid Tuesday through Thursday on curated repertory matinee screenings booked directly at the box office.",
-    end_date: "2027-01-15T23:59:00.000Z",
+    end_date: relativeDateTime(28, 23, 59),
     source_url: "https://example.com/perks/weekday-rep-pass",
     verification_status: "community_confirmed",
-    last_checked_at: "2026-12-18T06:45:00.000Z",
+    last_checked_at: relativeDateTime(0, 6, 45),
   },
   {
     ...BASE_META,
@@ -222,10 +236,10 @@ export const PREVIEW_PROMOTIONS: PromotionRow[] = [
     min_bill: 35,
     benefit_details:
       "Includes a seasonal zine covering local screenings, music rooms, and architectural tours while edition stocks last.",
-    end_date: "2026-12-29T23:59:00.000Z",
+    end_date: relativeDateTime(11, 23, 59),
     source_url: "https://example.com/perks/film-monograph",
     verification_status: "community_reported",
-    last_checked_at: "2026-12-17T19:00:00.000Z",
+    last_checked_at: relativeDateTime(-1, 19, 0),
   },
   {
     ...BASE_META,
@@ -238,10 +252,10 @@ export const PREVIEW_PROMOTIONS: PromotionRow[] = [
     min_bill: 25,
     benefit_details:
       "After 9:30 PM on Friday and Saturday evenings, ticketed event attendees receive a complimentary seasonal tart.",
-    end_date: "2027-01-10T23:59:00.000Z",
+    end_date: relativeDateTime(23, 23, 59),
     source_url: "https://example.com/perks/post-show-pairing",
     verification_status: "expired",
-    last_checked_at: "2026-12-16T21:00:00.000Z",
+    last_checked_at: relativeDateTime(-2, 21, 0),
   },
 ];
 
@@ -296,28 +310,13 @@ export const PREVIEW_NEWS: NewsFeedRow[] = [
     external_id: "preview-tvmaze-1",
     source_name: "TVmaze",
     source_type: "tvmaze",
-    category: "TV Schedule",
-    title: "Tonight's Broadcast & Streaming Episode Lineup",
+    category: "schedule",
+    title: "Next 7 Days: Broadcast & Streaming Episode Lineup",
     summary:
-      "Daily TVmaze schedule syncing broadcast and web premiere times with zero API keys required (CC BY-SA).",
+      "Rolling 7-day TVmaze schedule covering US broadcast and global streaming premieres (CC BY-SA), updated every 2 hours.",
     image_url: "/images/poster-civic-cartographer.jpg",
     source_url: "https://www.tvmaze.com/schedule",
-    published_at: "2026-12-18T09:00:00.000Z",
-  },
-  {
-    ...BASE_META,
-    $id: "news_anilist_trending",
-    $tableId: "news_feed",
-    external_id: "preview-anilist-1",
-    source_name: "AniList",
-    source_type: "anilist",
-    category: "Trending Anime",
-    title: "Winter Season Anime Lineup & Airing Schedule",
-    summary:
-      "Trending non-adult airing series and upcoming seasonal premieres synced from the official AniList GraphQL API.",
-    image_url: "/images/poster-night-express.jpg",
-    source_url: "https://anilist.co/search/anime/trending",
-    published_at: "2026-12-18T08:00:00.000Z",
+    published_at: relativeDateTime(0, 10, 0),
   },
   {
     ...BASE_META,
@@ -326,27 +325,72 @@ export const PREVIEW_NEWS: NewsFeedRow[] = [
     external_id: "preview-variety-1",
     source_name: "Variety",
     source_type: "rss",
-    category: "Movies & TV",
+    category: "movie",
     title: "Theatrical Film Releases & Festival Dispatch",
     summary:
-      "Movie announcements, trailers, and theatrical release updates pulled from public RSS feeds with full source attribution.",
+      "Fresh film announcements, trailers, and box-office highlights aggregated from Variety, The Hollywood Reporter, IndieWire, and FirstShowing.",
     image_url: "/images/hero-glass-harbor.jpg",
-    source_url: "https://variety.com/v/film/",
-    published_at: "2026-12-18T06:00:00.000Z",
+    source_url: "https://variety.com/",
+    published_at: relativeDateTime(0, 8, 30),
   },
   {
     ...BASE_META,
-    $id: "news_ann_dispatch",
+    $id: "news_deadline_series",
     $tableId: "news_feed",
-    external_id: "preview-ann-1",
-    source_name: "Anime News Network",
+    external_id: "preview-deadline-1",
+    source_name: "Deadline",
     source_type: "rss",
-    category: "Anime",
-    title: "Official Public RSS Dispatches & Industry Announcements",
+    category: "series",
+    title: "Streaming Premieres, Renewals & Casting Updates",
     summary:
-      "Headlines parsed safely via fast-xml-parser from public anime news feeds with strict HTTPS link validation.",
+      "Latest television and streaming updates pulled every 2 hours from Deadline, What's on Netflix, TVLine, TV Insider, and Decider.",
     image_url: "/images/poster-frequencies-dawn.jpg",
-    source_url: "https://www.animenewsnetwork.com/",
-    published_at: "2026-12-17T21:00:00.000Z",
+    source_url: "https://deadline.com/",
+    published_at: relativeDateTime(0, 7, 15),
+  },
+  {
+    ...BASE_META,
+    $id: "news_mal_anime",
+    $tableId: "news_feed",
+    external_id: "preview-mal-1",
+    source_name: "MyAnimeList News",
+    source_type: "rss",
+    category: "anime",
+    title: "Seasonal Anime Airing Dates & Industry Headlines",
+    summary:
+      "Verified anime news and airing highlights synced from AniList, MyAnimeList, Crunchyroll News, Anime Corner, and CBR.",
+    image_url: "/images/poster-night-express.jpg",
+    source_url: "https://myanimelist.net/news",
+    published_at: relativeDateTime(0, 6, 0),
+  },
+  {
+    ...BASE_META,
+    $id: "news_anilist_schedule",
+    $tableId: "news_feed",
+    external_id: "preview-anilist-1",
+    source_name: "AniList",
+    source_type: "anilist",
+    category: "schedule",
+    title: "Upcoming Non-Adult Anime Episode Countdown",
+    summary:
+      "Live airing schedule synced from AniList GraphQL with automatic pruning of expired entries.",
+    image_url: "/images/poster-courtyard-jazz.jpg",
+    source_url: "https://anilist.co/search/anime/trending",
+    published_at: relativeDateTime(0, 5, 0),
+  },
+  {
+    ...BASE_META,
+    $id: "news_avclub_digest",
+    $tableId: "news_feed",
+    external_id: "preview-avclub-1",
+    source_name: "The A.V. Club",
+    source_type: "rss",
+    category: "news",
+    title: "Weekend Culture, Reviews & Trailer Roundup",
+    summary:
+      "Curated entertainment criticism and release roundups from The A.V. Club, ComicBook, and IGN Movies.",
+    image_url: "/images/poster-kiln-monsoon.jpg",
+    source_url: "https://www.avclub.com/",
+    published_at: relativeDateTime(-1, 18, 0),
   },
 ];

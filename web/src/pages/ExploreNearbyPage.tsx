@@ -13,12 +13,16 @@ import type { LocalEventRow, PromotionRow } from "../types/spotin";
 interface ExploreNearbyPageProps {
   events: LocalEventRow[];
   promotions: PromotionRow[];
+  isEventsFallback?: boolean;
+  isPromotionsFallback?: boolean;
   onOpenDetail: (item: DetailModalItem) => void;
 }
 
 export function ExploreNearbyPage({
   events,
   promotions,
+  isEventsFallback = false,
+  isPromotionsFallback = false,
   onOpenDetail,
 }: ExploreNearbyPageProps) {
   const [citySearch, setCitySearch] = useState("");
@@ -175,13 +179,18 @@ export function ExploreNearbyPage({
 
       {/* Events Section */}
       <section aria-labelledby="nearby-events-heading" className="space-y-5">
-        <div className="flex items-baseline justify-between">
+        <div className="flex flex-wrap items-center gap-3">
           <h2
             id="nearby-events-heading"
             className="font-display text-2xl font-bold text-[var(--text)]"
           >
             Local Events ({visibleEvents.length})
           </h2>
+          {isEventsFallback && (
+            <span className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--muted)]">
+              Showing curated preview
+            </span>
+          )}
         </div>
 
         {visibleEvents.length === 0 ? (
@@ -260,12 +269,19 @@ export function ExploreNearbyPage({
       {/* Promotions & Goodies Section */}
       <section aria-labelledby="nearby-promotions-heading" className="space-y-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <h2
-            id="nearby-promotions-heading"
-            className="font-display text-2xl font-bold text-[var(--text)]"
-          >
-            Offers &amp; Goodies ({visiblePromotions.length})
-          </h2>
+          <div className="flex flex-wrap items-center gap-3">
+            <h2
+              id="nearby-promotions-heading"
+              className="font-display text-2xl font-bold text-[var(--text)]"
+            >
+              Offers &amp; Goodies ({visiblePromotions.length})
+            </h2>
+            {isPromotionsFallback && (
+              <span className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--muted)]">
+                Showing curated preview
+              </span>
+            )}
+          </div>
 
           <div
             role="group"

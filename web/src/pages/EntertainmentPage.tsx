@@ -9,6 +9,7 @@ interface EntertainmentPageProps {
   items: EntertainmentItemRow[];
   watchlist: WatchlistRow[];
   loading: boolean;
+  isFallback?: boolean;
   onSearchSubmit: (query: string) => void;
   onAddToWatchlist: (itemId: string) => void;
   onOpenDetail: (item: DetailModalItem) => void;
@@ -27,6 +28,7 @@ export function EntertainmentPage({
   items,
   watchlist,
   loading,
+  isFallback = false,
   onSearchSubmit,
   onAddToWatchlist,
   onOpenDetail,
@@ -34,6 +36,7 @@ export function EntertainmentPage({
   const [searchInput, setSearchInput] = useState("");
   const [selectedType, setSelectedType] = useState<string>("all");
   const [selectedGenre, setSelectedGenre] = useState<string>("all");
+  const todayDate = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
   const availableGenres = useMemo(() => {
     const genreSet = new Set<string>();
@@ -45,13 +48,15 @@ export function EntertainmentPage({
 
   const filteredItems = useMemo(() => {
     const query = searchInput.trim().toLowerCase();
-    return items.filter((item) => {
+    const matched = items.filter((item) => {
+      const releaseDay = item.release_date?.trim().slice(0, 10);
+      const isUpcomingSchedule =
+        Boolean(releaseDay && /^\d{4}-\d{2}-\d{2}$/.test(releaseDay) && releaseDay >= todayDate) &&
+        (item.source.toLowerCase() === "tvmaze" || item.source.toLowerCase() === "anilist");
       const matchesType =
         selectedType === "all" ||
         (selectedType === "schedules"
-          ? Boolean(item.release_date) &&
-            (item.source.toLowerCase() === "tvmaze" ||
-              item.source.toLowerCase() === "anilist")
+          ? isUpcomingSchedule
           : item.type.toLowerCase() === selectedType);
       const matchesGenre =
         selectedGenre === "all" ||
@@ -62,7 +67,16 @@ export function EntertainmentPage({
         (item.synopsis ?? "").toLowerCase().includes(query);
       return matchesType && matchesGenre && matchesQuery;
     });
-  }, [items, searchInput, selectedType, selectedGenre]);
+
+    if (selectedType === "schedules") {
+      return [...matched].sort((a, b) => {
+        const tA = a.release_date ? new Date(a.release_date).getTime() : Number.MAX_SAFE_INTEGER;
+        const tB = b.release_date ? new Date(b.release_date).getTime() : Number.MAX_SAFE_INTEGER;
+        return tA - tB;
+      });
+    }
+    return matched;
+  }, [items, searchInput, selectedType, selectedGenre, todayDate]);
 
   const watchlistByItemId = useMemo(() => {
     const map = new Map<string, WatchlistRow>();
@@ -80,9 +94,16 @@ export function EntertainmentPage({
           <h1 className="mt-1.5 font-display text-3xl font-bold tracking-tight text-[var(--text)] sm:text-4xl">
             Entertainment
           </h1>
-          <p className="mt-2 max-w-2xl text-sm text-[var(--muted)]">
-            Browse curated metadata across films, series, documentaries, and animation
-            with verified HTTPS links to official reference pages.
+          <p className="mt-2 flex flex-wrap items-center gap-2 max-w-2xl text-sm text-[var(--muted)]">
+            <span>
+              Browse curated metadata across films, series, documentaries, and animation
+              with verified HTTPS links to official reference pages.
+            </span>
+            {isFallback && (
+              <span className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--muted)]">
+                Showing curated preview
+              </span>
+            )}
           </p>
         </div>
 

@@ -13,6 +13,7 @@ import { HomePage } from "./pages/HomePage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { WatchlistPage } from "./pages/WatchlistPage";
 import {
+  type CatalogFallbackFlags,
   createWatchlistRow,
   deleteWatchlistRow,
   fetchDiscoveryCatalog,
@@ -86,6 +87,12 @@ export function App() {
   const [newsFeed, setNewsFeed] = useState<NewsFeedRow[]>([]);
   const [watchlist, setWatchlist] = useState<WatchlistRow[]>([]);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
+  const [fallbackFlags, setFallbackFlags] = useState<CatalogFallbackFlags>({
+    entertainment: false,
+    events: false,
+    promotions: false,
+    newsFeed: false,
+  });
   const [catalogNotice, setCatalogNotice] = useState<string | null>(null);
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
 
@@ -139,6 +146,7 @@ export function App() {
       setEvents(bundle.events);
       setPromotions(bundle.promotions);
       setNewsFeed(bundle.newsFeed);
+      setFallbackFlags(bundle.fallbackFlags);
       setCatalogNotice(bundle.notice ?? null);
     } finally {
       setLoadingCatalog(false);
@@ -260,6 +268,7 @@ export function App() {
             newsFeed={newsFeed}
             watchlist={watchlist}
             loading={loadingCatalog}
+            fallbackFlags={fallbackFlags}
             onNavigate={navigate}
             onAddToWatchlist={handleAddToWatchlist}
             onOpenInstall={() => setInstallModalOpen(true)}
@@ -272,6 +281,7 @@ export function App() {
             items={entertainment}
             watchlist={watchlist}
             loading={loadingCatalog}
+            isFallback={fallbackFlags.entertainment}
             onSearchSubmit={(query) => void loadCatalog(query)}
             onAddToWatchlist={handleAddToWatchlist}
             onOpenDetail={setSelectedDetail}
@@ -282,6 +292,8 @@ export function App() {
           <ExploreNearbyPage
             events={events}
             promotions={promotions}
+            isEventsFallback={fallbackFlags.events}
+            isPromotionsFallback={fallbackFlags.promotions}
             onOpenDetail={setSelectedDetail}
           />
         )}
@@ -417,9 +429,9 @@ export function App() {
               >
                 AniList
               </a>
-              , and public RSS sources (Variety, Collider, Anime News Network, Crunchyroll News).
+              , and verified public RSS sources (Variety, The Hollywood Reporter, Deadline, IndieWire, What&apos;s on Netflix, FirstShowing, Collider, /Film, TheWrap, TVLine, TV Insider, Decider, The Playlist, ComingSoon, Dark Horizons, Roger Ebert, Screen Rant, MyAnimeList, Crunchyroll News, Anime Corner, Anime UK News, CBR, The A.V. Club, ComicBook, IGN).
             </p>
-            <p>No unauthorized streams or scraped content.</p>
+            <p>Synced every 2 hours with automatic expiry pruning. No unauthorized streams or scraped content.</p>
           </div>
         </div>
       </footer>
