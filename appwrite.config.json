@@ -1,7 +1,7 @@
 {
   "projectId": "",
   "projectName": "Spotin",
-  "endpoint": "https://cloud.appwrite.io/v1",
+  "endpoint": "https://sgp.cloud.appwrite.io/v1",
   "tablesDB": [
     {
       "$id": "spotin_db",
