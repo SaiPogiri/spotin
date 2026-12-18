@@ -1,0 +1,34 @@
+name: Sync Appwrite TablesDB Schema
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - appwrite.config.json
+  workflow_dispatch:
+
+jobs:
+  sync-tables:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Appwrite CLI
+        run: npm install -g appwrite-cli
+
+      - name: Configure Appwrite CLI client
+        run: |
+          appwrite client \
+            --endpoint "${{ vars.APPWRITE_ENDPOINT }}" \
+            --project-id "${{ vars.APPWRITE_PROJECT_ID }}" \
+            --key "${{ secrets.APPWRITE_API_KEY }}"
+
+      - name: Push TablesDB schema
+        run: appwrite push tables --all --force

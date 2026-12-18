@@ -1,0 +1,350 @@
+{
+  "projectId": "",
+  "projectName": "Spotin",
+  "endpoint": "https://cloud.appwrite.io/v1",
+  "tablesDB": [
+    {
+      "$id": "spotin_db",
+      "name": "spotin_db",
+      "enabled": true
+    }
+  ],
+  "tables": [
+    {
+      "$id": "entertainment_items",
+      "databaseId": "spotin_db",
+      "name": "entertainment_items",
+      "enabled": true,
+      "rowSecurity": false,
+      "$permissions": [
+        "read(\"any\")"
+      ],
+      "columns": [
+        {
+          "key": "external_id",
+          "type": "varchar",
+          "size": 128,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "source",
+          "type": "varchar",
+          "size": 64,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "type",
+          "type": "varchar",
+          "size": 32,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "title",
+          "type": "varchar",
+          "size": 255,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "poster_url",
+          "type": "string",
+          "format": "url",
+          "required": false,
+          "array": false
+        },
+        {
+          "key": "release_date",
+          "type": "varchar",
+          "size": 32,
+          "required": false,
+          "array": false
+        },
+        {
+          "key": "rating",
+          "type": "double",
+          "required": false,
+          "min": 0,
+          "max": 10,
+          "array": false
+        },
+        {
+          "key": "genres",
+          "type": "varchar",
+          "size": 64,
+          "required": false,
+          "array": true
+        },
+        {
+          "key": "synopsis",
+          "type": "text",
+          "required": false,
+          "array": false
+        },
+        {
+          "key": "official_url",
+          "type": "string",
+          "format": "url",
+          "required": false,
+          "array": false
+        }
+      ],
+      "indexes": [
+        {
+          "key": "idx_entertainment_external_source",
+          "type": "unique",
+          "columns": ["external_id", "source"],
+          "orders": ["ASC", "ASC"]
+        },
+        {
+          "key": "idx_entertainment_type",
+          "type": "key",
+          "columns": ["type"],
+          "orders": ["ASC"]
+        },
+        {
+          "key": "idx_entertainment_title_fulltext",
+          "type": "fulltext",
+          "columns": ["title"]
+        }
+      ]
+    },
+    {
+      "$id": "watchlists",
+      "databaseId": "spotin_db",
+      "name": "watchlists",
+      "enabled": true,
+      "rowSecurity": true,
+      "$permissions": [
+        "create(\"users\")"
+      ],
+      "columns": [
+        {
+          "key": "user_id",
+          "type": "varchar",
+          "size": 64,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "item_id",
+          "type": "varchar",
+          "size": 64,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "status",
+          "type": "varchar",
+          "size": 32,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "progress",
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "default": 0,
+          "array": false
+        },
+        {
+          "key": "is_favorite",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "array": false
+        }
+      ],
+      "indexes": [
+        {
+          "key": "idx_watchlists_user_item",
+          "type": "unique",
+          "columns": ["user_id", "item_id"],
+          "orders": ["ASC", "ASC"]
+        },
+        {
+          "key": "idx_watchlists_user_id",
+          "type": "key",
+          "columns": ["user_id"],
+          "orders": ["ASC"]
+        }
+      ]
+    },
+    {
+      "$id": "local_events",
+      "databaseId": "spotin_db",
+      "name": "local_events",
+      "enabled": true,
+      "rowSecurity": false,
+      "$permissions": [
+        "read(\"any\")"
+      ],
+      "columns": [
+        {
+          "key": "title",
+          "type": "varchar",
+          "size": 255,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "category",
+          "type": "varchar",
+          "size": 64,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "city",
+          "type": "varchar",
+          "size": 128,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "venue",
+          "type": "varchar",
+          "size": 255,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "start_date",
+          "type": "datetime",
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "end_date",
+          "type": "datetime",
+          "required": false,
+          "array": false
+        },
+        {
+          "key": "source_url",
+          "type": "string",
+          "format": "url",
+          "required": false,
+          "array": false
+        },
+        {
+          "key": "verification_status",
+          "type": "varchar",
+          "size": 32,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "last_checked_at",
+          "type": "datetime",
+          "required": false,
+          "array": false
+        }
+      ],
+      "indexes": [
+        {
+          "key": "idx_events_city",
+          "type": "key",
+          "columns": ["city"],
+          "orders": ["ASC"]
+        },
+        {
+          "key": "idx_events_start_date",
+          "type": "key",
+          "columns": ["start_date"],
+          "orders": ["ASC"]
+        }
+      ]
+    },
+    {
+      "$id": "promotions",
+      "databaseId": "spotin_db",
+      "name": "promotions",
+      "enabled": true,
+      "rowSecurity": false,
+      "$permissions": [
+        "read(\"any\")"
+      ],
+      "columns": [
+        {
+          "key": "title",
+          "type": "varchar",
+          "size": 255,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "brand",
+          "type": "varchar",
+          "size": 128,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "category",
+          "type": "varchar",
+          "size": 64,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "city",
+          "type": "varchar",
+          "size": 128,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "min_bill",
+          "type": "double",
+          "required": false,
+          "min": 0,
+          "array": false
+        },
+        {
+          "key": "benefit_details",
+          "type": "text",
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "end_date",
+          "type": "datetime",
+          "required": false,
+          "array": false
+        },
+        {
+          "key": "source_url",
+          "type": "string",
+          "format": "url",
+          "required": false,
+          "array": false
+        },
+        {
+          "key": "verification_status",
+          "type": "varchar",
+          "size": 32,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "last_checked_at",
+          "type": "datetime",
+          "required": false,
+          "array": false
+        }
+      ],
+      "indexes": [
+        {
+          "key": "idx_promotions_city_category",
+          "type": "key",
+          "columns": ["city", "category"],
+          "orders": ["ASC", "ASC"]
+        }
+      ]
+    }
+  ]
+}
