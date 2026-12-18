@@ -20,7 +20,11 @@ When `VITE_APPWRITE_*` variables are absent or unreachable, or whenever any indi
   - Responsive drawer menu and mobile bottom navigation bar (`z-40`).
 - **Quick-View Detail Modal (`web/src/components/DetailModal.tsx`):**
   - Accessible dialog (`z-[60]`, `role="dialog"`, `Enter`/`Space`/`Escape` keyboard support, backdrop close) triggered by clicking any card in **Trending Entertainment**, **Upcoming Releases**, **Latest News & Feed Updates**, or **Explore Nearby**.
-  - Displays artwork or gradient fallback, category pill, rating, status (`Upcoming`, `Airing Today`, `Released`, `Scheduled`, `Live Feed`, or `VerificationBadge`), release date / airing schedule, concise summary, source name, last updated timestamp, **Save to Watchlist** action, and an HTTPS-validated **"View Full Details on {Source}"** primary link (`target="_blank" rel="noopener noreferrer"`).
+  - Displays artwork or gradient fallback, category pill, rating, status (`Upcoming`, `Airing Today`, `Released`, `Scheduled`, `Live Feed`, or `VerificationBadge`), release date / airing schedule, address, concise summary, source name, last updated timestamp, **Save to Watchlist** action, lightweight **Confirm Active / Report Expired** buttons for local listings, and an HTTPS-validated **"View Full Details on {Source}"** primary link (`target="_blank" rel="noopener noreferrer"`).
+- **Community Submission Modal (`web/src/components/SubmitDiscoveryModal.tsx`):**
+  - Validated **"+ Submit Discovery"** form covering Title, Category (`Events`, `Restaurant Offers`, `Goodies`, `Places`, `Community`), City, Venue/Brand, Public Area/Address, Start/End Dates, Minimum Purchase / Offer Terms, and HTTPS-only Source URL.
+  - Displays a mandatory privacy reminder banner warning users to redact phone numbers, payment details, and personal addresses before linking proof.
+  - Saves as `community_reported` in Appwrite when authenticated and permitted (never sending GPS coordinates), or locally in session memory in Guest Mode with a clear notice.
 - **Direct Android Distribution (`web/src/components/InstallAppModal.tsx`, `web/src/lib/appConfig.ts`):**
   - Accessible modal (`z-[60]`) defaulting to `https://github.com/SaiPogiri/spotin/releases/latest/download/spotin.apk` and overridable via `VITE_APK_DOWNLOAD_URL` (strictly `https://`).
   - Displays version, release date, file size, minimum Android API level, SHA-256 checksum with copy button, and sideload instructions.
@@ -29,7 +33,7 @@ When `VITE_APPWRITE_*` variables are absent or unreachable, or whenever any indi
 - **Discovery Pages (`web/src/pages/*`):**
   - `HomePage.tsx`: Full-width hero spotlight, category filter pills (`All`, `Movies`, `Series`, `Anime`, `Schedules`), horizontal Trending carousel, strictly upcoming (`>= today`, soonest-first) Releases carousel, newest-first Latest News & Feed Updates grid, and Bento grid for local events & perks.
   - `EntertainmentPage.tsx`: Searchable catalog with format filter pills (`All`, `Movies`, `Series`, `Anime`, `Schedules`, `Documentaries`), genre selector, skeleton loaders, clickable Quick-View cards, and HTTPS-only official reference links.
-  - `ExploreNearbyPage.tsx`: Manual city search, pill filters, opt-in-only geolocation button, and clickable verified events & offers.
+  - `ExploreNearbyPage.tsx` + `web/src/lib/geo.ts`: Manual city pills (`Visakhapatnam`, `Hyderabad`, `Bengaluru`, `All Cities`), manual area search, explicit opt-in **"Use My Location"** button with **"Clear Location"** reset, Haversine distance (`X.X km away`) calculation, radius pills (`1 km`, `5 km`, `10 km`, `25 km`, `50 km`), category pills (`All`, `Events`, `Restaurant Offers`, `Goodies`, `Places`, `Community`), **"+ Submit Discovery"** trigger, and balanced Visakhapatnam/Hyderabad/Bengaluru preview fallback data.
   - `CalendarPage.tsx`: Unified chronological schedule for releases, local events, and perk expiration deadlines.
   - `CommunitiesPage.tsx`: City-filterable local circles.
   - `WatchlistPage.tsx`: Session-only in Guest Mode; owner-scoped Appwrite TablesDB rows when authenticated.
@@ -44,7 +48,7 @@ When `VITE_APPWRITE_*` variables are absent or unreachable, or whenever any indi
    - `isSafeHttpsUrl()` accepts `https:` URLs exclusively (rejects `http:`, `javascript:`, `data:`, and malformed URLs).
    - `isSafeImageSrc()` allows `https:` URLs and sanitized `/images/*` root-relative static assets only.
    - Search queries, watchlist statuses, and numeric progress inputs are sanitized before use.
-5. **Privacy by Default:** Browser geolocation is never invoked automatically on page load. Coordinates obtained after explicit user click are kept in memory only.
+5. **Privacy by Default (Zero GPS Persistence):** Browser geolocation is never invoked automatically on page load. Clicking **"Use My Location"** requests coordinates solely in client memory and tab-scoped `sessionStorage` (`spotin-session-location`), with a one-click **"Clear Location"** reset. Precise GPS history is never written to `localStorage` or Appwrite. `SubmitDiscoveryModal` explicitly reminds users to hide phone numbers, payment details, and personal addresses before linking proof.
 6. **Least-Privilege Guest Mode:** Guest Mode is strictly read-only for public catalog data. Guest watchlist state resides in memory for the current session only; authenticated Appwrite watchlist rows enforce owner-only row permissions (`Permission.read/update/delete(Role.user(userId))`).
 7. **Recommended HTTP Response Headers (Configure via Cloudflare Transform Rules / Worker):**
    - `X-Content-Type-Options: nosniff`
@@ -88,6 +92,6 @@ When `VITE_APPWRITE_*` variables are absent or unreachable, or whenever any indi
 
 - **Phase A — Foundation & Modern UI Redesign (Complete):** Appwrite schema (`spotin_db`), Cloudflare Workers deployment, Dark/Light CSS token system, glassmorphism sticky header (`z-50`), animated `SpotIn` wordmark, `VerificationBadge`, `InstallAppModal` (`spotin.apk`), privacy-first geolocation, and per-table curated preview fallbacks.
 - **Phase B — Keyless Live Sync Automation (Complete):** 2-hour scheduled GitHub Actions workflow (`cron: "17 */2 * * *"`) pulling rolling 7-day TVmaze schedules, AniList upcoming airing schedules, and 26 verified public RSS feeds with zero external API keys.
-- **Phase C — Automatic Storage Pruning & Freshness Policy (Complete):** Paginated `pruneExpiredRows()` enforcing 14-day / 150-row `news_feed` retention and 2-day rolling expiry on outdated shows/schedules (`>= today` filtering in UI).
+- **Phase C — Location-Enabled Explore Nearby & Automatic Storage Pruning (Complete):** Privacy-first opt-in geolocation (`sessionStorage` only, zero GPS stored in Appwrite), client-side Haversine distance filtering (`1 km`–`50 km`), city pills (`Visakhapatnam`, `Hyderabad`, `Bengaluru`, `All Cities`), category pills (`Events`, `Restaurant Offers`, `Goodies`, `Places`, `Community`), `SubmitDiscoveryModal` with privacy reminder banner, lightweight **Confirm Active / Report Expired** verification actions in `DetailModal`, plus paginated `pruneExpiredRows()` keeping Appwrite free-tier storage lean.
 - **Phase D — Quick-View Discovery UX & Attribution (Complete):** Accessible `DetailModal.tsx` on all cards, category filter pills (`All`, `Movies`, `Series`, `Anime`, `Schedules`), sticky navbar polish, and full TVmaze (CC BY-SA) / AniList / RSS attribution.
 - **Phase E — Community Moderation & Companion Ecosystem (Planned):** Authenticated community event/perk submission workflows, signed Android companion app updates with SHA-256 checksums, and opt-in release reminders synced via owner-scoped Appwrite permissions.

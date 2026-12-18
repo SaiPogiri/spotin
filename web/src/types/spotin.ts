@@ -49,11 +49,21 @@ export type VerificationStatus =
   | "pending"
   | "unverified";
 
+export type DiscoveryCategory =
+  | "Events"
+  | "Restaurant Offers"
+  | "Goodies"
+  | "Places"
+  | "Community";
+
 export interface LocalEventRow extends Models.Row {
   title: string;
   category: string;
   city: string;
   venue: string;
+  address?: string | null;
+  lat?: number | null;
+  lng?: number | null;
   start_date: string;
   end_date?: string | null;
   source_url?: string | null;
@@ -66,12 +76,28 @@ export interface PromotionRow extends Models.Row {
   brand: string;
   category: string;
   city: string;
+  address?: string | null;
+  lat?: number | null;
+  lng?: number | null;
   min_bill?: number | null;
   benefit_details: string;
   end_date?: string | null;
   source_url?: string | null;
   verification_status: VerificationStatus | string;
   last_checked_at?: string | null;
+}
+
+export interface SubmitDiscoveryInput {
+  title: string;
+  category: DiscoveryCategory;
+  city: string;
+  venue: string;
+  address?: string;
+  startDate?: string;
+  endDate?: string;
+  minBill?: number | null;
+  terms?: string;
+  sourceUrl?: string;
 }
 
 export interface NewsFeedRow extends Models.Row {

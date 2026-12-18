@@ -23,7 +23,7 @@
 - **Persistent Theme Toggle:** Defaults to Dark Mode (`#0b0d12`) with Light Mode (`#f6f7f9`) persisted exclusively in `localStorage` under `spotin-theme`.
 - **Verification Status Badges:** Standardized trust labels for local listings — `officially_confirmed`, `community_confirmed`, `community_reported`, `needs_recheck`, and `expired`.
 - **Direct Android APK Install Modal:** Defaults to `https://github.com/SaiPogiri/spotin/releases/latest/download/spotin.apk` (overridable via `VITE_APK_DOWNLOAD_URL`), showing release metadata, SHA-256 checksum with one-click copy, and sideloading instructions.
-- **Privacy-First Local Discovery:** Defaults to manual city search and pill filters. Browser geolocation is never requested automatically on page load.
+- **Privacy-First Local Discovery (Phase C):** Quick-select city pills (`Visakhapatnam`, `Hyderabad`, `Bengaluru`, `All Cities`), manual area search, explicit opt-in **"Use My Location"** button (tab-scoped `sessionStorage` only—never auto-prompted on load or saved to Appwrite), Haversine distance filtering (`1 km`–`50 km`), category filters (`Events`, `Restaurant Offers`, `Goodies`, `Places`, `Community`), **"+ Submit Discovery"** modal with privacy reminder banner, and **Confirm Active / Report Expired** actions in Quick-View.
 - **Read-Only Guest Mode + Appwrite Sync:** Browse the full catalog without an account. Guest watchlist selections live in session memory only; signing in enables private Appwrite TablesDB sync with owner-only row permissions.
 
 ## Tech Stack

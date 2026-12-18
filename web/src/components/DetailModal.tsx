@@ -3,8 +3,10 @@ import {
   Bookmark,
   Calendar,
   Check,
+  CheckCircle2,
   Clock,
   ExternalLink,
+  Flag,
   MapPin,
   Star,
   X,
@@ -24,6 +26,7 @@ import type {
   LocalEventRow,
   NewsFeedRow,
   PromotionRow,
+  VerificationStatus,
 } from "../types/spotin";
 
 export type DetailModalItem =
@@ -37,6 +40,11 @@ interface DetailModalProps {
   onClose: () => void;
   isSaved?: boolean;
   onAddToWatchlist?: (itemId: string) => void;
+  onUpdateVerification?: (
+    kind: "event" | "promotion",
+    rowId: string,
+    status: VerificationStatus
+  ) => void;
 }
 
 function getCategoryLabel(item: DetailModalItem): string {
@@ -113,6 +121,7 @@ export function DetailModal({
   onClose,
   isSaved = false,
   onAddToWatchlist,
+  onUpdateVerification,
 }: DetailModalProps) {
   const [imageFailed, setImageFailed] = useState(false);
 
@@ -254,7 +263,8 @@ export function DetailModal({
                 <span className="inline-flex items-center gap-1.5 text-[var(--text)]">
                   <MapPin className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
                   <span>
-                    {item.data.venue}, {item.data.city}
+                    {item.data.venue}
+                    {item.data.address ? ` · ${item.data.address}` : `, ${item.data.city}`}
                   </span>
                 </span>
                 <span className="font-mono tabular-nums">
@@ -267,7 +277,8 @@ export function DetailModal({
             {item.kind === "promotion" && (
               <>
                 <span className="text-[var(--text)]">
-                  {item.data.brand} · {item.data.city}
+                  {item.data.brand}
+                  {item.data.address ? ` · ${item.data.address}` : ` · ${item.data.city}`}
                 </span>
                 <span className="font-mono tabular-nums">
                   Min Bill {formatCurrency(item.data.min_bill)}
@@ -320,6 +331,31 @@ export function DetailModal({
                   </>
                 )}
               </button>
+            )}
+
+            {(item.kind === "event" || item.kind === "promotion") && onUpdateVerification && (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateVerification(item.kind, item.data.$id, "community_confirmed")
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/20 dark:text-emerald-300 whitespace-nowrap shrink-0"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden={true} />
+                  <span>Confirm Active</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateVerification(item.kind, item.data.$id, "expired")
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-500/20 dark:text-rose-300 whitespace-nowrap shrink-0"
+                >
+                  <Flag className="h-3.5 w-3.5" aria-hidden={true} />
+                  <span>Report Expired</span>
+                </button>
+              </>
             )}
 
             {externalUrl ? (

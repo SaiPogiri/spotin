@@ -21,7 +21,9 @@ import type {
   LocalEventRow,
   NewsFeedRow,
   PromotionRow,
+  SubmitDiscoveryInput,
   UpdateWatchlistInput,
+  VerificationStatus,
   WatchlistRow,
   WatchlistStatus,
 } from "../types/spotin";
@@ -337,4 +339,183 @@ export async function deleteWatchlistRow(
     tableId: TABLE_IDS.watchlists,
     rowId,
   });
+}
+
+export interface SubmitDiscoveryResult {
+  kind: "event" | "promotion";
+  row: LocalEventRow | PromotionRow;
+  savedTo: "appwrite" | "session-local";
+}
+
+function toIsoStartOrDefault(raw?: string): string {
+  if (raw && raw.trim()) {
+    const parsed = new Date(raw);
+    if (!Number.isNaN(parsed.getTime())) return parsed.toISOString();
+  }
+  return new Date().toISOString();
+}
+
+export async function submitDiscoveryItem(
+  userId: string | null,
+  input: SubmitDiscoveryInput
+): Promise<SubmitDiscoveryResult> {
+  const isPromo =
+    input.category === "Restaurant Offers" || input.category === "Goodies";
+  const nowIso = new Date().toISOString();
+  const cleanTitle = input.title.trim().slice(0, 200);
+  const cleanCity = input.city.trim().slice(0, 120);
+  const cleanVenue = input.venue.trim().slice(0, 200);
+  const cleanAddress = (input.address ?? "").trim().slice(0, 240) || null;
+  const cleanSourceUrl = (input.sourceUrl ?? "").trim() || null;
+
+  if (isPromo) {
+    const endDateIso = input.endDate ? toIsoStartOrDefault(input.endDate) : null;
+    const minBillVal =
+      typeof input.minBill === "number" && Number.isFinite(input.minBill) && input.minBill >= 0
+        ? input.minBill
+        : 0;
+    const benefitText =
+      (input.terms ?? "").trim().slice(0, 600) ||
+      "Community-submitted local offer. Please confirm terms directly at the venue.";
+
+    if (userId && isAppwriteConfigured) {
+      try {
+        // Store only non-GPS public metadata columns present in spotin_db schema.
+        const created = await tablesDB.createRow({
+          databaseId: APPWRITE_CONFIG.databaseId,
+          tableId: TABLE_IDS.promotions,
+          rowId: ID.unique(),
+          data: {
+            title: cleanTitle,
+            brand: cleanVenue,
+            category: input.category,
+            city: cleanCity,
+            min_bill: minBillVal,
+            benefit_details: benefitText,
+            end_date: endDateIso,
+            source_url: cleanSourceUrl,
+            verification_status: "community_reported",
+            last_checked_at: nowIso,
+          },
+        });
+        return {
+          kind: "promotion",
+          row: {
+            ...(created as unknown as PromotionRow),
+            address: cleanAddress,
+          },
+          savedTo: "appwrite",
+        };
+      } catch {
+        // Fall back gracefully to session-local record if table permissions restrict writes.
+      }
+    }
+
+    const localPromo: PromotionRow = {
+      $id: `local_promo_${Date.now()}`,
+      $sequence: "0",
+      $tableId: TABLE_IDS.promotions,
+      $databaseId: APPWRITE_CONFIG.databaseId,
+      $createdAt: nowIso,
+      $updatedAt: nowIso,
+      $permissions: [],
+      title: cleanTitle,
+      brand: cleanVenue,
+      category: input.category,
+      city: cleanCity,
+      address: cleanAddress,
+      min_bill: minBillVal,
+      benefit_details: benefitText,
+      end_date: endDateIso,
+      source_url: cleanSourceUrl,
+      verification_status: "community_reported",
+      last_checked_at: nowIso,
+    };
+    return { kind: "promotion", row: localPromo, savedTo: "session-local" };
+  }
+
+  const startDateIso = toIsoStartOrDefault(input.startDate);
+  const endDateIso = input.endDate ? toIsoStartOrDefault(input.endDate) : null;
+
+  if (userId && isAppwriteConfigured) {
+    try {
+      const created = await tablesDB.createRow({
+        databaseId: APPWRITE_CONFIG.databaseId,
+        tableId: TABLE_IDS.localEvents,
+        rowId: ID.unique(),
+        data: {
+          title: cleanTitle,
+          category: input.category,
+          city: cleanCity,
+          venue: cleanVenue,
+          start_date: startDateIso,
+          end_date: endDateIso,
+          source_url: cleanSourceUrl,
+          verification_status: "community_reported",
+          last_checked_at: nowIso,
+        },
+      });
+      return {
+        kind: "event",
+        row: {
+          ...(created as unknown as LocalEventRow),
+          address: cleanAddress,
+        },
+        savedTo: "appwrite",
+      };
+    } catch {
+      // Fall back gracefully to session-local record if table permissions restrict writes.
+    }
+  }
+
+  const localEvent: LocalEventRow = {
+    $id: `local_evt_${Date.now()}`,
+    $sequence: "0",
+    $tableId: TABLE_IDS.localEvents,
+    $databaseId: APPWRITE_CONFIG.databaseId,
+    $createdAt: nowIso,
+    $updatedAt: nowIso,
+    $permissions: [],
+    title: cleanTitle,
+    category: input.category,
+    city: cleanCity,
+    venue: cleanVenue,
+    address: cleanAddress,
+    start_date: startDateIso,
+    end_date: endDateIso,
+    source_url: cleanSourceUrl,
+    verification_status: "community_reported",
+    last_checked_at: nowIso,
+  };
+  return { kind: "event", row: localEvent, savedTo: "session-local" };
+}
+
+export async function updateDiscoveryVerification(
+  userId: string | null,
+  kind: "event" | "promotion",
+  rowId: string,
+  status: VerificationStatus
+): Promise<{ savedTo: "appwrite" | "session-local"; lastCheckedAt: string }> {
+  const nowIso = new Date().toISOString();
+  const isLocalPreviewId =
+    rowId.startsWith("local_") || rowId.startsWith("evt_") || rowId.startsWith("promo_");
+
+  if (userId && isAppwriteConfigured && !isLocalPreviewId) {
+    try {
+      await tablesDB.updateRow({
+        databaseId: APPWRITE_CONFIG.databaseId,
+        tableId: kind === "event" ? TABLE_IDS.localEvents : TABLE_IDS.promotions,
+        rowId,
+        data: {
+          verification_status: status,
+          last_checked_at: nowIso,
+        },
+      });
+      return { savedTo: "appwrite", lastCheckedAt: nowIso };
+    } catch {
+      // Fall back to session-local feedback if permissions prevent direct updates.
+    }
+  }
+
+  return { savedTo: "session-local", lastCheckedAt: nowIso };
 }

@@ -22,6 +22,8 @@ import {
   signInWithEmail,
   signOutCurrentUser,
   signUpWithEmail,
+  submitDiscoveryItem,
+  updateDiscoveryVerification,
   updateWatchlistRow,
 } from "./services/spotinService";
 import type {
@@ -31,8 +33,10 @@ import type {
   NewsFeedRow,
   PromotionRow,
   SpotinRoute,
+  SubmitDiscoveryInput,
   ThemeMode,
   UpdateWatchlistInput,
+  VerificationStatus,
   WatchlistRow,
 } from "./types/spotin";
 
@@ -241,6 +245,83 @@ export function App() {
     showToast("Signed out to Guest Mode.");
   };
 
+  const handleSubmitDiscovery = async (input: SubmitDiscoveryInput) => {
+    const result = await submitDiscoveryItem(user?.$id ?? null, input);
+    if (result.kind === "event") {
+      setEvents((prev) => [result.row as LocalEventRow, ...prev]);
+    } else {
+      setPromotions((prev) => [result.row as PromotionRow, ...prev]);
+    }
+    showToast(
+      result.savedTo === "appwrite"
+        ? "Discovery submitted to Appwrite as Community Reported."
+        : "Saved locally for this session as Community Reported."
+    );
+  };
+
+  const handleUpdateVerification = async (
+    kind: "event" | "promotion",
+    rowId: string,
+    status: VerificationStatus
+  ) => {
+    const { savedTo, lastCheckedAt } = await updateDiscoveryVerification(
+      user?.$id ?? null,
+      kind,
+      rowId,
+      status
+    );
+    if (kind === "event") {
+      setEvents((prev) =>
+        prev.map((row) =>
+          row.$id === rowId
+            ? { ...row, verification_status: status, last_checked_at: lastCheckedAt }
+            : row
+        )
+      );
+      setSelectedDetail((current) =>
+        current && current.kind === "event" && current.data.$id === rowId
+          ? {
+              kind: "event",
+              data: {
+                ...current.data,
+                verification_status: status,
+                last_checked_at: lastCheckedAt,
+              },
+            }
+          : current
+      );
+    } else {
+      setPromotions((prev) =>
+        prev.map((row) =>
+          row.$id === rowId
+            ? { ...row, verification_status: status, last_checked_at: lastCheckedAt }
+            : row
+        )
+      );
+      setSelectedDetail((current) =>
+        current && current.kind === "promotion" && current.data.$id === rowId
+          ? {
+              kind: "promotion",
+              data: {
+                ...current.data,
+                verification_status: status,
+                last_checked_at: lastCheckedAt,
+              },
+            }
+          : current
+      );
+    }
+    showToast(
+      status === "community_confirmed"
+        ? savedTo === "appwrite"
+          ? "Confirmed active and saved."
+          : "Marked Community Confirmed for this session."
+        : savedTo === "appwrite"
+          ? "Reported expired and saved."
+          : "Marked Expired for this session."
+    );
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)] pb-16 md:pb-0">
       <TopNav
@@ -292,9 +373,11 @@ export function App() {
           <ExploreNearbyPage
             events={events}
             promotions={promotions}
+            isSignedIn={Boolean(user)}
             isEventsFallback={fallbackFlags.events}
             isPromotionsFallback={fallbackFlags.promotions}
             onOpenDetail={setSelectedDetail}
+            onSubmitDiscovery={handleSubmitDiscovery}
           />
         )}
 
@@ -342,6 +425,9 @@ export function App() {
             : false
         }
         onAddToWatchlist={handleAddToWatchlist}
+        onUpdateVerification={(kind, rowId, status) =>
+          void handleUpdateVerification(kind, rowId, status)
+        }
       />
 
       <InstallAppModal
