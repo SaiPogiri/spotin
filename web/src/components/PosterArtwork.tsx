@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { Film } from "lucide-react";
-import { isSafeHttpUrl } from "../lib/url";
+import { isSafeImageSrc } from "../lib/url";
 
 interface PosterArtworkProps {
   title: string;
   type: string;
   posterUrl?: string | null;
   releaseDate?: string | null;
-  aspect?: "portrait" | "wide";
+  aspect?: "portrait" | "wide" | "square";
+  className?: string;
 }
 
 export function PosterArtwork({
@@ -16,21 +17,34 @@ export function PosterArtwork({
   posterUrl,
   releaseDate,
   aspect = "portrait",
+  className = "",
 }: PosterArtworkProps) {
   const [imageError, setImageError] = useState(false);
-  const canRenderImage = Boolean(posterUrl && isSafeHttpUrl(posterUrl) && !imageError);
+  const canRenderImage = Boolean(posterUrl && isSafeImageSrc(posterUrl) && !imageError);
 
-  const aspectClass = aspect === "wide" ? "aspect-[16/9]" : "aspect-[3/4]";
+  const aspectClass =
+    aspect === "wide"
+      ? "aspect-[16/9]"
+      : aspect === "square"
+        ? "aspect-square"
+        : "aspect-[3/4]";
 
   if (canRenderImage && posterUrl) {
     return (
-      <div className={`relative overflow-hidden bg-[#EBE6DF] ${aspectClass}`}>
+      <div
+        className={`relative overflow-hidden bg-[var(--surface-elevated)] ${aspectClass} ${className}`}
+      >
         <img
           src={posterUrl}
-          alt={`${title} poster`}
+          alt={`${title} artwork`}
           referrerPolicy="no-referrer"
+          loading="lazy"
           onError={() => setImageError(true)}
-          className="h-full w-full object-cover"
+          className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-105"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent"
         />
       </div>
     );
@@ -38,52 +52,25 @@ export function PosterArtwork({
 
   return (
     <div
-      className={`relative flex flex-col justify-between overflow-hidden border-b border-[#E7E2D8] bg-[#F3EFE7] p-5 ${aspectClass}`}
+      className={`relative flex flex-col justify-between overflow-hidden bg-gradient-to-br from-[var(--surface-elevated)] via-[var(--surface)] to-[#1f2636] p-5 text-[var(--text)] ${aspectClass} ${className}`}
     >
-      <svg
+      <div
         aria-hidden="true"
-        viewBox="0 0 240 320"
-        className="pointer-events-none absolute inset-0 h-full w-full opacity-35"
-        preserveAspectRatio="none"
-      >
-        <circle
-          cx="188"
-          cy="68"
-          r="52"
-          fill="none"
-          stroke="#C8BEB0"
-          strokeWidth="1"
-        />
-        <line
-          x1="20"
-          y1="256"
-          x2="220"
-          y2="256"
-          stroke="#C8BEB0"
-          strokeWidth="1"
-        />
-        <rect
-          x="20"
-          y="20"
-          width="200"
-          height="280"
-          fill="none"
-          stroke="#D6CEBE"
-          strokeWidth="1"
-        />
-      </svg>
+        className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full opacity-30 blur-2xl"
+        style={{ background: "var(--accent-glow)" }}
+      />
 
-      <div className="relative flex items-center justify-between text-xs uppercase tracking-widest text-[#6B645C]">
-        <span>{type}</span>
-        <Film className="h-4 w-4 text-[#9A3412]" aria-hidden="true" />
+      <div className="relative flex items-center justify-between text-xs font-medium text-[var(--muted)]">
+        <span className="capitalize">{type}</span>
+        <Film className="h-4 w-4 text-[var(--accent)]" aria-hidden={true} />
       </div>
 
       <div className="relative mt-auto pt-6">
-        <p className="font-display text-xl font-semibold leading-snug text-[#181615]">
+        <p className="font-display text-xl font-semibold leading-snug text-[var(--text)]">
           {title}
         </p>
         {releaseDate && (
-          <p className="mt-2 font-mono text-xs tabular-nums text-[#6B645C]">
+          <p className="mt-1.5 font-mono text-xs tabular-nums text-[var(--muted)]">
             {releaseDate}
           </p>
         )}

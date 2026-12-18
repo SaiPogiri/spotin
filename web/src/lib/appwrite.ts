@@ -15,6 +15,7 @@ export const TABLE_IDS = {
   watchlists: "watchlists",
   localEvents: "local_events",
   promotions: "promotions",
+  newsFeed: "news_feed",
 } as const;
 
 export const isAppwriteConfigured: boolean = Boolean(

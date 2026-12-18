@@ -9,6 +9,8 @@ export type SpotinRoute =
   | "watchlist"
   | "profile";
 
+export type ThemeMode = "dark" | "light";
+
 export type EntertainmentType = "movie" | "series" | "documentary" | "anime";
 
 export type EntertainmentSource = "tmdb" | "omdb" | "manual";
@@ -19,6 +21,7 @@ export interface EntertainmentItemRow extends Models.Row {
   type: EntertainmentType | string;
   title: string;
   poster_url?: string | null;
+  backdrop_url?: string | null;
   release_date?: string | null;
   rating?: number | null;
   genres?: string[] | null;
@@ -36,7 +39,15 @@ export interface WatchlistRow extends Models.Row {
   is_favorite: boolean;
 }
 
-export type VerificationStatus = "verified" | "pending" | "expired" | "unverified";
+export type VerificationStatus =
+  | "officially_confirmed"
+  | "community_confirmed"
+  | "community_reported"
+  | "needs_recheck"
+  | "expired"
+  | "verified"
+  | "pending"
+  | "unverified";
 
 export interface LocalEventRow extends Models.Row {
   title: string;
@@ -61,6 +72,18 @@ export interface PromotionRow extends Models.Row {
   source_url?: string | null;
   verification_status: VerificationStatus | string;
   last_checked_at?: string | null;
+}
+
+export interface NewsFeedRow extends Models.Row {
+  external_id: string;
+  source_name: string;
+  source_type: "anilist" | "tmdb" | "rss" | string;
+  category: string;
+  title: string;
+  summary?: string | null;
+  image_url?: string | null;
+  source_url: string;
+  published_at: string;
 }
 
 export interface CommunityCircle {

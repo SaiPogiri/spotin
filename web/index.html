@@ -1,21 +1,29 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Spotin — Entertainment &amp; Local Discovery</title>
     <meta
       name="description"
-      content="Discover films, series, verified neighborhood events, and local perks in one editorial guide."
+      content="Discover films, series, verified neighborhood events, and local perks in one sleek entertainment and city guide."
     />
+    <meta property="og:title" content="Spotin — Entertainment &amp; Local Discovery" />
+    <meta
+      property="og:description"
+      content="Curated films, series, verified local events, and neighborhood perks—built for modern discovery."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="theme-color" content="#0b0d12" />
+    <link rel="icon" type="image/svg+xml" href="/spotin-logo.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
   </head>
-  <body class="bg-[#FBF9F5] text-[#181615] antialiased selection:bg-[#9A3412]/15 selection:text-[#9A3412]">
+  <body class="bg-[var(--bg)] text-[var(--text)] antialiased selection:bg-[var(--accent)]/25 selection:text-[var(--text)]">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

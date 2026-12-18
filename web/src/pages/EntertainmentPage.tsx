@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
-import { Bookmark, Check, ExternalLink, Search } from "lucide-react";
+import { Bookmark, Check, ExternalLink, Search, Star } from "lucide-react";
 import { PosterArtwork } from "../components/PosterArtwork";
-import { formatRating, isSafeHttpUrl } from "../lib/url";
+import { formatRating, isSafeHttpsUrl } from "../lib/url";
 import type { EntertainmentItemRow, WatchlistRow } from "../types/spotin";
 
 interface EntertainmentPageProps {
@@ -57,17 +57,17 @@ export function EntertainmentPage({
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-col gap-4 border-b border-[#E7E2D8] pb-6 md:flex-row md:items-end md:justify-between">
+      <div className="flex flex-col gap-5 border-b border-[var(--border)] pb-6 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="text-xs font-medium uppercase tracking-widest text-[#9A3412]">
-            Catalog Index
+          <p className="text-xs font-semibold text-[var(--accent)]">
+            Catalog Discovery
           </p>
-          <h1 className="mt-2 font-display text-3xl font-semibold text-[#181615]">
-            Entertainment Directory
+          <h1 className="mt-1.5 font-display text-3xl font-bold tracking-tight text-[var(--text)] sm:text-4xl">
+            Entertainment
           </h1>
-          <p className="mt-2 max-w-2xl text-sm text-[#57524C]">
-            Browse verified metadata entries across films, series, documentaries, and
-            animation with direct links to official reference pages.
+          <p className="mt-2 max-w-2xl text-sm text-[var(--muted)]">
+            Browse curated metadata across films, series, documentaries, and animation
+            with verified HTTPS links to official reference pages.
           </p>
         </div>
 
@@ -80,21 +80,22 @@ export function EntertainmentPage({
         >
           <div className="relative flex-1">
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B645C]"
-              aria-hidden="true"
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]"
+              aria-hidden={true}
             />
             <input
               type="search"
               value={searchInput}
+              maxLength={120}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search titles..."
+              placeholder="Search titles or synopses..."
               aria-label="Search entertainment titles"
-              className="w-full rounded-lg border border-[#D6CEBE] bg-white py-2 pl-9 pr-3 text-sm text-[#181615] placeholder:text-[#8C847B] focus:border-[#9A3412] focus:outline-none"
+              className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] py-2.5 pl-10 pr-3 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none"
             />
           </div>
           <button
             type="submit"
-            className="rounded-lg bg-[#181615] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#9A3412] whitespace-nowrap shrink-0"
+            className="rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-white transition-all hover:brightness-110 whitespace-nowrap shrink-0"
           >
             Search
           </button>
@@ -105,7 +106,7 @@ export function EntertainmentPage({
         <div
           role="group"
           aria-label="Filter by format"
-          className="flex flex-wrap items-center gap-1 rounded-lg bg-[#EFEAE0] p-1"
+          className="flex flex-wrap items-center gap-2"
         >
           {TYPE_FILTERS.map((typeOption) => {
             const active = selectedType === typeOption;
@@ -114,10 +115,10 @@ export function EntertainmentPage({
                 key={typeOption}
                 type="button"
                 onClick={() => setSelectedType(typeOption)}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium capitalize transition-colors whitespace-nowrap shrink-0 ${
+                className={`rounded-full border px-4 py-1.5 text-xs font-semibold capitalize transition-all whitespace-nowrap shrink-0 ${
                   active
-                    ? "bg-white text-[#181615] shadow-xs"
-                    : "text-[#57524C] hover:text-[#181615]"
+                    ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                    : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
                 }`}
               >
                 {typeOption}
@@ -126,15 +127,15 @@ export function EntertainmentPage({
           })}
         </div>
 
-        <div className="flex items-center gap-2">
-          <label htmlFor="genre-select" className="text-xs text-[#6B645C]">
+        <div className="flex items-center gap-2.5">
+          <label htmlFor="genre-select" className="text-xs font-medium text-[var(--muted)]">
             Genre
           </label>
           <select
             id="genre-select"
             value={selectedGenre}
             onChange={(e) => setSelectedGenre(e.target.value)}
-            className="rounded-lg border border-[#D6CEBE] bg-white px-3 py-1.5 text-xs font-medium text-[#181615] focus:border-[#9A3412] focus:outline-none"
+            className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-xs font-medium text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
           >
             {availableGenres.map((genre) => (
               <option key={genre} value={genre}>
@@ -147,20 +148,28 @@ export function EntertainmentPage({
 
       {loading ? (
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {[1, 2, 3].map((slot) => (
+          {[1, 2, 3, 4, 5, 6].map((slot) => (
             <div
               key={slot}
-              className="h-96 animate-pulse rounded-xl border border-[#E7E2D8] bg-[#F3EFE7]"
-            />
+              className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]"
+            >
+              <div className="aspect-[3/4] animate-pulse bg-[var(--surface-elevated)]" />
+              <div className="space-y-3 p-5">
+                <div className="h-3 w-24 animate-pulse rounded bg-[var(--surface-elevated)]" />
+                <div className="h-5 w-3/4 animate-pulse rounded bg-[var(--surface-elevated)]" />
+                <div className="h-10 w-full animate-pulse rounded bg-[var(--surface-elevated)]" />
+              </div>
+            </div>
           ))}
         </div>
       ) : filteredItems.length === 0 ? (
-        <div className="rounded-xl border border-[#E7E2D8] bg-white p-10 text-center">
-          <p className="font-display text-xl font-semibold text-[#181615]">
+        <div className="spotin-card rounded-2xl p-12 text-center">
+          <p className="font-display text-2xl font-semibold text-[var(--text)]">
             No matching titles found
           </p>
-          <p className="mt-2 text-sm text-[#57524C]">
-            Clear your search term or switch format filters to view all catalog titles.
+          <p className="mx-auto mt-2 max-w-md text-sm text-[var(--muted)]">
+            Try clearing your search term or switching format filters to see the full
+            catalog.
           </p>
           <button
             type="button"
@@ -170,7 +179,7 @@ export function EntertainmentPage({
               setSelectedGenre("all");
               onSearchSubmit("");
             }}
-            className="mt-5 rounded-lg border border-[#D6CEBE] px-4 py-2 text-sm font-medium text-[#181615] hover:border-[#9A3412] hover:text-[#9A3412]"
+            className="mt-6 rounded-xl bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-white transition-all hover:brightness-110"
           >
             Reset Filters
           </button>
@@ -179,68 +188,81 @@ export function EntertainmentPage({
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {filteredItems.map((item) => {
             const savedEntry = watchlistByItemId.get(item.$id);
-            const hasOfficialUrl = isSafeHttpUrl(item.official_url);
+            const hasOfficialUrl = isSafeHttpsUrl(item.official_url);
 
             return (
               <article
                 key={item.$id}
-                className="flex flex-col justify-between overflow-hidden rounded-xl border border-[#E7E2D8] bg-white"
+                className="spotin-card group flex flex-col justify-between overflow-hidden rounded-2xl shadow-lg hover:-translate-y-1"
               >
-                <PosterArtwork
-                  title={item.title}
-                  type={item.type}
-                  posterUrl={item.poster_url}
-                  releaseDate={item.release_date}
-                  aspect="portrait"
-                />
+                <div className="relative">
+                  <PosterArtwork
+                    title={item.title}
+                    type={item.type}
+                    posterUrl={item.poster_url}
+                    releaseDate={item.release_date}
+                    aspect="portrait"
+                  />
+                  <div className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/65 px-2.5 py-1 font-mono text-xs font-medium tabular-nums text-white backdrop-blur-md">
+                    <Star
+                      className="h-3 w-3 fill-amber-400 text-amber-400"
+                      aria-hidden={true}
+                    />
+                    <span>{formatRating(item.rating)}</span>
+                  </div>
+                </div>
 
                 <div className="flex flex-1 flex-col justify-between p-5">
                   <div>
-                    <div className="flex items-center gap-2 text-xs text-[#6B645C]">
+                    <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
                       <span className="capitalize">{item.type}</span>
                       <span aria-hidden="true">·</span>
-                      <span className="font-mono tabular-nums">
-                        {formatRating(item.rating)} / 10
-                      </span>
-                      <span aria-hidden="true">·</span>
                       <span className="uppercase">{item.source}</span>
+                      {item.release_date && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono tabular-nums">
+                            {item.release_date}
+                          </span>
+                        </>
+                      )}
                     </div>
 
-                    <h2 className="mt-2 font-display text-xl font-semibold text-[#181615]">
+                    <h2 className="mt-2 font-display text-xl font-semibold text-[var(--text)]">
                       {item.title}
                     </h2>
 
-                    <p className="mt-2 text-sm leading-relaxed text-[#57524C]">
+                    <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-[var(--muted)]">
                       {item.synopsis ?? "No synopsis recorded."}
                     </p>
 
                     {item.genres && item.genres.length > 0 && (
-                      <p className="mt-3 text-xs text-[#6B645C]">
+                      <p className="mt-3 text-xs text-[var(--muted)]">
                         {item.genres.join(" · ")}
                       </p>
                     )}
                   </div>
 
-                  <div className="mt-5 flex items-center justify-between gap-3 border-t border-[#F0ECE3] pt-4">
+                  <div className="mt-5 flex items-center justify-between gap-3 border-t border-[var(--border)] pt-4">
                     <button
                       type="button"
                       onClick={() => onAddToWatchlist(item.$id)}
                       disabled={Boolean(savedEntry)}
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                         savedEntry
-                          ? "border border-[#E7E2D8] bg-[#F3EFE7] text-[#14532D]"
-                          : "bg-[#9A3412] text-white hover:bg-[#7C2D12]"
+                          ? "border border-[var(--border)] bg-[var(--surface-elevated)] text-emerald-600 dark:text-emerald-300"
+                          : "bg-[var(--accent)] text-white hover:brightness-110"
                       }`}
                     >
                       {savedEntry ? (
                         <>
-                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                          <Check className="h-3.5 w-3.5" aria-hidden={true} />
                           <span className="capitalize">{savedEntry.status}</span>
                         </>
                       ) : (
                         <>
-                          <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Add to Watchlist</span>
+                          <Bookmark className="h-3.5 w-3.5" aria-hidden={true} />
+                          <span>Save</span>
                         </>
                       )}
                     </button>
@@ -250,10 +272,10 @@ export function EntertainmentPage({
                         href={item.official_url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-xs font-medium text-[#57524C] hover:text-[#9A3412] whitespace-nowrap shrink-0"
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--muted)] transition-colors hover:text-[var(--accent)] whitespace-nowrap shrink-0"
                       >
-                        <span>Official Reference</span>
-                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Official Page</span>
+                        <ExternalLink className="h-3.5 w-3.5" aria-hidden={true} />
                       </a>
                     ) : null}
                   </div>

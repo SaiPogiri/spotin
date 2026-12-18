@@ -7,9 +7,11 @@ import {
   isAppwriteConfigured,
   tablesDB,
 } from "../lib/appwrite";
+import { sanitizeSearchQuery } from "../lib/url";
 import {
   PREVIEW_ENTERTAINMENT,
   PREVIEW_EVENTS,
+  PREVIEW_NEWS,
   PREVIEW_PROMOTIONS,
 } from "../data/curatedPreview";
 import type {
@@ -17,37 +19,61 @@ import type {
   CreateWatchlistInput,
   EntertainmentItemRow,
   LocalEventRow,
+  NewsFeedRow,
   PromotionRow,
   UpdateWatchlistInput,
   WatchlistRow,
+  WatchlistStatus,
 } from "../types/spotin";
 
-const GUEST_WATCHLIST_KEY = "spotin_guest_watchlist_v1";
+// Session-only in-memory store for Guest Mode (no user data persisted in localStorage).
+let guestSessionWatchlist: WatchlistRow[] = [];
+
+const VALID_STATUSES: ReadonlySet<WatchlistStatus> = new Set([
+  "planned",
+  "watching",
+  "completed",
+  "dropped",
+]);
+
+function normalizeStatus(status?: WatchlistStatus): WatchlistStatus {
+  if (status && VALID_STATUSES.has(status)) return status;
+  return "planned";
+}
+
+function normalizeProgress(value?: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(9999, Math.floor(value)));
+}
 
 export interface CatalogBundle {
   entertainment: EntertainmentItemRow[];
   events: LocalEventRow[];
   promotions: PromotionRow[];
+  newsFeed: NewsFeedRow[];
   sourceMode: "appwrite" | "guest-preview";
   notice?: string;
 }
 
 export async function fetchDiscoveryCatalog(searchQuery?: string): Promise<CatalogBundle> {
+  const safeQuery = sanitizeSearchQuery(searchQuery ?? "");
+
   if (!isAppwriteConfigured) {
     return {
-      entertainment: filterPreviewEntertainment(PREVIEW_ENTERTAINMENT, searchQuery),
+      entertainment: filterPreviewEntertainment(PREVIEW_ENTERTAINMENT, safeQuery),
       events: PREVIEW_EVENTS,
       promotions: PREVIEW_PROMOTIONS,
+      newsFeed: PREVIEW_NEWS,
       sourceMode: "guest-preview",
       notice:
-        "Guest Mode preview catalog active. Configure VITE_APPWRITE_* environment variables to query live Appwrite TablesDB rows.",
+        "Preview Mode active — showing curated public catalog. Connect Appwrite environment variables for live database sync.",
     };
   }
 
   try {
     const entertainmentQueries = [Query.limit(50), Query.orderDesc("$createdAt")];
-    if (searchQuery && searchQuery.trim().length > 0) {
-      entertainmentQueries.push(Query.search("title", searchQuery.trim()));
+    if (safeQuery.length > 0) {
+      entertainmentQueries.push(Query.search("title", safeQuery));
     }
 
     const [entRes, evtRes, promoRes] = await Promise.all([
@@ -68,25 +94,36 @@ export async function fetchDiscoveryCatalog(searchQuery?: string): Promise<Catal
       }),
     ]);
 
-    const entertainment = entRes.rows as unknown as EntertainmentItemRow[];
-    const events = evtRes.rows as unknown as LocalEventRow[];
-    const promotions = promoRes.rows as unknown as PromotionRow[];
+    let newsFeed: NewsFeedRow[] = PREVIEW_NEWS;
+    try {
+      const newsRes = await tablesDB.listRows({
+        databaseId: APPWRITE_CONFIG.databaseId,
+        tableId: TABLE_IDS.newsFeed,
+        queries: [Query.limit(12), Query.orderDesc("published_at")],
+      });
+      if (newsRes.rows.length > 0) {
+        newsFeed = newsRes.rows as unknown as NewsFeedRow[];
+      }
+    } catch {
+      newsFeed = PREVIEW_NEWS;
+    }
 
     return {
-      entertainment,
-      events,
-      promotions,
+      entertainment: entRes.rows as unknown as EntertainmentItemRow[],
+      events: evtRes.rows as unknown as LocalEventRow[],
+      promotions: promoRes.rows as unknown as PromotionRow[],
+      newsFeed,
       sourceMode: "appwrite",
     };
-  } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Unable to reach Appwrite TablesDB.";
+  } catch {
     return {
-      entertainment: filterPreviewEntertainment(PREVIEW_ENTERTAINMENT, searchQuery),
+      entertainment: filterPreviewEntertainment(PREVIEW_ENTERTAINMENT, safeQuery),
       events: PREVIEW_EVENTS,
       promotions: PREVIEW_PROMOTIONS,
+      newsFeed: PREVIEW_NEWS,
       sourceMode: "guest-preview",
-      notice: `Showing preview catalog (${message}).`,
+      notice:
+        "Live catalog temporarily unavailable. Showing curated preview listings instead.",
     };
   }
 }
@@ -95,9 +132,13 @@ function filterPreviewEntertainment(
   items: EntertainmentItemRow[],
   searchQuery?: string
 ): EntertainmentItemRow[] {
-  const q = searchQuery?.trim().toLowerCase();
+  const q = sanitizeSearchQuery(searchQuery ?? "").toLowerCase();
   if (!q) return items;
-  return items.filter((item) => item.title.toLowerCase().includes(q));
+  return items.filter(
+    (item) =>
+      item.title.toLowerCase().includes(q) ||
+      (item.synopsis ?? "").toLowerCase().includes(q)
+  );
 }
 
 export async function getCurrentUser(): Promise<AuthUser | null> {
@@ -110,7 +151,10 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
 }
 
 export async function signInWithEmail(email: string, password: string): Promise<AuthUser> {
-  await account.createEmailPasswordSession({ email, password });
+  await account.createEmailPasswordSession({
+    email: email.trim(),
+    password,
+  });
   return account.get();
 }
 
@@ -119,13 +163,15 @@ export async function signUpWithEmail(
   email: string,
   password: string
 ): Promise<AuthUser> {
+  const cleanName = name.trim().slice(0, 128);
+  const cleanEmail = email.trim();
   await account.create({
     userId: ID.unique(),
-    email,
+    email: cleanEmail,
     password,
-    name,
+    name: cleanName,
   });
-  await account.createEmailPasswordSession({ email, password });
+  await account.createEmailPasswordSession({ email: cleanEmail, password });
   return account.get();
 }
 
@@ -136,7 +182,7 @@ export async function signOutCurrentUser(): Promise<void> {
 
 export async function fetchUserWatchlist(userId: string | null): Promise<WatchlistRow[]> {
   if (!userId || !isAppwriteConfigured) {
-    return readGuestWatchlist();
+    return [...guestSessionWatchlist];
   }
 
   const response = await tablesDB.listRows({
@@ -151,28 +197,35 @@ export async function createWatchlistRow(
   userId: string | null,
   input: CreateWatchlistInput
 ): Promise<WatchlistRow> {
+  const cleanItemId = input.item_id.trim().slice(0, 64);
+  if (!cleanItemId) {
+    throw new Error("Invalid catalog item reference.");
+  }
+
+  const safeStatus = normalizeStatus(input.status);
+  const safeProgress = normalizeProgress(input.progress);
+  const safeFavorite = Boolean(input.is_favorite);
+
   if (!userId || !isAppwriteConfigured) {
-    const existing = readGuestWatchlist();
-    const duplicate = existing.find((row) => row.item_id === input.item_id);
+    const duplicate = guestSessionWatchlist.find((row) => row.item_id === cleanItemId);
     if (duplicate) return duplicate;
 
     const now = new Date().toISOString();
     const guestRow: WatchlistRow = {
-      $id: `guest_${input.item_id}`,
-      $sequence: String(existing.length + 1),
+      $id: `guest_${cleanItemId}`,
+      $sequence: String(guestSessionWatchlist.length + 1),
       $tableId: TABLE_IDS.watchlists,
       $databaseId: APPWRITE_CONFIG.databaseId,
       $createdAt: now,
       $updatedAt: now,
       $permissions: [],
       user_id: "guest",
-      item_id: input.item_id,
-      status: input.status ?? "planned",
-      progress: input.progress ?? 0,
-      is_favorite: input.is_favorite ?? false,
+      item_id: cleanItemId,
+      status: safeStatus,
+      progress: safeProgress,
+      is_favorite: safeFavorite,
     };
-    const next = [guestRow, ...existing];
-    writeGuestWatchlist(next);
+    guestSessionWatchlist = [guestRow, ...guestSessionWatchlist];
     return guestRow;
   }
 
@@ -182,10 +235,10 @@ export async function createWatchlistRow(
     rowId: ID.unique(),
     data: {
       user_id: userId,
-      item_id: input.item_id,
-      status: input.status ?? "planned",
-      progress: input.progress ?? 0,
-      is_favorite: input.is_favorite ?? false,
+      item_id: cleanItemId,
+      status: safeStatus,
+      progress: safeProgress,
+      is_favorite: safeFavorite,
     },
     permissions: createWatchlistOwnerPermissions(userId),
   });
@@ -198,19 +251,23 @@ export async function updateWatchlistRow(
   rowId: string,
   patch: UpdateWatchlistInput
 ): Promise<WatchlistRow> {
+  const cleanPatch: UpdateWatchlistInput = {};
+  if (patch.status !== undefined) cleanPatch.status = normalizeStatus(patch.status);
+  if (patch.progress !== undefined) cleanPatch.progress = normalizeProgress(patch.progress);
+  if (patch.is_favorite !== undefined) cleanPatch.is_favorite = Boolean(patch.is_favorite);
+
   if (!userId || !isAppwriteConfigured) {
-    const rows = readGuestWatchlist();
-    const updated = rows.map((row) =>
+    const next = guestSessionWatchlist.map((row) =>
       row.$id === rowId
         ? {
             ...row,
-            ...patch,
+            ...cleanPatch,
             $updatedAt: new Date().toISOString(),
           }
         : row
     );
-    writeGuestWatchlist(updated);
-    const found = updated.find((row) => row.$id === rowId);
+    guestSessionWatchlist = next;
+    const found = next.find((row) => row.$id === rowId);
     if (!found) {
       throw new Error("Watchlist item not found.");
     }
@@ -221,7 +278,7 @@ export async function updateWatchlistRow(
     databaseId: APPWRITE_CONFIG.databaseId,
     tableId: TABLE_IDS.watchlists,
     rowId,
-    data: patch,
+    data: cleanPatch,
   });
 
   return updated as unknown as WatchlistRow;
@@ -232,8 +289,7 @@ export async function deleteWatchlistRow(
   rowId: string
 ): Promise<void> {
   if (!userId || !isAppwriteConfigured) {
-    const rows = readGuestWatchlist().filter((row) => row.$id !== rowId);
-    writeGuestWatchlist(rows);
+    guestSessionWatchlist = guestSessionWatchlist.filter((row) => row.$id !== rowId);
     return;
   }
 
@@ -242,23 +298,4 @@ export async function deleteWatchlistRow(
     tableId: TABLE_IDS.watchlists,
     rowId,
   });
-}
-
-function readGuestWatchlist(): WatchlistRow[] {
-  try {
-    const raw = localStorage.getItem(GUEST_WATCHLIST_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed) ? (parsed as WatchlistRow[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeGuestWatchlist(rows: WatchlistRow[]): void {
-  try {
-    localStorage.setItem(GUEST_WATCHLIST_KEY, JSON.stringify(rows));
-  } catch {
-    // Ignore storage quota errors in private browsing modes
-  }
 }

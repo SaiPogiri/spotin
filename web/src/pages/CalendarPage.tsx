@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { Bookmark, CalendarDays } from "lucide-react";
+import { Bookmark, CalendarDays, Check } from "lucide-react";
+import { VerificationBadge } from "../components/VerificationBadge";
 import { formatShortDate } from "../lib/url";
 import type {
   EntertainmentItemRow,
@@ -27,6 +28,7 @@ interface CalendarEntry {
   subtitle: string;
   detail: string;
   itemId?: string;
+  verificationStatus?: string;
 }
 
 export function CalendarPage({
@@ -66,6 +68,7 @@ export function CalendarPage({
         title: evt.title,
         subtitle: `Local Event · ${evt.city}`,
         detail: `${evt.venue} · ${evt.category}`,
+        verificationStatus: evt.verification_status,
       });
     });
 
@@ -80,6 +83,7 @@ export function CalendarPage({
         title: `${promo.brand}: ${promo.title}`,
         subtitle: `Perk Expiry · ${promo.city}`,
         detail: promo.category,
+        verificationStatus: promo.verification_status,
       });
     });
 
@@ -95,24 +99,24 @@ export function CalendarPage({
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-col gap-4 border-b border-[#E7E2D8] pb-6 md:flex-row md:items-end md:justify-between">
+      <div className="flex flex-col gap-5 border-b border-[var(--border)] pb-6 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="text-xs font-medium uppercase tracking-widest text-[#9A3412]">
+          <p className="text-xs font-semibold text-[var(--accent)]">
             Chronological Schedule
           </p>
-          <h1 className="mt-2 font-display text-3xl font-semibold text-[#181615]">
-            Release &amp; Event Calendar
+          <h1 className="mt-1.5 font-display text-3xl font-bold tracking-tight text-[var(--text)] sm:text-4xl">
+            Calendar
           </h1>
-          <p className="mt-2 max-w-2xl text-sm text-[#57524C]">
-            Upcoming film and series premieres alongside city event dates and
-            perk expiration deadlines.
+          <p className="mt-2 max-w-2xl text-sm text-[var(--muted)]">
+            Track upcoming film and series premieres alongside city events and perk
+            deadlines.
           </p>
         </div>
 
         <div
           role="group"
           aria-label="Filter calendar entries"
-          className="flex flex-wrap items-center gap-1 rounded-lg bg-[#EFEAE0] p-1"
+          className="flex flex-wrap items-center gap-2"
         >
           {(
             [
@@ -126,10 +130,10 @@ export function CalendarPage({
               key={tab.id}
               type="button"
               onClick={() => setFilterKind(tab.id)}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                 filterKind === tab.id
-                  ? "bg-white text-[#181615] shadow-xs"
-                  : "text-[#57524C] hover:text-[#181615]"
+                  ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                  : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
               }`}
             >
               {tab.label}
@@ -139,30 +143,35 @@ export function CalendarPage({
       </div>
 
       {entries.length === 0 ? (
-        <div className="rounded-xl border border-[#E7E2D8] bg-white p-10 text-center text-sm text-[#57524C]">
+        <div className="spotin-card rounded-2xl p-10 text-center text-sm text-[var(--muted)]">
           No scheduled entries for the selected filter.
         </div>
       ) : (
-        <div className="divide-y divide-[#E7E2D8] rounded-xl border border-[#E7E2D8] bg-white">
+        <div className="space-y-3">
           {entries.map((entry) => {
             const isSaved = entry.itemId ? savedSet.has(entry.itemId) : false;
             return (
-              <div
+              <article
                 key={entry.id}
-                className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between"
+                className="spotin-card flex flex-col gap-4 rounded-2xl p-5 sm:flex-row sm:items-center sm:justify-between"
               >
-                <div className="flex items-start gap-4">
-                  <div className="flex w-28 shrink-0 items-center gap-2 font-mono text-xs tabular-nums text-[#9A3412]">
-                    <CalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
+                  <div className="flex w-32 shrink-0 items-center gap-2 rounded-xl bg-[var(--surface-elevated)] px-3 py-2 font-mono text-xs font-medium tabular-nums text-[var(--accent)]">
+                    <CalendarDays className="h-4 w-4 shrink-0" aria-hidden={true} />
                     <span>{formatShortDate(entry.dateValue)}</span>
                   </div>
 
                   <div>
-                    <p className="text-xs text-[#6B645C]">{entry.subtitle}</p>
-                    <h2 className="mt-0.5 font-display text-lg font-semibold text-[#181615]">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <p className="text-xs text-[var(--muted)]">{entry.subtitle}</p>
+                      {entry.verificationStatus && (
+                        <VerificationBadge status={entry.verificationStatus} />
+                      )}
+                    </div>
+                    <h2 className="mt-1 font-display text-lg font-semibold text-[var(--text)]">
                       {entry.title}
                     </h2>
-                    <p className="mt-1 text-xs text-[#57524C]">{entry.detail}</p>
+                    <p className="mt-0.5 text-xs text-[var(--muted)]">{entry.detail}</p>
                   </div>
                 </div>
 
@@ -171,17 +180,26 @@ export function CalendarPage({
                     type="button"
                     onClick={() => entry.itemId && onAddToWatchlist(entry.itemId)}
                     disabled={isSaved}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                       isSaved
-                        ? "border border-[#E7E2D8] bg-[#F3EFE7] text-[#57524C]"
-                        : "border border-[#D6CEBE] bg-white text-[#181615] hover:border-[#9A3412] hover:text-[#9A3412]"
+                        ? "border border-[var(--border)] bg-[var(--surface-elevated)] text-emerald-600 dark:text-emerald-300"
+                        : "bg-[var(--accent)] text-white hover:brightness-110"
                     }`}
                   >
-                    <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{isSaved ? "In Watchlist" : "Save Release"}</span>
+                    {isSaved ? (
+                      <>
+                        <Check className="h-3.5 w-3.5" aria-hidden={true} />
+                        <span>In Watchlist</span>
+                      </>
+                    ) : (
+                      <>
+                        <Bookmark className="h-3.5 w-3.5" aria-hidden={true} />
+                        <span>Save Release</span>
+                      </>
+                    )}
                   </button>
                 ) : null}
-              </div>
+              </article>
             );
           })}
         </div>

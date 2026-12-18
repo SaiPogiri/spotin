@@ -1,9 +1,10 @@
 {
   "name": "spotin",
   "private": true,
+  "workspaces": ["web"],
   "scripts": {
-    "dev": "npm --prefix web run dev",
-    "build": "npm --prefix web run build",
-    "lint": "npm --prefix web run lint"
+    "dev": "npm run dev --workspace=spotin-web",
+    "build": "npm run build --workspace=spotin-web",
+    "lint": "npm run lint --workspace=spotin-web"
   }
 }

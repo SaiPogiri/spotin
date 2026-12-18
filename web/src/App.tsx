@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
+import { Download } from "lucide-react";
+import { InstallAppModal } from "./components/InstallAppModal";
+import { SpotinLogo } from "./components/SpotinLogo";
 import { TopNav } from "./components/TopNav";
+import { SITE_METADATA } from "./lib/appConfig";
 import { CalendarPage } from "./pages/CalendarPage";
 import { CommunitiesPage } from "./pages/CommunitiesPage";
 import { EntertainmentPage } from "./pages/EntertainmentPage";
@@ -22,8 +26,10 @@ import type {
   AuthUser,
   EntertainmentItemRow,
   LocalEventRow,
+  NewsFeedRow,
   PromotionRow,
   SpotinRoute,
+  ThemeMode,
   UpdateWatchlistInput,
   WatchlistRow,
 } from "./types/spotin";
@@ -49,16 +55,64 @@ function parseInitialRoute(): SpotinRoute {
   return "home";
 }
 
+function getInitialTheme(): ThemeMode {
+  try {
+    const saved = localStorage.getItem(SITE_METADATA.themeStorageKey);
+    if (saved === "light" || saved === "dark") return saved;
+  } catch {
+    // Ignore storage access errors in restricted browsing modes
+  }
+  if (
+    typeof window !== "undefined" &&
+    window.matchMedia &&
+    window.matchMedia("(prefers-color-scheme: light)").matches
+  ) {
+    return "light";
+  }
+  return "dark";
+}
+
 export function App() {
   const [activeRoute, setActiveRoute] = useState<SpotinRoute>(parseInitialRoute);
+  const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
+  const [installModalOpen, setInstallModalOpen] = useState(false);
+
   const [user, setUser] = useState<AuthUser | null>(null);
   const [entertainment, setEntertainment] = useState<EntertainmentItemRow[]>([]);
   const [events, setEvents] = useState<LocalEventRow[]>([]);
   const [promotions, setPromotions] = useState<PromotionRow[]>([]);
+  const [newsFeed, setNewsFeed] = useState<NewsFeedRow[]>([]);
   const [watchlist, setWatchlist] = useState<WatchlistRow[]>([]);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
   const [catalogNotice, setCatalogNotice] = useState<string | null>(null);
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === "dark") {
+      root.classList.add("dark");
+    } else {
+      root.classList.remove("dark");
+    }
+
+    const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeColorMeta) {
+      themeColorMeta.setAttribute(
+        "content",
+        theme === "dark" ? "#0b0d12" : "#f6f7f9"
+      );
+    }
+
+    try {
+      localStorage.setItem(SITE_METADATA.themeStorageKey, theme);
+    } catch {
+      // Ignore storage access errors in restricted browsing modes
+    }
+  }, [theme]);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((current) => (current === "dark" ? "light" : "dark"));
+  }, []);
 
   const navigate = useCallback((route: SpotinRoute) => {
     setActiveRoute(route);
@@ -82,6 +136,7 @@ export function App() {
       setEntertainment(bundle.entertainment);
       setEvents(bundle.events);
       setPromotions(bundle.promotions);
+      setNewsFeed(bundle.newsFeed);
       setCatalogNotice(bundle.notice ?? null);
     } finally {
       setLoadingCatalog(false);
@@ -123,12 +178,10 @@ export function App() {
       showToast(
         user
           ? "Saved to your private Appwrite watchlist."
-          : "Saved to Guest Mode watchlist."
+          : "Saved for this Guest Mode session."
       );
-    } catch (error) {
-      showToast(
-        error instanceof Error ? error.message : "Could not save to watchlist."
-      );
+    } catch {
+      showToast("Could not save to watchlist. Please try again.");
     }
   };
 
@@ -139,10 +192,8 @@ export function App() {
     try {
       const updated = await updateWatchlistRow(user?.$id ?? null, rowId, patch);
       setWatchlist((prev) => prev.map((r) => (r.$id === rowId ? updated : r)));
-    } catch (error) {
-      showToast(
-        error instanceof Error ? error.message : "Could not update watchlist."
-      );
+    } catch {
+      showToast("Could not update watchlist entry.");
     }
   };
 
@@ -151,10 +202,8 @@ export function App() {
       await deleteWatchlistRow(user?.$id ?? null, rowId);
       setWatchlist((prev) => prev.filter((r) => r.$id !== rowId));
       showToast("Removed from watchlist.");
-    } catch (error) {
-      showToast(
-        error instanceof Error ? error.message : "Could not remove item."
-      );
+    } catch {
+      showToast("Could not remove item from watchlist.");
     }
   };
 
@@ -183,29 +232,35 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FBF9F5] text-[#181615]">
+    <div className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)] pb-16 md:pb-0">
       <TopNav
         activeRoute={activeRoute}
         onNavigate={navigate}
         user={user}
         watchlistCount={watchlist.length}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onOpenInstall={() => setInstallModalOpen(true)}
       />
 
       {catalogNotice && (
-        <div className="border-b border-[#E7E2D8] bg-[#F3EFE7] px-4 py-2 text-center text-xs text-[#57524C] sm:px-6">
+        <div className="border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-center text-xs text-[var(--muted)] sm:px-6">
           {catalogNotice}
         </div>
       )}
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
         {activeRoute === "home" && (
           <HomePage
             entertainment={entertainment}
             events={events}
             promotions={promotions}
+            newsFeed={newsFeed}
             watchlist={watchlist}
+            loading={loadingCatalog}
             onNavigate={navigate}
             onAddToWatchlist={handleAddToWatchlist}
+            onOpenInstall={() => setInstallModalOpen(true)}
           />
         )}
 
@@ -253,52 +308,99 @@ export function App() {
             onSignIn={handleSignIn}
             onSignUp={handleSignUp}
             onSignOut={handleSignOut}
+            onOpenInstall={() => setInstallModalOpen(true)}
           />
         )}
       </main>
+
+      <InstallAppModal
+        open={installModalOpen}
+        onClose={() => setInstallModalOpen(false)}
+      />
 
       {actionFeedback && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 right-5 z-40 rounded-lg border border-[#D6CEBE] bg-[#181615] px-4 py-2.5 text-xs font-medium text-white shadow-md"
+          className="fixed bottom-20 right-4 z-40 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-4 py-2.5 text-xs font-medium text-[var(--text)] shadow-xl md:bottom-5 md:right-5"
         >
           {actionFeedback}
         </div>
       )}
 
-      <footer className="border-t border-[#E7E2D8] bg-[#FBF9F5] py-6">
-        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 text-xs text-[#6B645C] sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <p>Spotin · Entertainment &amp; Local Discovery</p>
-          <div className="flex flex-wrap items-center gap-5">
-            <button
-              type="button"
-              onClick={() => navigate("entertainment")}
-              className="hover:text-[#181615]"
-            >
-              Entertainment
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate("explore")}
-              className="hover:text-[#181615]"
-            >
-              Explore Nearby
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate("calendar")}
-              className="hover:text-[#181615]"
-            >
-              Calendar
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate("watchlist")}
-              className="hover:text-[#181615]"
-            >
-              Watchlist
-            </button>
+      <footer className="border-t border-[var(--border)] bg-[var(--surface)] py-8">
+        <div className="mx-auto max-w-7xl space-y-5 px-4 sm:px-6">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-1.5">
+              <SpotinLogo size="sm" />
+              <p className="text-xs text-[var(--muted)]">
+                Entertainment &amp; Local Discovery · Official metadata &amp; verified venues
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-5 text-xs font-medium text-[var(--muted)]">
+              <button
+                type="button"
+                onClick={() => navigate("entertainment")}
+                className="transition-colors hover:text-[var(--text)]"
+              >
+                Entertainment
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("explore")}
+                className="transition-colors hover:text-[var(--text)]"
+              >
+                Explore Nearby
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("calendar")}
+                className="transition-colors hover:text-[var(--text)]"
+              >
+                Calendar
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("watchlist")}
+                className="transition-colors hover:text-[var(--text)]"
+              >
+                Watchlist
+              </button>
+              <button
+                type="button"
+                onClick={() => setInstallModalOpen(true)}
+                className="inline-flex items-center gap-1.5 text-[var(--accent)] transition-opacity hover:opacity-85"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden={true} />
+                <span>Android App</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-4 text-[11px] text-[var(--muted)]">
+            <p>
+              Metadata attributed to{" "}
+              <a
+                href="https://www.themoviedb.org/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-[var(--text)] underline-offset-2 hover:text-[var(--accent)] hover:underline"
+              >
+                TMDB
+              </a>{" "}
+              and{" "}
+              <a
+                href="https://anilist.co/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-[var(--text)] underline-offset-2 hover:text-[var(--accent)] hover:underline"
+              >
+                AniList
+              </a>
+              . SpotIn is not endorsed or certified by TMDB.
+            </p>
+            <p>No unauthorized streams or scraped content.</p>
           </div>
         </div>
       </footer>

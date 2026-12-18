@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Heart, Minus, Plus, Trash2 } from "lucide-react";
+import { PosterArtwork } from "../components/PosterArtwork";
 import type {
   AuthUser,
   EntertainmentItemRow,
@@ -52,18 +53,18 @@ export function WatchlistPage({
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-col gap-4 border-b border-[#E7E2D8] pb-6 md:flex-row md:items-end md:justify-between">
+      <div className="flex flex-col gap-5 border-b border-[var(--border)] pb-6 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="text-xs font-medium uppercase tracking-widest text-[#9A3412]">
+          <p className="text-xs font-semibold text-[var(--accent)]">
             Personal Queue
           </p>
-          <h1 className="mt-2 font-display text-3xl font-semibold text-[#181615]">
+          <h1 className="mt-1.5 font-display text-3xl font-bold tracking-tight text-[var(--text)] sm:text-4xl">
             Watchlist
           </h1>
-          <p className="mt-2 max-w-2xl text-sm text-[#57524C]">
+          <p className="mt-2 max-w-2xl text-sm text-[var(--muted)]">
             {user
-              ? `Synced to Appwrite TablesDB with owner-only row permissions for ${user.email}.`
-              : "Browsing in Guest Mode. Entries are stored locally in this browser until you sign in on Profile."}
+              ? `Synced privately to Appwrite TablesDB with owner-only row permissions for ${user.email}.`
+              : "Guest Mode keeps watchlist selections in memory for this session only (no personal data written to localStorage). Sign in on Profile to sync persistently."}
           </p>
         </div>
 
@@ -71,7 +72,7 @@ export function WatchlistPage({
           <button
             type="button"
             onClick={() => onNavigate("profile")}
-            className="rounded-lg border border-[#9A3412] bg-white px-4 py-2 text-xs font-medium text-[#9A3412] hover:bg-[#9A3412] hover:text-white transition-colors whitespace-nowrap shrink-0"
+            className="rounded-xl bg-[var(--accent)] px-4 py-2.5 text-xs font-semibold text-white transition-all hover:brightness-110 whitespace-nowrap shrink-0"
           >
             Sign In to Sync Watchlist
           </button>
@@ -82,17 +83,17 @@ export function WatchlistPage({
         <div
           role="group"
           aria-label="Filter watchlist by status"
-          className="flex flex-wrap items-center gap-1 rounded-lg bg-[#EFEAE0] p-1"
+          className="flex flex-wrap items-center gap-2"
         >
           {(["all", ...STATUS_OPTIONS] as const).map((status) => (
             <button
               key={status}
               type="button"
               onClick={() => setStatusFilter(status)}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium capitalize transition-colors whitespace-nowrap shrink-0 ${
+              className={`rounded-full border px-4 py-1.5 text-xs font-semibold capitalize transition-all whitespace-nowrap shrink-0 ${
                 statusFilter === status
-                  ? "bg-white text-[#181615] shadow-xs"
-                  : "text-[#57524C] hover:text-[#181615]"
+                  ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                  : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
               }`}
             >
               {status}
@@ -104,36 +105,36 @@ export function WatchlistPage({
           type="button"
           onClick={() => setFavoritesOnly((prev) => !prev)}
           aria-pressed={favoritesOnly}
-          className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+          className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
             favoritesOnly
-              ? "border-[#9A3412] bg-[#9A3412] text-white"
-              : "border-[#D6CEBE] bg-white text-[#181615] hover:border-[#9A3412]"
+              ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+              : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--accent)]/50"
           }`}
         >
-          <Heart className="h-3.5 w-3.5" aria-hidden="true" />
+          <Heart className="h-3.5 w-3.5" aria-hidden={true} />
           <span>Favorites Only</span>
         </button>
       </div>
 
       {filteredRows.length === 0 ? (
-        <div className="rounded-xl border border-[#E7E2D8] bg-white p-10 text-center">
-          <p className="font-display text-xl font-semibold text-[#181615]">
+        <div className="spotin-card rounded-2xl p-12 text-center">
+          <p className="font-display text-2xl font-semibold text-[var(--text)]">
             Your watchlist is empty
           </p>
-          <p className="mt-2 text-sm text-[#57524C]">
-            Save films, series, or documentaries from the Entertainment directory to track
-            your viewing progress.
+          <p className="mx-auto mt-2 max-w-md text-sm text-[var(--muted)]">
+            Save films, series, or documentaries from Entertainment to track your
+            progress here.
           </p>
           <button
             type="button"
             onClick={() => onNavigate("entertainment")}
-            className="mt-5 rounded-lg bg-[#9A3412] px-4 py-2 text-sm font-medium text-white hover:bg-[#7C2D12]"
+            className="mt-6 rounded-xl bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-white transition-all hover:brightness-110"
           >
             Browse Entertainment
           </button>
         </div>
       ) : (
-        <div className="divide-y divide-[#E7E2D8] rounded-xl border border-[#E7E2D8] bg-white">
+        <div className="space-y-4">
           {filteredRows.map((row) => {
             const linkedItem = itemsById.get(row.item_id);
             const title = linkedItem?.title ?? `Catalog Item (${row.item_id})`;
@@ -142,15 +143,26 @@ export function WatchlistPage({
               : "Referenced item";
 
             return (
-              <div
+              <article
                 key={row.$id}
-                className="flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between"
+                className="spotin-card flex flex-col gap-4 rounded-2xl p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
               >
-                <div>
-                  <p className="text-xs capitalize text-[#6B645C]">{subtitle}</p>
-                  <h2 className="mt-0.5 font-display text-lg font-semibold text-[#181615]">
-                    {title}
-                  </h2>
+                <div className="flex items-center gap-4">
+                  <div className="h-20 w-14 shrink-0 overflow-hidden rounded-xl">
+                    <PosterArtwork
+                      title={title}
+                      type={linkedItem?.type ?? "media"}
+                      posterUrl={linkedItem?.poster_url}
+                      aspect="portrait"
+                      className="h-full w-full"
+                    />
+                  </div>
+                  <div>
+                    <p className="text-xs capitalize text-[var(--muted)]">{subtitle}</p>
+                    <h2 className="mt-0.5 font-display text-lg font-semibold text-[var(--text)]">
+                      {title}
+                    </h2>
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3">
@@ -165,7 +177,7 @@ export function WatchlistPage({
                         status: e.target.value as WatchlistStatus,
                       })
                     }
-                    className="rounded-lg border border-[#D6CEBE] bg-white px-3 py-1.5 text-xs font-medium capitalize text-[#181615] focus:border-[#9A3412] focus:outline-none"
+                    className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs font-medium capitalize text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
                   >
                     {STATUS_OPTIONS.map((option) => (
                       <option key={option} value={option}>
@@ -174,7 +186,7 @@ export function WatchlistPage({
                     ))}
                   </select>
 
-                  <div className="inline-flex items-center rounded-lg border border-[#D6CEBE] bg-[#FBF9F5]">
+                  <div className="inline-flex items-center rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)]">
                     <button
                       type="button"
                       aria-label="Decrease progress"
@@ -183,11 +195,11 @@ export function WatchlistPage({
                           progress: Math.max(0, row.progress - 1),
                         })
                       }
-                      className="px-2.5 py-1.5 text-[#57524C] hover:text-[#181615]"
+                      className="px-2.5 py-2 text-[var(--muted)] hover:text-[var(--text)]"
                     >
-                      <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Minus className="h-3.5 w-3.5" aria-hidden={true} />
                     </button>
-                    <span className="min-w-[4.5rem] px-2 text-center font-mono text-xs tabular-nums text-[#181615]">
+                    <span className="min-w-[4.75rem] px-2 text-center font-mono text-xs tabular-nums text-[var(--text)]">
                       Ep / Ch {row.progress}
                     </span>
                     <button
@@ -196,9 +208,9 @@ export function WatchlistPage({
                       onClick={() =>
                         onUpdateRow(row.$id, { progress: row.progress + 1 })
                       }
-                      className="px-2.5 py-1.5 text-[#57524C] hover:text-[#181615]"
+                      className="px-2.5 py-2 text-[var(--muted)] hover:text-[var(--text)]"
                     >
-                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Plus className="h-3.5 w-3.5" aria-hidden={true} />
                     </button>
                   </div>
 
@@ -210,16 +222,16 @@ export function WatchlistPage({
                     onClick={() =>
                       onUpdateRow(row.$id, { is_favorite: !row.is_favorite })
                     }
-                    className={`rounded-lg border p-2 transition-colors ${
+                    className={`rounded-xl border p-2 transition-colors ${
                       row.is_favorite
-                        ? "border-[#9A3412] bg-[#9A3412]/10 text-[#9A3412]"
-                        : "border-[#D6CEBE] bg-white text-[#6B645C] hover:text-[#9A3412]"
+                        ? "border-[var(--accent)]/50 bg-[var(--accent)]/12 text-[var(--accent)]"
+                        : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] hover:text-[var(--accent)]"
                     }`}
                   >
                     <Heart
                       className="h-4 w-4"
                       fill={row.is_favorite ? "currentColor" : "none"}
-                      aria-hidden="true"
+                      aria-hidden={true}
                     />
                   </button>
 
@@ -227,12 +239,12 @@ export function WatchlistPage({
                     type="button"
                     aria-label="Remove from watchlist"
                     onClick={() => onDeleteRow(row.$id)}
-                    className="rounded-lg border border-[#D6CEBE] bg-white p-2 text-[#6B645C] transition-colors hover:border-[#991B1B] hover:text-[#991B1B]"
+                    className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-2 text-[var(--muted)] transition-colors hover:border-rose-500/50 hover:text-rose-500"
                   >
-                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    <Trash2 className="h-4 w-4" aria-hidden={true} />
                   </button>
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>

@@ -27,40 +27,46 @@ export function CommunitiesPage() {
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-col gap-4 border-b border-[#E7E2D8] pb-6 md:flex-row md:items-end md:justify-between">
+      <div className="flex flex-col gap-5 border-b border-[var(--border)] pb-6 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="text-xs font-medium uppercase tracking-widest text-[#9A3412]">
+          <p className="text-xs font-semibold text-[var(--accent)]">
             Local Circles
           </p>
-          <h1 className="mt-2 font-display text-3xl font-semibold text-[#181615]">
-            Neighborhood Communities
+          <h1 className="mt-1.5 font-display text-3xl font-bold tracking-tight text-[var(--text)] sm:text-4xl">
+            Communities
           </h1>
-          <p className="mt-2 max-w-2xl text-sm text-[#57524C]">
-            Small-group film clubs, listening collectives, and urban walking
-            circles anchored to verified city venues.
+          <p className="mt-2 max-w-2xl text-sm text-[var(--muted)]">
+            Film clubs, vinyl listening guilds, and urban walking circles anchored to
+            verified neighborhood venues.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          <label htmlFor="community-city" className="text-xs text-[#6B645C]">
-            City
-          </label>
-          <select
-            id="community-city"
-            value={selectedCity}
-            onChange={(e) => setSelectedCity(e.target.value)}
-            className="rounded-lg border border-[#D6CEBE] bg-white px-3.5 py-2 text-sm font-medium text-[#181615] focus:border-[#9A3412] focus:outline-none"
-          >
-            {cities.map((city) => (
-              <option key={city} value={city}>
+        <div
+          role="group"
+          aria-label="Filter communities by city"
+          className="flex flex-wrap items-center gap-2"
+        >
+          {cities.map((city) => {
+            const active = selectedCity === city;
+            return (
+              <button
+                key={city}
+                type="button"
+                onClick={() => setSelectedCity(city)}
+                className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
+                  active
+                    ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                    : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
+                }`}
+              >
                 {city === "all" ? "All Cities" : city}
-              </option>
-            ))}
-          </select>
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid gap-5 md:grid-cols-2">
         {visibleCommunities.map((circle) => {
           const isJoined = joinedIds.includes(circle.id);
           const count = circle.memberCount + (isJoined ? 1 : 0);
@@ -68,37 +74,37 @@ export function CommunitiesPage() {
           return (
             <article
               key={circle.id}
-              className="flex flex-col justify-between rounded-xl border border-[#E7E2D8] bg-white p-6"
+              className="spotin-card flex flex-col justify-between rounded-2xl p-6 hover:-translate-y-0.5"
             >
               <div>
-                <div className="flex items-center justify-between gap-2 text-xs text-[#6B645C]">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
                   <span>
                     {circle.city} · {circle.focus}
                   </span>
-                  <span className="inline-flex items-center gap-1 font-mono tabular-nums">
-                    <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
+                    <Users className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
                     <span>{count} members</span>
                   </span>
                 </div>
 
-                <h2 className="mt-2 font-display text-xl font-semibold text-[#181615]">
+                <h2 className="mt-3 font-display text-xl font-semibold text-[var(--text)]">
                   {circle.name}
                 </h2>
 
-                <p className="mt-2 text-sm leading-relaxed text-[#57524C]">
+                <p className="mt-2 text-sm leading-relaxed text-[var(--muted)]">
                   {circle.summary}
                 </p>
               </div>
 
-              <div className="mt-5 flex items-center justify-between border-t border-[#F0ECE3] pt-4">
-                <span className="text-xs text-[#6B645C]">{circle.cadence}</span>
+              <div className="mt-5 flex items-center justify-between border-t border-[var(--border)] pt-4">
+                <span className="text-xs text-[var(--muted)]">{circle.cadence}</span>
                 <button
                   type="button"
                   onClick={() => toggleJoin(circle.id)}
-                  className={`rounded-lg px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  className={`rounded-xl px-4 py-2 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                     isJoined
-                      ? "border border-[#9A3412] bg-[#9A3412]/10 text-[#9A3412]"
-                      : "bg-[#181615] text-white hover:bg-[#9A3412]"
+                      ? "border border-[var(--accent)]/40 bg-[var(--accent)]/12 text-[var(--accent)]"
+                      : "bg-[var(--accent)] text-white hover:brightness-110"
                   }`}
                 >
                   {isJoined ? "Joined Circle" : "Follow Circle"}

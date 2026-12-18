@@ -345,6 +345,99 @@
           "orders": ["ASC", "ASC"]
         }
       ]
+    },
+    {
+      "$id": "news_feed",
+      "databaseId": "6b2560ea0007d621f443",
+      "name": "news_feed",
+      "enabled": true,
+      "rowSecurity": false,
+      "$permissions": [
+        "read(\"any\")"
+      ],
+      "columns": [
+        {
+          "key": "external_id",
+          "type": "varchar",
+          "size": 128,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "source_name",
+          "type": "varchar",
+          "size": 128,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "source_type",
+          "type": "varchar",
+          "size": 32,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "category",
+          "type": "varchar",
+          "size": 64,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "title",
+          "type": "varchar",
+          "size": 255,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "summary",
+          "type": "text",
+          "required": false,
+          "array": false
+        },
+        {
+          "key": "image_url",
+          "type": "string",
+          "format": "url",
+          "required": false,
+          "array": false
+        },
+        {
+          "key": "source_url",
+          "type": "string",
+          "format": "url",
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "published_at",
+          "type": "datetime",
+          "required": true,
+          "array": false
+        }
+      ],
+      "indexes": [
+        {
+          "key": "idx_news_external_source",
+          "type": "unique",
+          "columns": ["external_id", "source_name"],
+          "orders": ["ASC", "ASC"]
+        },
+        {
+          "key": "idx_news_published_at",
+          "type": "key",
+          "columns": ["published_at"],
+          "orders": ["DESC"]
+        },
+        {
+          "key": "idx_news_category",
+          "type": "key",
+          "columns": ["category"],
+          "orders": ["ASC"]
+        }
+      ]
     }
   ]
 }
