@@ -272,7 +272,7 @@ export function ProfilePage({
               </div>
               <div className="flex items-center justify-between gap-4">
                 <dt className="text-[var(--muted)]">Browser Storage</dt>
-                <dd className="font-medium text-[var(--text)]">Theme preference only</dd>
+                <dd className="font-medium text-[var(--text)]">Theme &amp; guest watchlist</dd>
               </div>
               <div className="flex items-center justify-between gap-4">
                 <dt className="text-[var(--muted)]">Connection Mode</dt>

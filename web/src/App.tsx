@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { Download } from "lucide-react";
+import { AuthModal } from "./components/AuthModal";
 import { DetailModal, type DetailModalItem } from "./components/DetailModal";
 import { InstallAppModal } from "./components/InstallAppModal";
 import { SpotinLogo } from "./components/SpotinLogo";
 import { TopNav } from "./components/TopNav";
 import { SITE_METADATA } from "./lib/appConfig";
+import { useAuth } from "./lib/auth";
+import { useWatchlist } from "./lib/watchlist";
 import { CalendarPage } from "./pages/CalendarPage";
 import { CommunitiesPage } from "./pages/CommunitiesPage";
 import { EntertainmentPage } from "./pages/EntertainmentPage";
@@ -14,20 +17,11 @@ import { ProfilePage } from "./pages/ProfilePage";
 import { WatchlistPage } from "./pages/WatchlistPage";
 import {
   type CatalogFallbackFlags,
-  createWatchlistRow,
-  deleteWatchlistRow,
   fetchDiscoveryCatalog,
-  fetchUserWatchlist,
-  getCurrentUser,
-  signInWithEmail,
-  signOutCurrentUser,
-  signUpWithEmail,
   submitDiscoveryItem,
   updateDiscoveryVerification,
-  updateWatchlistRow,
 } from "./services/spotinService";
 import type {
-  AuthUser,
   EntertainmentItemRow,
   LocalEventRow,
   NewsFeedRow,
@@ -37,7 +31,6 @@ import type {
   ThemeMode,
   UpdateWatchlistInput,
   VerificationStatus,
-  WatchlistRow,
 } from "./types/spotin";
 
 const ROUTE_PATHS: Record<SpotinRoute, string> = {
@@ -79,17 +72,19 @@ function getInitialTheme(): ThemeMode {
 }
 
 export function App() {
+  const { user, signIn, signUp, signOut } = useAuth();
+  const watchlistState = useWatchlist(user?.$id ?? null);
+
   const [activeRoute, setActiveRoute] = useState<SpotinRoute>(parseInitialRoute);
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
   const [installModalOpen, setInstallModalOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
   const [selectedDetail, setSelectedDetail] = useState<DetailModalItem | null>(null);
 
-  const [user, setUser] = useState<AuthUser | null>(null);
   const [entertainment, setEntertainment] = useState<EntertainmentItemRow[]>([]);
   const [events, setEvents] = useState<LocalEventRow[]>([]);
   const [promotions, setPromotions] = useState<PromotionRow[]>([]);
   const [newsFeed, setNewsFeed] = useState<NewsFeedRow[]>([]);
-  const [watchlist, setWatchlist] = useState<WatchlistRow[]>([]);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
   const [fallbackFlags, setFallbackFlags] = useState<CatalogFallbackFlags>({
     entertainment: false,
@@ -157,17 +152,9 @@ export function App() {
     }
   }, []);
 
-  const loadSessionAndWatchlist = useCallback(async () => {
-    const activeUser = await getCurrentUser();
-    setUser(activeUser);
-    const rows = await fetchUserWatchlist(activeUser?.$id ?? null);
-    setWatchlist(rows);
-  }, []);
-
   useEffect(() => {
     void loadCatalog();
-    void loadSessionAndWatchlist();
-  }, [loadCatalog, loadSessionAndWatchlist]);
+  }, [loadCatalog]);
 
   const showToast = useCallback((message: string) => {
     setActionFeedback(message);
@@ -178,21 +165,11 @@ export function App() {
 
   const handleAddToWatchlist = async (itemId: string) => {
     try {
-      const created = await createWatchlistRow(user?.$id ?? null, {
-        item_id: itemId,
-        status: "planned",
-        progress: 0,
-        is_favorite: false,
-      });
-      setWatchlist((prev) =>
-        prev.some((r) => r.$id === created.$id || r.item_id === created.item_id)
-          ? prev
-          : [created, ...prev]
-      );
+      const mode = await watchlistState.addItem(itemId);
       showToast(
-        user
+        mode === "appwrite"
           ? "Saved to your private Appwrite watchlist."
-          : "Saved for this Guest Mode session."
+          : "Saved locally on this device (Guest Mode)."
       );
     } catch {
       showToast("Could not save to watchlist. Please try again.");
@@ -204,8 +181,7 @@ export function App() {
     patch: UpdateWatchlistInput
   ) => {
     try {
-      const updated = await updateWatchlistRow(user?.$id ?? null, rowId, patch);
-      setWatchlist((prev) => prev.map((r) => (r.$id === rowId ? updated : r)));
+      await watchlistState.updateItem(rowId, patch);
     } catch {
       showToast("Could not update watchlist entry.");
     }
@@ -213,35 +189,34 @@ export function App() {
 
   const handleDeleteWatchlist = async (rowId: string) => {
     try {
-      await deleteWatchlistRow(user?.$id ?? null, rowId);
-      setWatchlist((prev) => prev.filter((r) => r.$id !== rowId));
+      await watchlistState.removeItem(rowId);
       showToast("Removed from watchlist.");
     } catch {
       showToast("Could not remove item from watchlist.");
     }
   };
 
+  const handleSyncLocalWatchlist = async () => {
+    const count = await watchlistState.syncLocalToAccount();
+    showToast(
+      count > 0
+        ? `Synced ${count} local item${count === 1 ? "" : "s"} to your account.`
+        : "Your watchlist is already up to date."
+    );
+  };
+
   const handleSignIn = async (email: string, password: string) => {
-    const signedIn = await signInWithEmail(email, password);
-    setUser(signedIn);
-    const rows = await fetchUserWatchlist(signedIn.$id);
-    setWatchlist(rows);
+    const signedIn = await signIn(email, password);
     showToast(`Signed in as ${signedIn.email}`);
   };
 
   const handleSignUp = async (name: string, email: string, password: string) => {
-    const createdUser = await signUpWithEmail(name, email, password);
-    setUser(createdUser);
-    const rows = await fetchUserWatchlist(createdUser.$id);
-    setWatchlist(rows);
+    await signUp(name, email, password);
     showToast("Account created and signed in.");
   };
 
   const handleSignOut = async () => {
-    await signOutCurrentUser();
-    setUser(null);
-    const guestRows = await fetchUserWatchlist(null);
-    setWatchlist(guestRows);
+    await signOut();
     showToast("Signed out to Guest Mode.");
   };
 
@@ -328,10 +303,12 @@ export function App() {
         activeRoute={activeRoute}
         onNavigate={navigate}
         user={user}
-        watchlistCount={watchlist.length}
+        watchlistCount={watchlistState.items.length}
         theme={theme}
         onToggleTheme={toggleTheme}
         onOpenInstall={() => setInstallModalOpen(true)}
+        onOpenAuth={() => setAuthModalOpen(true)}
+        onSignOut={handleSignOut}
       />
 
       {catalogNotice && (
@@ -347,7 +324,7 @@ export function App() {
             events={events}
             promotions={promotions}
             newsFeed={newsFeed}
-            watchlist={watchlist}
+            watchlist={watchlistState.items}
             loading={loadingCatalog}
             fallbackFlags={fallbackFlags}
             onNavigate={navigate}
@@ -360,7 +337,7 @@ export function App() {
         {activeRoute === "entertainment" && (
           <EntertainmentPage
             items={entertainment}
-            watchlist={watchlist}
+            watchlist={watchlistState.items}
             loading={loadingCatalog}
             isFallback={fallbackFlags.entertainment}
             onSearchSubmit={(query) => void loadCatalog(query)}
@@ -386,8 +363,9 @@ export function App() {
             entertainment={entertainment}
             events={events}
             promotions={promotions}
-            watchlist={watchlist}
+            watchlist={watchlistState.items}
             onAddToWatchlist={handleAddToWatchlist}
+            onOpenDetail={setSelectedDetail}
           />
         )}
 
@@ -396,10 +374,14 @@ export function App() {
         {activeRoute === "watchlist" && (
           <WatchlistPage
             user={user}
-            watchlist={watchlist}
+            watchlist={watchlistState.items}
             entertainment={entertainment}
+            storageMode={watchlistState.storageMode}
+            pendingLocalCount={watchlistState.pendingLocalCount}
             onUpdateRow={handleUpdateWatchlist}
             onDeleteRow={handleDeleteWatchlist}
+            onSyncLocalToAccount={handleSyncLocalWatchlist}
+            onOpenAuth={() => setAuthModalOpen(true)}
             onNavigate={navigate}
           />
         )}
@@ -407,7 +389,7 @@ export function App() {
         {activeRoute === "profile" && (
           <ProfilePage
             user={user}
-            watchlistCount={watchlist.length}
+            watchlistCount={watchlistState.items.length}
             onSignIn={handleSignIn}
             onSignUp={handleSignUp}
             onSignOut={handleSignOut}
@@ -416,12 +398,18 @@ export function App() {
         )}
       </main>
 
+      <AuthModal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onSuccess={(msg) => showToast(msg)}
+      />
+
       <DetailModal
         item={selectedDetail}
         onClose={() => setSelectedDetail(null)}
         isSaved={
           selectedDetail?.kind === "entertainment"
-            ? watchlist.some((row) => row.item_id === selectedDetail.data.$id)
+            ? watchlistState.isSaved(selectedDetail.data.$id)
             : false
         }
         onAddToWatchlist={handleAddToWatchlist}

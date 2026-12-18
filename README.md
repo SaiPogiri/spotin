@@ -20,11 +20,11 @@
     - *News:* The A.V. Club, ComicBook, IGN Movies
   - **Storage Pruning:** Deletes `news_feed` rows older than 14 days (capped at newest 150) and removes outdated shows/schedules earlier than 2 days ago while leaving user-generated tables (`watchlists`, `profiles`, `communities`, `local_events`, `promotions`) untouched.
 - **Per-Table Preview Fallbacks:** If Appwrite is unconfigured or any table returns `0` rows, Spotin displays balanced curated preview cards with a subtle inline `"Showing curated preview"` indicator—never empty blank sections.
-- **Persistent Theme Toggle:** Defaults to Dark Mode (`#0b0d12`) with Light Mode (`#f6f7f9`) persisted exclusively in `localStorage` under `spotin-theme`.
+- **Persistent Theme Toggle:** Defaults to Dark Mode (`#0b0d12`) with Light Mode (`#f6f7f9`) persisted in `localStorage` under `spotin-theme`.
 - **Verification Status Badges:** Standardized trust labels for local listings — `officially_confirmed`, `community_confirmed`, `community_reported`, `needs_recheck`, and `expired`.
 - **Direct Android APK Install Modal:** Defaults to `https://github.com/SaiPogiri/spotin/releases/latest/download/spotin.apk` (overridable via `VITE_APK_DOWNLOAD_URL`), showing release metadata, SHA-256 checksum with one-click copy, and sideloading instructions.
 - **Privacy-First Local Discovery (Phase C):** Quick-select city pills (`Visakhapatnam`, `Hyderabad`, `Bengaluru`, `All Cities`), manual area search, explicit opt-in **"Use My Location"** button (tab-scoped `sessionStorage` only—never auto-prompted on load or saved to Appwrite), Haversine distance filtering (`1 km`–`50 km`), category filters (`Events`, `Restaurant Offers`, `Goodies`, `Places`, `Community`), **"+ Submit Discovery"** modal with privacy reminder banner, and **Confirm Active / Report Expired** actions in Quick-View.
-- **Read-Only Guest Mode + Appwrite Sync:** Browse the full catalog without an account. Guest watchlist selections live in session memory only; signing in enables private Appwrite TablesDB sync with owner-only row permissions.
+- **Auth, Cross-Device Watchlist & Release Calendar (Phase D):** Guest Mode keeps a device-only watchlist (`spotin-guest-watchlist`). Signing in via the navbar **Guest** modal enables private Appwrite TablesDB sync (`Permission.read/update/delete(Role.user(userId))`) with a one-click **"Sync local items to account"** merge button, simple status toggles (`Plan to Watch`, `Watching`, `Completed`, `Remove`), and a chronological **Today / This Week / Upcoming** Release Calendar in your local time zone.
 
 ## Tech Stack
 

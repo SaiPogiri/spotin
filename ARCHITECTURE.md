@@ -10,7 +10,7 @@ When `VITE_APPWRITE_*` variables are absent or unreachable, or whenever any indi
 
 - **Design System & Theme Engine (`web/src/index.css`, `web/src/components/ThemeToggle.tsx`):**
   - CSS custom properties for Dark Mode (default) and Light Mode with Tailwind CSS v4 `@custom-variant dark`.
-  - Theme selection is the only value persisted in `localStorage` (`spotin-theme`).
+  - Theme preference (`spotin-theme`) and Guest Mode watchlist (`spotin-guest-watchlist`) are the only values persisted in `localStorage`. No passwords, session tokens, or private user profiles are ever written to `localStorage`.
   - `scroll-margin-top: 80px` applied to headings and sections so sticky navigation never clips scrolled anchor targets.
 - **Brand Assets (`web/public/spotin-logo.svg`, `web/public/images/*`):**
   - Custom 64×64 SVG favicon and animated two-tone `SpotIn` wordmark.
@@ -30,13 +30,22 @@ When `VITE_APPWRITE_*` variables are absent or unreachable, or whenever any indi
   - Displays version, release date, file size, minimum Android API level, SHA-256 checksum with copy button, and sideload instructions.
 - **Trust & Verification UI (`web/src/components/VerificationBadge.tsx`):**
   - Supports `officially_confirmed`, `community_confirmed`, `community_reported`, `needs_recheck`, and `expired`.
+- **Auth Context & Modal (`web/src/lib/auth.tsx`, `web/src/components/AuthModal.tsx`):**
+  - Appwrite `Account` SDK wrapper supporting **Guest Mode** (default) and **Registered Mode** (Email + Password Sign Up, Sign In, Sign Out).
+  - Validates email format and password minimum length (8 chars) with friendly error messages and zero exposed stack traces.
+  - Navbar **Guest** button opens `AuthModal`; when signed in, renders an account dropdown with **Profile**, **Watchlist**, and **Sign Out**.
+- **Unified Watchlist Sync (`web/src/lib/watchlist.ts`):**
+  - Shared `useWatchlist()` hook powering `DetailModal`, `HomePage`, `EntertainmentPage`, `CalendarPage`, and `WatchlistPage`.
+  - **Guest Mode:** reads/writes device-only `localStorage` (`spotin-guest-watchlist`) with an explicit inline notice.
+  - **Signed-in Mode:** reads/writes Appwrite `watchlists` table in `spotin_db` using owner-only permissions (`Permission.read/update/delete(Role.user(userId))`), falling back cleanly to local state if unavailable.
+  - Offers a one-click **"Sync local items to account"** merge flow on sign-in.
 - **Discovery Pages (`web/src/pages/*`):**
   - `HomePage.tsx`: Full-width hero spotlight, category filter pills (`All`, `Movies`, `Series`, `Anime`, `Schedules`), horizontal Trending carousel, strictly upcoming (`>= today`, soonest-first) Releases carousel, newest-first Latest News & Feed Updates grid, and Bento grid for local events & perks.
   - `EntertainmentPage.tsx`: Searchable catalog with format filter pills (`All`, `Movies`, `Series`, `Anime`, `Schedules`, `Documentaries`), genre selector, skeleton loaders, clickable Quick-View cards, and HTTPS-only official reference links.
   - `ExploreNearbyPage.tsx` + `web/src/lib/geo.ts`: Manual city pills (`Visakhapatnam`, `Hyderabad`, `Bengaluru`, `All Cities`), manual area search, explicit opt-in **"Use My Location"** button with **"Clear Location"** reset, Haversine distance (`X.X km away`) calculation, radius pills (`1 km`, `5 km`, `10 km`, `25 km`, `50 km`), category pills (`All`, `Events`, `Restaurant Offers`, `Goodies`, `Places`, `Community`), **"+ Submit Discovery"** trigger, and balanced Visakhapatnam/Hyderabad/Bengaluru preview fallback data.
-  - `CalendarPage.tsx`: Unified chronological schedule for releases, local events, and perk expiration deadlines.
+  - `CalendarPage.tsx`: Chronological timeline grouped by **Today**, **This Week**, and **Upcoming** (strictly `>= today`), filter pills (`All`, `Anime`, `Series`, `Movies`, `Saved Only`), local time-zone airing times (`Intl.DateTimeFormat`), Save toggle, and clickable `DetailModal` cards.
   - `CommunitiesPage.tsx`: City-filterable local circles.
-  - `WatchlistPage.tsx`: Session-only in Guest Mode; owner-scoped Appwrite TablesDB rows when authenticated.
+  - `WatchlistPage.tsx`: Device-only Guest Mode notice, one-click cloud merge button, simple status toggles (`Plan to Watch`, `Watching`, `Completed`), progress counter, favorite toggle, and `Remove`.
   - `ProfilePage.tsx`: Appwrite email/password sign-in and registration plus security boundary summary.
 
 ## Security & DevSecOps Practices
@@ -93,5 +102,5 @@ When `VITE_APPWRITE_*` variables are absent or unreachable, or whenever any indi
 - **Phase A — Foundation & Modern UI Redesign (Complete):** Appwrite schema (`spotin_db`), Cloudflare Workers deployment, Dark/Light CSS token system, glassmorphism sticky header (`z-50`), animated `SpotIn` wordmark, `VerificationBadge`, `InstallAppModal` (`spotin.apk`), privacy-first geolocation, and per-table curated preview fallbacks.
 - **Phase B — Keyless Live Sync Automation (Complete):** 2-hour scheduled GitHub Actions workflow (`cron: "17 */2 * * *"`) pulling rolling 7-day TVmaze schedules, AniList upcoming airing schedules, and 26 verified public RSS feeds with zero external API keys.
 - **Phase C — Location-Enabled Explore Nearby & Automatic Storage Pruning (Complete):** Privacy-first opt-in geolocation (`sessionStorage` only, zero GPS stored in Appwrite), client-side Haversine distance filtering (`1 km`–`50 km`), city pills (`Visakhapatnam`, `Hyderabad`, `Bengaluru`, `All Cities`), category pills (`Events`, `Restaurant Offers`, `Goodies`, `Places`, `Community`), `SubmitDiscoveryModal` with privacy reminder banner, lightweight **Confirm Active / Report Expired** verification actions in `DetailModal`, plus paginated `pruneExpiredRows()` keeping Appwrite free-tier storage lean.
-- **Phase D — Quick-View Discovery UX & Attribution (Complete):** Accessible `DetailModal.tsx` on all cards, category filter pills (`All`, `Movies`, `Series`, `Anime`, `Schedules`), sticky navbar polish, and full TVmaze (CC BY-SA) / AniList / RSS attribution.
+- **Phase D — Auth, Cross-Device Watchlist Sync & Release Calendar (Complete):** Appwrite `AuthProvider` + `AuthModal` (Guest vs. Registered Mode), signed-in navbar dropdown, unified `useWatchlist()` hook (`spotin-guest-watchlist` local fallback + owner-only Appwrite `watchlists` sync + one-click local-to-cloud merge), status toggles (`Plan to Watch`, `Watching`, `Completed`, `Remove`), grouped **Today / This Week / Upcoming** `CalendarPage` (`Intl.DateTimeFormat`, `All`/`Anime`/`Series`/`Movies`/`Saved Only`), and full attribution.
 - **Phase E — Community Moderation & Companion Ecosystem (Planned):** Authenticated community event/perk submission workflows, signed Android companion app updates with SHA-256 checksums, and opt-in release reminders synced via owner-scoped Appwrite permissions.

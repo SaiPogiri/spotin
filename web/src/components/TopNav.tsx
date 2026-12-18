@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Bookmark,
   Calendar,
+  ChevronDown,
   Compass,
   Download,
   Film,
   Home,
+  LogOut,
   Menu,
   User,
   Users,
@@ -24,6 +26,8 @@ interface TopNavProps {
   theme: ThemeMode;
   onToggleTheme: () => void;
   onOpenInstall: () => void;
+  onOpenAuth: () => void;
+  onSignOut: () => Promise<void>;
 }
 
 interface NavItem {
@@ -57,13 +61,39 @@ export function TopNav({
   theme,
   onToggleTheme,
   onOpenInstall,
+  onOpenAuth,
+  onSignOut,
 }: TopNavProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setAccountMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setAccountMenuOpen(false);
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [accountMenuOpen]);
 
   const handleSelectRoute = (route: SpotinRoute) => {
     onNavigate(route);
     setDrawerOpen(false);
+    setAccountMenuOpen(false);
   };
+
+  const displayName = user?.name?.trim() || user?.email?.split("@")[0] || "Member";
+  const userInitial = displayName.charAt(0).toUpperCase();
 
   return (
     <>
@@ -125,19 +155,83 @@ export function TopNav({
 
             <ThemeToggle theme={theme} onToggle={onToggleTheme} />
 
-            <button
-              type="button"
-              onClick={() => handleSelectRoute("profile")}
-              aria-current={activeRoute === "profile" ? "page" : undefined}
-              className={`hidden md:inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
-                activeRoute === "profile"
-                  ? "border-[var(--accent)] bg-[var(--accent)]/12 text-[var(--accent)]"
-                  : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--accent)]/50"
-              }`}
-            >
-              <User className="h-3.5 w-3.5" aria-hidden={true} />
-              <span>{user ? user.name || "Profile" : "Guest"}</span>
-            </button>
+            {user ? (
+              <div ref={menuRef} className="relative hidden md:block">
+                <button
+                  type="button"
+                  onClick={() => setAccountMenuOpen((prev) => !prev)}
+                  aria-haspopup="menu"
+                  aria-expanded={accountMenuOpen}
+                  className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--accent)]/50 whitespace-nowrap shrink-0"
+                >
+                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[var(--accent)] text-[11px] font-bold text-white">
+                    {userInitial}
+                  </span>
+                  <span className="max-w-[110px] truncate">{displayName}</span>
+                  <ChevronDown className="h-3.5 w-3.5 text-[var(--muted)]" aria-hidden={true} />
+                </button>
+
+                {accountMenuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 mt-2 w-52 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1.5 shadow-2xl"
+                  >
+                    <div className="border-b border-[var(--border)] px-3 py-2">
+                      <p className="truncate text-xs font-semibold text-[var(--text)]">
+                        {displayName}
+                      </p>
+                      <p className="truncate text-[11px] text-[var(--muted)]">
+                        {user.email}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => handleSelectRoute("profile")}
+                      className="mt-1 flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-[var(--text)] hover:bg-[var(--surface-elevated)]"
+                    >
+                      <User className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
+                      <span>Profile</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => handleSelectRoute("watchlist")}
+                      className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-medium text-[var(--text)] hover:bg-[var(--surface-elevated)]"
+                    >
+                      <span className="inline-flex items-center gap-2.5">
+                        <Bookmark className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
+                        <span>Watchlist</span>
+                      </span>
+                      <span className="font-mono text-[11px] tabular-nums text-[var(--muted)]">
+                        {watchlistCount}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        void onSignOut();
+                      }}
+                      className="mt-1 flex w-full items-center gap-2.5 rounded-xl border-t border-[var(--border)] px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-500/10 dark:text-rose-300"
+                    >
+                      <LogOut className="h-3.5 w-3.5" aria-hidden={true} />
+                      <span>Sign Out</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={onOpenAuth}
+                className="hidden md:inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-xs font-medium text-[var(--text)] transition-colors duration-150 hover:border-[var(--accent)]/50 whitespace-nowrap shrink-0"
+              >
+                <User className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
+                <span>Guest</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -186,18 +280,41 @@ export function TopNav({
                 );
               })}
 
-              <button
-                type="button"
-                onClick={() => handleSelectRoute("profile")}
-                className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors ${
-                  activeRoute === "profile"
-                    ? "bg-[var(--accent)]/12 text-[var(--accent)]"
-                    : "text-[var(--text)] hover:bg-[var(--surface-elevated)]"
-                }`}
-              >
-                <User className="h-4 w-4" aria-hidden={true} />
-                <span>{user ? user.name || "Profile" : "Profile (Guest)"}</span>
-              </button>
+              {user ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectRoute("profile")}
+                    className="flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-elevated)]"
+                  >
+                    <User className="h-4 w-4" aria-hidden={true} />
+                    <span>{displayName} (Profile)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDrawerOpen(false);
+                      void onSignOut();
+                    }}
+                    className="flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-rose-600 hover:bg-rose-500/10 dark:text-rose-300"
+                  >
+                    <LogOut className="h-4 w-4" aria-hidden={true} />
+                    <span>Sign Out</span>
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrawerOpen(false);
+                    onOpenAuth();
+                  }}
+                  className="flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-elevated)]"
+                >
+                  <User className="h-4 w-4 text-[var(--accent)]" aria-hidden={true} />
+                  <span>Guest (Sign in to sync)</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -240,7 +357,7 @@ export function TopNav({
 
         <button
           type="button"
-          onClick={() => handleSelectRoute("profile")}
+          onClick={() => (user ? handleSelectRoute("profile") : onOpenAuth())}
           aria-current={activeRoute === "profile" ? "page" : undefined}
           className={`flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium transition-colors ${
             activeRoute === "profile"
