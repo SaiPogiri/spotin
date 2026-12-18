@@ -4,7 +4,7 @@
   "endpoint": "https://sgp.cloud.appwrite.io/v1",
   "tablesDB": [
     {
-      "$id": "spotin_db",
+      "$id": "6b2560ea0007d621f443",
       "name": "spotin_db",
       "enabled": true
     }
