@@ -9,11 +9,12 @@ import { SITE_METADATA } from "./lib/appConfig";
 import { useAuth } from "./lib/auth";
 import { useWatchlist } from "./lib/watchlist";
 import { CalendarPage } from "./pages/CalendarPage";
-import { CommunitiesPage } from "./pages/CommunitiesPage";
+import { CommunitiesPage } from "./pages/Communities";
 import { EntertainmentPage } from "./pages/EntertainmentPage";
 import { ExploreNearbyPage } from "./pages/ExploreNearbyPage";
 import { HomePage } from "./pages/HomePage";
 import { ProfilePage } from "./pages/ProfilePage";
+import { SportsPage } from "./pages/Sports";
 import { WatchlistPage } from "./pages/WatchlistPage";
 import {
   type CatalogFallbackFlags,
@@ -38,6 +39,7 @@ const ROUTE_PATHS: Record<SpotinRoute, string> = {
   entertainment: "/entertainment",
   explore: "/explore",
   calendar: "/calendar",
+  sports: "/sports",
   communities: "/communities",
   watchlist: "/watchlist",
   profile: "/profile",
@@ -48,6 +50,7 @@ function parseInitialRoute(): SpotinRoute {
   if (path.startsWith("/entertainment")) return "entertainment";
   if (path.startsWith("/explore")) return "explore";
   if (path.startsWith("/calendar")) return "calendar";
+  if (path.startsWith("/sports")) return "sports";
   if (path.startsWith("/communities")) return "communities";
   if (path.startsWith("/watchlist")) return "watchlist";
   if (path.startsWith("/profile")) return "profile";
@@ -107,7 +110,7 @@ export function App() {
     if (themeColorMeta) {
       themeColorMeta.setAttribute(
         "content",
-        theme === "dark" ? "#0b0d12" : "#f6f7f9"
+        theme === "dark" ? "#07090f" : "#f4f7fb"
       );
     }
 
@@ -369,7 +372,17 @@ export function App() {
           />
         )}
 
-        {activeRoute === "communities" && <CommunitiesPage />}
+        {activeRoute === "sports" && (
+          <SportsPage user={user} onNotify={showToast} />
+        )}
+
+        {activeRoute === "communities" && (
+          <CommunitiesPage
+            user={user}
+            onOpenAuth={() => setAuthModalOpen(true)}
+            onNotify={showToast}
+          />
+        )}
 
         {activeRoute === "watchlist" && (
           <WatchlistPage
@@ -464,6 +477,20 @@ export function App() {
                 className="transition-colors hover:text-[var(--text)]"
               >
                 Calendar
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("sports")}
+                className="transition-colors hover:text-[var(--text)]"
+              >
+                Sports
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("communities")}
+                className="transition-colors hover:text-[var(--text)]"
+              >
+                Communities
               </button>
               <button
                 type="button"

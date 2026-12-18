@@ -257,7 +257,7 @@ export function CalendarPage({
               onClick={() => setFilter(pill.id)}
               className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                 filter === pill.id
-                  ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                  ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
                   : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
               }`}
             >
@@ -367,7 +367,7 @@ export function CalendarPage({
                               className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                                 saved
                                   ? "border border-[var(--border)] bg-[var(--surface-elevated)] text-emerald-600 dark:text-emerald-300"
-                                  : "bg-[var(--accent)] text-white hover:brightness-110"
+                                  : "bg-[var(--accent)] text-[var(--accent-fg)] hover:brightness-110"
                               }`}
                             >
                               {saved ? (

@@ -93,8 +93,7 @@ export function InstallAppModal({ open, onClose }: InstallAppModalProps) {
               download="spotin.apk"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-5 py-3 text-sm font-semibold text-white shadow-lg transition-all duration-150 hover:brightness-110"
-              style={{ boxShadow: "0 10px 30px -10px var(--accent-glow)" }}
+              className="spotin-btn-primary inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold"
             >
               <Download className="h-4 w-4" aria-hidden={true} />
               <span>Download APK ({ANDROID_APP_RELEASE.version})</span>

@@ -125,7 +125,7 @@ export function ProfilePage({
                     }}
                     className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-colors ${
                       mode === "signin"
-                        ? "bg-[var(--accent)] text-white"
+                        ? "bg-[var(--accent)] text-[var(--accent-fg)]"
                         : "text-[var(--muted)] hover:text-[var(--text)]"
                     }`}
                   >
@@ -139,7 +139,7 @@ export function ProfilePage({
                     }}
                     className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-colors ${
                       mode === "signup"
-                        ? "bg-[var(--accent)] text-white"
+                        ? "bg-[var(--accent)] text-[var(--accent-fg)]"
                         : "text-[var(--muted)] hover:text-[var(--text)]"
                     }`}
                   >
@@ -229,7 +229,7 @@ export function ProfilePage({
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="rounded-xl bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-white transition-all hover:brightness-110 disabled:opacity-60"
+                    className="spotin-btn-primary rounded-xl px-5 py-2.5 text-sm font-semibold disabled:opacity-60"
                   >
                     {submitting
                       ? "Connecting..."

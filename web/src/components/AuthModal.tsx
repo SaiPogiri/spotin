@@ -107,7 +107,7 @@ export function AuthModal({
             }}
             className={`flex-1 rounded-full py-1.5 text-xs font-semibold transition-colors ${
               mode === "signin"
-                ? "bg-[var(--accent)] text-white"
+                ? "bg-[var(--accent)] text-[var(--accent-fg)]"
                 : "text-[var(--muted)] hover:text-[var(--text)]"
             }`}
           >
@@ -121,7 +121,7 @@ export function AuthModal({
             }}
             className={`flex-1 rounded-full py-1.5 text-xs font-semibold transition-colors ${
               mode === "signup"
-                ? "bg-[var(--accent)] text-white"
+                ? "bg-[var(--accent)] text-[var(--accent-fg)]"
                 : "text-[var(--muted)] hover:text-[var(--text)]"
             }`}
           >
@@ -211,7 +211,7 @@ export function AuthModal({
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-xl bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-white transition-all hover:brightness-110 disabled:opacity-60"
+              className="spotin-btn-primary w-full rounded-xl px-5 py-2.5 text-sm font-semibold disabled:opacity-60"
             >
               {submitting
                 ? "Connecting..."

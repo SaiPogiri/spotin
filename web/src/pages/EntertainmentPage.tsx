@@ -131,7 +131,7 @@ export function EntertainmentPage({
           </div>
           <button
             type="submit"
-            className="rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-white transition-all hover:brightness-110 whitespace-nowrap shrink-0"
+            className="spotin-btn-primary rounded-xl px-4 py-2.5 text-sm font-semibold whitespace-nowrap shrink-0"
           >
             Search
           </button>
@@ -153,7 +153,7 @@ export function EntertainmentPage({
                 onClick={() => setSelectedType(typeOption.id)}
                 className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                   active
-                    ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                    ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
                     : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
                 }`}
               >
@@ -215,7 +215,7 @@ export function EntertainmentPage({
               setSelectedGenre("all");
               onSearchSubmit("");
             }}
-            className="mt-6 rounded-xl bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-white transition-all hover:brightness-110"
+            className="spotin-btn-primary mt-6 rounded-xl px-5 py-2.5 text-sm font-semibold"
           >
             Reset Filters
           </button>
@@ -251,7 +251,7 @@ export function EntertainmentPage({
                   />
                   <div className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/65 px-2.5 py-1 font-mono text-xs font-medium tabular-nums text-white backdrop-blur-md">
                     <Star
-                      className="h-3 w-3 fill-amber-400 text-amber-400"
+                      className="h-3 w-3 fill-[var(--accent)] text-[var(--accent)]"
                       aria-hidden={true}
                     />
                     <span>{formatRating(item.rating)}</span>
@@ -300,7 +300,7 @@ export function EntertainmentPage({
                       className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                         savedEntry
                           ? "border border-[var(--border)] bg-[var(--surface-elevated)] text-emerald-600 dark:text-emerald-300"
-                          : "bg-[var(--accent)] text-white hover:brightness-110"
+                          : "bg-[var(--accent)] text-[var(--accent-fg)] hover:brightness-110"
                       }`}
                     >
                       {savedEntry ? (

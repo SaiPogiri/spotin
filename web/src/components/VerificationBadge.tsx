@@ -46,13 +46,13 @@ const STATUS_MAP: Record<string, StatusStyle> = {
   needs_recheck: {
     label: "Needs Recheck",
     className:
-      "bg-amber-500/12 text-amber-800 dark:text-amber-300 border-amber-500/25",
+      "bg-violet-500/12 text-violet-700 dark:text-violet-300 border-violet-500/25",
     Icon: AlertCircle,
   },
   pending: {
     label: "Needs Recheck",
     className:
-      "bg-amber-500/12 text-amber-800 dark:text-amber-300 border-amber-500/25",
+      "bg-violet-500/12 text-violet-700 dark:text-violet-300 border-violet-500/25",
     Icon: AlertCircle,
   },
   expired: {

@@ -5,6 +5,7 @@ export type SpotinRoute =
   | "entertainment"
   | "explore"
   | "calendar"
+  | "sports"
   | "communities"
   | "watchlist"
   | "profile";
@@ -136,3 +137,57 @@ export interface UpdateWatchlistInput {
 }
 
 export type AuthUser = Models.User<Models.Preferences>;
+
+export type CommunityTopic =
+  | "Anime Hub"
+  | "Movies & Cinema"
+  | "Series & Streaming"
+  | "Local Hangouts & Offers"
+  | "Sports Talk";
+
+export type ReportReason =
+  | "spam"
+  | "harassment"
+  | "piracy link"
+  | "inaccurate offer";
+
+export interface CommunityComment {
+  id: string;
+  authorName: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface CommunityPost {
+  id: string;
+  topic: CommunityTopic;
+  title: string;
+  body: string;
+  authorName: string;
+  isSpoiler: boolean;
+  likes: number;
+  createdAt: string;
+  source: "appwrite" | "preview";
+  comments: CommunityComment[];
+}
+
+export type SportCategory =
+  | "Cricket"
+  | "Football"
+  | "F1 / Motorsport"
+  | "Esports";
+
+export interface SportsFixture {
+  id: string;
+  sport: SportCategory;
+  competition: string;
+  homeTeam: string;
+  awayTeam: string;
+  status: "live" | "scheduled" | "upcoming";
+  scoreLabel?: string;
+  startTimeIso: string;
+  venue: string;
+  sourceName: string;
+  sourceUrl: string;
+}
+

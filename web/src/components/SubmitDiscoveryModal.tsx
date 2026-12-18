@@ -178,7 +178,7 @@ export function SubmitDiscoveryModal({
         {/* Privacy Reminder Banner */}
         <div
           role="note"
-          className="mt-4 flex items-start gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs leading-relaxed text-amber-800 dark:text-amber-200"
+          className="mt-4 flex items-start gap-2.5 rounded-2xl border border-[var(--accent-secondary)]/35 bg-[var(--accent-secondary)]/10 p-3.5 text-xs leading-relaxed text-indigo-800 dark:text-indigo-200"
         >
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden={true} />
           <span>
@@ -406,7 +406,7 @@ export function SubmitDiscoveryModal({
             <button
               type="submit"
               disabled={submitting}
-              className="rounded-xl bg-[var(--accent)] px-5 py-2.5 text-xs font-semibold text-white transition-all hover:brightness-110 disabled:opacity-60"
+              className="spotin-btn-primary rounded-xl px-5 py-2.5 text-xs font-semibold disabled:opacity-60"
             >
               {submitting ? "Submitting..." : "Submit Discovery"}
             </button>

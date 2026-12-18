@@ -77,11 +77,14 @@ export function HomePage({
   onOpenDetail,
 }: HomePageProps) {
   const [categoryFilter, setCategoryFilter] = useState<HomeCategoryFilter>("all");
+  const [heroIndex, setHeroIndex] = useState(0);
   const trendingRef = useRef<HTMLDivElement>(null);
   const upcomingRef = useRef<HTMLDivElement>(null);
   const todayDate = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
-  const heroItem = entertainment[0];
+  const heroSlides = useMemo(() => entertainment.slice(0, 4), [entertainment]);
+  const safeHeroIndex = heroSlides.length > 0 ? heroIndex % heroSlides.length : 0;
+  const heroItem = heroSlides[safeHeroIndex];
 
   const trendingItems = useMemo(() => {
     if (categoryFilter === "all" || categoryFilter === "schedules") {
@@ -190,39 +193,44 @@ export function HomePage({
       {heroItem ? (
         <section
           aria-label="Featured spotlight"
-          className="relative min-h-[460px] overflow-hidden rounded-3xl border border-[var(--border)] bg-[#0e121b] shadow-2xl sm:min-h-[520px]"
+          className="relative min-h-[460px] overflow-hidden rounded-3xl border border-[var(--border)] bg-[#0f1420] shadow-2xl sm:min-h-[520px]"
         >
           {heroBackdrop ? (
             <img
               src={heroBackdrop}
               alt={`${heroItem.title} backdrop`}
               referrerPolicy="no-referrer"
-              className="absolute inset-0 h-full w-full object-cover object-center"
+              className="absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-300"
             />
           ) : (
             <div
               aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-br from-[#1b2232] via-[#121622] to-[#0b0d12]"
+              className="absolute inset-0 bg-gradient-to-br from-[#161d2e] via-[#0f1420] to-[#07090f]"
             />
           )}
 
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-r from-[#0b0d12]/95 via-[#0b0d12]/72 to-[#0b0d12]/25"
+            className="absolute inset-0 bg-gradient-to-r from-[#07090f]/95 via-[#07090f]/74 to-[#07090f]/25"
           />
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-t from-[#0b0d12]/95 via-transparent to-[#0b0d12]/30"
+            className="absolute inset-0 bg-gradient-to-t from-[#07090f]/95 via-transparent to-[#07090f]/35"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full opacity-25 blur-3xl"
+            style={{ background: "var(--accent-gradient)" }}
           />
 
           <div className="relative flex min-h-[460px] flex-col justify-end p-6 sm:min-h-[520px] sm:p-10 lg:max-w-3xl lg:p-14">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-white">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-[var(--accent-fg)]">
                 <Sparkles className="h-3.5 w-3.5" aria-hidden={true} />
                 <span>Featured Spotlight</span>
               </span>
               <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/45 px-3 py-1 font-mono text-xs font-medium tabular-nums text-white backdrop-blur-md">
-                <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" aria-hidden={true} />
+                <Star className="h-3.5 w-3.5 fill-[var(--accent)] text-[var(--accent)]" aria-hidden={true} />
                 <span>{formatRating(heroItem.rating)}</span>
               </span>
               {(heroItem.genres ?? []).slice(0, 3).map((genre) => (
@@ -248,8 +256,7 @@ export function HomePage({
               <button
                 type="button"
                 onClick={() => onOpenDetail({ kind: "entertainment", data: heroItem })}
-                className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-5 py-3 text-sm font-semibold text-white transition-all duration-150 hover:brightness-110 whitespace-nowrap shrink-0"
-                style={{ boxShadow: "0 12px 32px -10px var(--accent-glow)" }}
+                className="spotin-btn-primary inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold whitespace-nowrap shrink-0"
               >
                 <span>Explore Title</span>
                 <ArrowRight className="h-4 w-4" aria-hidden={true} />
@@ -288,6 +295,32 @@ export function HomePage({
               </button>
             </div>
           </div>
+
+          {heroSlides.length > 1 && (
+            <div
+              role="group"
+              aria-label="Featured slide controls"
+              className="absolute bottom-5 right-6 z-10 flex items-center gap-2"
+            >
+              {heroSlides.map((slide, idx) => {
+                const isActive = idx === safeHeroIndex;
+                return (
+                  <button
+                    key={slide.$id}
+                    type="button"
+                    onClick={() => setHeroIndex(idx)}
+                    aria-label={`Show slide ${idx + 1}: ${slide.title}`}
+                    aria-current={isActive ? "true" : undefined}
+                    className={`h-2 rounded-full transition-all duration-200 ${
+                      isActive
+                        ? "spotin-accent-bar w-7"
+                        : "w-2 bg-white/35 hover:bg-white/65"
+                    }`}
+                  />
+                );
+              })}
+            </div>
+          )}
         </section>
       ) : null}
 
@@ -306,7 +339,7 @@ export function HomePage({
               onClick={() => setCategoryFilter(pill.id)}
               className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                 active
-                  ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                  ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
                   : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
               }`}
             >
@@ -395,7 +428,7 @@ export function HomePage({
                     />
                     <div className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/65 px-2.5 py-1 font-mono text-xs font-medium tabular-nums text-white backdrop-blur-md">
                       <Star
-                        className="h-3 w-3 fill-amber-400 text-amber-400"
+                        className="h-3 w-3 fill-[var(--accent)] text-[var(--accent)]"
                         aria-hidden={true}
                       />
                       <span>{formatRating(item.rating)}</span>
@@ -426,7 +459,7 @@ export function HomePage({
                       className={`mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
                         saved
                           ? "border border-[var(--border)] bg-[var(--surface-elevated)] text-emerald-600 dark:text-emerald-300"
-                          : "bg-[var(--surface-elevated)] text-[var(--text)] hover:bg-[var(--accent)] hover:text-white"
+                          : "bg-[var(--surface-elevated)] text-[var(--text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]"
                       }`}
                     >
                       {saved ? (

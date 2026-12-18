@@ -171,7 +171,7 @@ export function DetailModal({
         </button>
 
         {/* Visual Header */}
-        <div className="relative h-56 w-full overflow-hidden bg-gradient-to-br from-[#1b2232] via-[#131826] to-[#0b0d12] sm:h-64">
+        <div className="relative h-56 w-full overflow-hidden bg-gradient-to-br from-[#161d2e] via-[#0f1420] to-[#07090f] sm:h-64">
           {showImage && rawImageUrl ? (
             <img
               src={rawImageUrl}
@@ -193,14 +193,14 @@ export function DetailModal({
           />
 
           <div className="absolute bottom-4 left-6 right-6 flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-white">
+            <span className="rounded-full bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-[var(--accent-fg)]">
               {category}
             </span>
 
             {item.kind === "entertainment" && typeof item.data.rating === "number" && (
               <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/60 px-3 py-1 font-mono text-xs font-medium tabular-nums text-white backdrop-blur-md">
                 <Star
-                  className="h-3.5 w-3.5 fill-amber-400 text-amber-400"
+                  className="h-3.5 w-3.5 fill-[var(--accent)] text-[var(--accent)]"
                   aria-hidden={true}
                 />
                 <span>{formatRating(item.data.rating)} / 10</span>
@@ -316,7 +316,7 @@ export function DetailModal({
                 className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition-all whitespace-nowrap shrink-0 ${
                   isSaved
                     ? "border border-[var(--border)] bg-[var(--surface-elevated)] text-emerald-600 dark:text-emerald-300"
-                    : "bg-[var(--accent)] text-white hover:brightness-110"
+                    : "spotin-btn-primary"
                 }`}
               >
                 {isSaved ? (

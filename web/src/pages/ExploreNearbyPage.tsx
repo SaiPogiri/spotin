@@ -327,7 +327,7 @@ export function ExploreNearbyPage({
           <button
             type="button"
             onClick={() => setSubmitOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-xs font-semibold text-white transition-all hover:brightness-110 whitespace-nowrap shrink-0"
+            className="spotin-btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-semibold whitespace-nowrap shrink-0"
           >
             <Plus className="h-4 w-4" aria-hidden={true} />
             <span>Submit Discovery</span>
@@ -365,7 +365,7 @@ export function ExploreNearbyPage({
                   onClick={() => setSelectedCity(pill.id)}
                   className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                     active
-                      ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                      ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
                       : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
                   }`}
                 >
@@ -425,7 +425,7 @@ export function ExploreNearbyPage({
                   onClick={() => setSelectedCategory(cat.id)}
                   className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                     active
-                      ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                      ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
                       : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
                   }`}
                 >
@@ -479,7 +479,7 @@ export function ExploreNearbyPage({
               <button
                 type="button"
                 onClick={() => setSubmitOpen(true)}
-                className="rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white hover:brightness-110"
+                className="spotin-btn-primary rounded-xl px-4 py-2 text-xs font-semibold"
               >
                 + Submit Discovery
               </button>

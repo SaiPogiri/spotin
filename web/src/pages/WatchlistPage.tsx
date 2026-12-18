@@ -90,7 +90,7 @@ export function WatchlistPage({
             <button
               type="button"
               onClick={onOpenAuth}
-              className="rounded-xl bg-[var(--accent)] px-4 py-2.5 text-xs font-semibold text-white transition-all hover:brightness-110 whitespace-nowrap shrink-0"
+              className="spotin-btn-primary rounded-xl px-4 py-2.5 text-xs font-semibold whitespace-nowrap shrink-0"
             >
               Sign in to sync
             </button>
@@ -101,7 +101,7 @@ export function WatchlistPage({
               type="button"
               disabled={syncing}
               onClick={() => void handleSync()}
-              className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-xs font-semibold text-white transition-all hover:brightness-110 disabled:opacity-60 whitespace-nowrap shrink-0"
+              className="spotin-btn-primary inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold disabled:opacity-60 whitespace-nowrap shrink-0"
             >
               <CloudUpload className="h-4 w-4" aria-hidden={true} />
               <span>
@@ -135,7 +135,7 @@ export function WatchlistPage({
       ) : user && storageMode === "local" ? (
         <div
           role="note"
-          className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-200"
+          className="rounded-2xl border border-[var(--accent-secondary)]/35 bg-[var(--accent-secondary)]/10 px-4 py-3 text-xs text-indigo-800 dark:text-indigo-200"
         >
           Cloud watchlist table is currently unavailable — changes are safely kept on
           this device until Appwrite sync reconnects.
@@ -153,7 +153,7 @@ export function WatchlistPage({
             onClick={() => setStatusFilter("all")}
             className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
               statusFilter === "all"
-                ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
                 : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
             }`}
           >
@@ -166,7 +166,7 @@ export function WatchlistPage({
               onClick={() => setStatusFilter(pill.id)}
               className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                 statusFilter === pill.id
-                  ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                  ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
                   : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
               }`}
             >
@@ -181,7 +181,7 @@ export function WatchlistPage({
           aria-pressed={favoritesOnly}
           className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
             favoritesOnly
-              ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+              ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
               : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--accent)]/50"
           }`}
         >
@@ -202,7 +202,7 @@ export function WatchlistPage({
           <button
             type="button"
             onClick={() => onNavigate("entertainment")}
-            className="mt-6 rounded-xl bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-white transition-all hover:brightness-110"
+            className="spotin-btn-primary mt-6 rounded-xl px-5 py-2.5 text-sm font-semibold"
           >
             Browse Entertainment
           </button>
@@ -317,7 +317,7 @@ export function WatchlistPage({
                         onClick={() => onUpdateRow(row.$id, { status: pill.id })}
                         className={`rounded-full border px-3.5 py-1 text-[11px] font-semibold transition-all whitespace-nowrap shrink-0 ${
                           active
-                            ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                            ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
                             : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
                         }`}
                       >

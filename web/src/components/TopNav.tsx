@@ -9,6 +9,7 @@ import {
   Home,
   LogOut,
   Menu,
+  Trophy,
   User,
   Users,
   X,
@@ -42,6 +43,7 @@ const PRIMARY_TABS: ReadonlyArray<NavItem> = [
   { id: "entertainment", label: "Entertainment", shortLabel: "Watch", Icon: Film },
   { id: "explore", label: "Explore Nearby", shortLabel: "Nearby", Icon: Compass },
   { id: "calendar", label: "Calendar", shortLabel: "Dates", Icon: Calendar },
+  { id: "sports", label: "Sports", shortLabel: "Sports", Icon: Trophy },
   { id: "communities", label: "Communities", shortLabel: "Clubs", Icon: Users },
   { id: "watchlist", label: "Watchlist", shortLabel: "Saved", Icon: Bookmark },
 ];
@@ -50,7 +52,7 @@ const MOBILE_BOTTOM_TABS: ReadonlyArray<NavItem> = [
   PRIMARY_TABS[0]!,
   PRIMARY_TABS[1]!,
   PRIMARY_TABS[2]!,
-  PRIMARY_TABS[5]!,
+  PRIMARY_TABS[6]!,
 ];
 
 export function TopNav({
@@ -134,7 +136,7 @@ export function TopNav({
                   {isActive && (
                     <span
                       aria-hidden="true"
-                      className="absolute inset-x-0 -bottom-[13px] h-[2px] rounded-full bg-[var(--accent)]"
+                      className="spotin-accent-bar absolute inset-x-0 -bottom-[13px] h-[2px] rounded-full"
                     />
                   )}
                 </button>
@@ -146,8 +148,7 @@ export function TopNav({
             <button
               type="button"
               onClick={onOpenInstall}
-              className="hidden sm:inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-3.5 py-2 text-xs font-semibold text-white transition-all duration-150 hover:brightness-110 whitespace-nowrap shrink-0"
-              style={{ boxShadow: "0 6px 20px -8px var(--accent-glow)" }}
+              className="spotin-btn-primary hidden sm:inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold whitespace-nowrap shrink-0"
             >
               <Download className="h-3.5 w-3.5" aria-hidden={true} />
               <span>Install App</span>
@@ -164,7 +165,7 @@ export function TopNav({
                   aria-expanded={accountMenuOpen}
                   className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--accent)]/50 whitespace-nowrap shrink-0"
                 >
-                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[var(--accent)] text-[11px] font-bold text-white">
+                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[var(--accent)] text-[11px] font-bold text-[var(--accent-fg)]">
                     {userInitial}
                   </span>
                   <span className="max-w-[110px] truncate">{displayName}</span>
@@ -322,7 +323,7 @@ export function TopNav({
                   setDrawerOpen(false);
                   onOpenInstall();
                 }}
-                className="mt-2 inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-white"
+                className="spotin-btn-primary mt-2 inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold"
               >
                 <Download className="h-4 w-4" aria-hidden={true} />
                 <span>Install Android App</span>
