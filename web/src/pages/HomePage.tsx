@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   Bookmark,
@@ -19,8 +19,9 @@ import type { DetailModalItem } from "../components/DetailModal";
 import { PosterArtwork } from "../components/PosterArtwork";
 import { VerificationBadge } from "../components/VerificationBadge";
 import { ANDROID_APP_RELEASE } from "../lib/appConfig";
+import { formatLocalCurrency } from "../lib/currency";
+import { fetchSportsFixtures } from "../lib/sportsAdapter";
 import {
-  formatCurrency,
   formatDateTime,
   formatRating,
   formatRelativeTime,
@@ -33,6 +34,7 @@ import type {
   LocalEventRow,
   NewsFeedRow,
   PromotionRow,
+  SportsFixture,
   SpotinRoute,
   WatchlistRow,
 } from "../types/spotin";
@@ -78,9 +80,20 @@ export function HomePage({
 }: HomePageProps) {
   const [categoryFilter, setCategoryFilter] = useState<HomeCategoryFilter>("all");
   const [heroIndex, setHeroIndex] = useState(0);
+  const [liveSports, setLiveSports] = useState<SportsFixture[]>([]);
   const trendingRef = useRef<HTMLDivElement>(null);
   const upcomingRef = useRef<HTMLDivElement>(null);
   const todayDate = useMemo(() => new Date().toISOString().slice(0, 10), []);
+
+  useEffect(() => {
+    let active = true;
+    void fetchSportsFixtures().then((res) => {
+      if (active) setLiveSports(res.fixtures);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const heroSlides = useMemo(() => entertainment.slice(0, 4), [entertainment]);
   const safeHeroIndex = heroSlides.length > 0 ? heroIndex % heroSlides.length : 0;
@@ -164,11 +177,76 @@ export function HomePage({
     ref.current.scrollBy({ left: offset, behavior: "smooth" });
   };
 
+  const liveNowItems = useMemo(() => {
+    const items: Array<{
+      id: string;
+      badge: string;
+      isLive: boolean;
+      title: string;
+      subtitle: string;
+      target: DetailModalItem;
+    }> = [];
+
+    for (const fixture of liveSports
+      .filter((f) => f.status === "live" || f.status === "scheduled")
+      .slice(0, 3)) {
+      items.push({
+        id: `live_sport_${fixture.id}`,
+        badge: fixture.status === "live" ? "Live Match" : fixture.sport,
+        isLive: fixture.status === "live",
+        title: `${fixture.homeTeam} vs ${fixture.awayTeam}`,
+        subtitle: fixture.scoreLabel || formatDateTime(fixture.startTimeIso),
+        target: { kind: "sport", data: fixture },
+      });
+    }
+
+    for (const ent of entertainment
+      .filter((e) => e.release_date?.slice(0, 10) === todayDate)
+      .slice(0, 2)) {
+      items.push({
+        id: `live_ent_${ent.$id}`,
+        badge: ent.type === "anime" ? "Airing Today" : "Out Today",
+        isLive: true,
+        title: ent.title,
+        subtitle: ent.genres?.[0] || "Featured release",
+        target: { kind: "entertainment", data: ent },
+      });
+    }
+
+    for (const evt of events.slice(0, 2)) {
+      items.push({
+        id: `live_evt_${evt.$id}`,
+        badge: "Local Event",
+        isLive: evt.start_date.slice(0, 10) === todayDate,
+        title: evt.title,
+        subtitle: evt.city,
+        target: { kind: "event", data: evt },
+      });
+    }
+
+    for (const promo of promotions.slice(0, 2)) {
+      items.push({
+        id: `live_promo_${promo.$id}`,
+        badge: "Offer",
+        isLive: false,
+        title: promo.title,
+        subtitle: `${promo.city} · ${
+          promo.min_bill === 0
+            ? "Free"
+            : `Min ${formatLocalCurrency(promo.min_bill, promo.city)}`
+        }`,
+        target: { kind: "promotion", data: promo },
+      });
+    }
+
+    return items.slice(0, 8);
+  }, [liveSports, entertainment, events, promotions, todayDate]);
+
   if (loading && entertainment.length === 0) {
     return (
-      <div className="space-y-12">
-        <div className="h-[460px] w-full animate-pulse rounded-3xl bg-[var(--surface)]" />
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="space-y-8 sm:space-y-12">
+        <div className="h-[380px] w-full animate-pulse rounded-3xl bg-[var(--surface)] sm:h-[460px]" />
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[1, 2, 3, 4].map((slot) => (
             <div
               key={slot}
@@ -188,12 +266,61 @@ export function HomePage({
         : null;
 
   return (
-    <div className="space-y-12">
+    <div className="space-y-10 sm:space-y-12">
+      {/* Live & Happening Now Strip */}
+      {liveNowItems.length > 0 && (
+        <section aria-label="Live and happening now" className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="inline-flex items-center gap-2 font-display text-sm font-semibold tracking-tight text-[var(--text)]">
+              <span
+                aria-hidden="true"
+                className="spotin-live-dot inline-block h-2 w-2 rounded-full bg-[var(--accent)]"
+              />
+              <span>Live &amp; Happening Now</span>
+            </h2>
+            <button
+              type="button"
+              onClick={() => onNavigate("sports")}
+              className="text-xs font-semibold text-[var(--accent)] hover:underline whitespace-nowrap shrink-0"
+            >
+              See Sports
+            </button>
+          </div>
+
+          <div className="no-scrollbar momentum-scroll flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1">
+            {liveNowItems.map((entry) => (
+              <button
+                key={entry.id}
+                type="button"
+                onClick={() => onOpenDetail(entry.target)}
+                className="spotin-card flex w-[235px] shrink-0 snap-start flex-col items-start rounded-2xl px-4 py-3 text-left transition-transform active:scale-[0.98] sm:w-[255px]"
+              >
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--accent)]">
+                  {entry.isLive && (
+                    <span
+                      aria-hidden="true"
+                      className="spotin-live-dot inline-block h-1.5 w-1.5 rounded-full bg-[var(--accent)]"
+                    />
+                  )}
+                  <span>{entry.badge}</span>
+                </span>
+                <span className="mt-1 line-clamp-1 font-display text-sm font-semibold text-[var(--text)]">
+                  {entry.title}
+                </span>
+                <span className="mt-0.5 line-clamp-1 font-mono text-[11px] tabular-nums text-[var(--muted)]">
+                  {entry.subtitle}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Hero Spotlight */}
       {heroItem ? (
         <section
           aria-label="Featured spotlight"
-          className="relative min-h-[460px] overflow-hidden rounded-3xl border border-[var(--border)] bg-[#0f1420] shadow-2xl sm:min-h-[520px]"
+          className="relative min-h-[390px] overflow-hidden rounded-3xl border border-[var(--border)] bg-[#0f1420] shadow-2xl sm:min-h-[520px]"
         >
           {heroBackdrop ? (
             <img
@@ -223,7 +350,7 @@ export function HomePage({
             style={{ background: "var(--accent-gradient)" }}
           />
 
-          <div className="relative flex min-h-[460px] flex-col justify-end p-6 sm:min-h-[520px] sm:p-10 lg:max-w-3xl lg:p-14">
+          <div className="relative flex min-h-[390px] flex-col justify-end p-5 pb-12 sm:min-h-[520px] sm:p-10 lg:max-w-3xl lg:p-14">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-[var(--accent-fg)]">
                 <Sparkles className="h-3.5 w-3.5" aria-hidden={true} />
@@ -243,16 +370,16 @@ export function HomePage({
               ))}
             </div>
 
-            <h1 className="mt-5 font-display text-4xl font-bold leading-[1.08] tracking-tight text-white sm:text-5xl lg:text-6xl">
+            <h1 className="mt-4 font-display text-3xl font-bold leading-[1.1] tracking-tight text-white sm:mt-5 sm:text-5xl lg:text-6xl">
               {heroItem.title}
             </h1>
 
-            <p className="mt-4 max-w-2xl text-sm leading-relaxed text-slate-200 sm:text-base">
+            <p className="mt-3 max-w-2xl line-clamp-3 text-sm leading-relaxed text-slate-200 sm:mt-4 sm:line-clamp-none sm:text-base">
               {heroItem.synopsis ??
-                "Curated cinema, series, and neighborhood experiences selected for SpotIn."}
+                "Featured movies, series, anime, and local picks curated for Spotin."}
             </p>
 
-            <div className="mt-8 flex flex-wrap items-center gap-3">
+            <div className="mt-6 flex flex-wrap items-center gap-2.5 sm:mt-8 sm:gap-3">
               <button
                 type="button"
                 onClick={() => onOpenDetail({ kind: "entertainment", data: heroItem })}
@@ -360,10 +487,10 @@ export function HomePage({
               Trending Entertainment
             </h2>
             <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-[var(--muted)]">
-              <span>Click any card for quick details, schedules, and official links.</span>
+              <span>Tap any card for details, dates, and official links.</span>
               {fallbackFlags.entertainment && (
-                <span className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--muted)]">
-                  Showing curated preview
+                <span className="text-[11px] font-medium text-[var(--accent)]">
+                  · Featured picks for you
                 </span>
               )}
             </p>
@@ -404,7 +531,7 @@ export function HomePage({
         ) : (
           <div
             ref={trendingRef}
-            className="no-scrollbar flex snap-x snap-mandatory gap-5 overflow-x-auto pb-2"
+            className="no-scrollbar momentum-scroll flex snap-x snap-mandatory gap-5 overflow-x-auto pb-2"
           >
             {trendingItems.map((item) => {
               const saved = isSaved(item.$id);
@@ -526,7 +653,7 @@ export function HomePage({
 
         <div
           ref={upcomingRef}
-          className="no-scrollbar flex snap-x snap-mandatory gap-5 overflow-x-auto pb-2"
+          className="no-scrollbar momentum-scroll flex snap-x snap-mandatory gap-5 overflow-x-auto pb-2"
         >
           {upcomingItems.map((item) => {
             const detailTarget: DetailModalItem = { kind: "entertainment", data: item };
@@ -537,7 +664,7 @@ export function HomePage({
                 tabIndex={0}
                 onClick={() => onOpenDetail(detailTarget)}
                 onKeyDown={(e) => handleCardKeyDown(e, detailTarget)}
-                className="spotin-card group flex w-[320px] shrink-0 snap-start cursor-pointer overflow-hidden rounded-2xl hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] sm:w-[360px]"
+                className="spotin-card group flex w-[calc(100vw-3rem)] max-w-[320px] shrink-0 snap-start cursor-pointer overflow-hidden rounded-2xl hover:-translate-y-0.5 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] sm:w-[360px] sm:max-w-none"
               >
                 <div className="w-28 shrink-0">
                   <PosterArtwork
@@ -596,18 +723,18 @@ export function HomePage({
               </h2>
               <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-[var(--muted)]">
                 <span>
-                  Synced every 2 hours from keyless TVmaze schedules, AniList, and verified public RSS feeds.
+                  Fresh headlines and episode updates from trusted entertainment sources.
                 </span>
                 {fallbackFlags.newsFeed && (
-                  <span className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--muted)]">
-                    Showing curated preview
+                  <span className="text-[11px] font-medium text-[var(--accent)]">
+                    · Featured picks for you
                   </span>
                 )}
               </p>
             </div>
             <span className="hidden items-center gap-1.5 text-xs font-medium text-[var(--muted)] sm:inline-flex shrink-0">
               <Newspaper className="h-4 w-4 text-[var(--accent)]" aria-hidden={true} />
-              <span>Keyless live sync</span>
+              <span>Live updates</span>
             </span>
           </div>
 
@@ -700,8 +827,8 @@ export function HomePage({
                 Verified city gatherings and partner perks checked with transparent status labels.
               </span>
               {(fallbackFlags.events || fallbackFlags.promotions) && (
-                <span className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--muted)]">
-                  Showing curated preview
+                <span className="text-[11px] font-medium text-[var(--accent)]">
+                  · Featured picks for you
                 </span>
               )}
             </p>
@@ -824,7 +951,9 @@ export function HomePage({
                 <div className="mt-4 flex items-center justify-between border-t border-[var(--border)] pt-3 text-xs text-[var(--muted)]">
                   <span>{promo.city}</span>
                   <span className="font-mono font-medium tabular-nums text-[var(--text)]">
-                    Min {formatCurrency(promo.min_bill)}
+                    {promo.min_bill === 0
+                      ? "Free"
+                      : `Min ${formatLocalCurrency(promo.min_bill, promo.city)}`}
                   </span>
                 </div>
               </article>

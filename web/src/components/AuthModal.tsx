@@ -7,6 +7,7 @@ interface AuthModalProps {
   initialMode?: "signin" | "signup";
   onClose: () => void;
   onSuccess?: (message: string) => void;
+  onOpenLegal?: () => void;
 }
 
 export function AuthModal({
@@ -14,6 +15,7 @@ export function AuthModal({
   initialMode = "signin",
   onClose,
   onSuccess,
+  onOpenLegal,
 }: AuthModalProps) {
   const { isConfigured, signIn, signUp } = useAuth();
   const [mode, setMode] = useState<"signin" | "signup">(initialMode);
@@ -44,10 +46,10 @@ export function AuthModal({
     try {
       if (mode === "signin") {
         const accountUser = await signIn(email, password);
-        onSuccess?.(`Signed in as ${accountUser.name || accountUser.email}.`);
+        onSuccess?.(`Welcome back, ${accountUser.name || accountUser.email}.`);
       } else {
         const accountUser = await signUp(name, email, password);
-        onSuccess?.(`Welcome to SpotIn, ${accountUser.name || accountUser.email}!`);
+        onSuccess?.(`Welcome to Spotin, ${accountUser.name || accountUser.email}!`);
       }
       setPassword("");
       onClose();
@@ -55,7 +57,7 @@ export function AuthModal({
       setError(
         err instanceof Error
           ? err.message
-          : "Unable to complete sign-in. Please try again."
+          : "Unable to complete sign-in. Please check your details and try again."
       );
     } finally {
       setSubmitting(false);
@@ -64,7 +66,7 @@ export function AuthModal({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
@@ -72,29 +74,33 @@ export function AuthModal({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="relative w-full max-w-md rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-2xl sm:p-7">
+      <div className="relative max-h-[92dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-3xl border border-[var(--border)] bg-[var(--surface)] p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl sm:p-7">
+        <div
+          aria-hidden="true"
+          className="mx-auto mb-4 h-1 w-10 rounded-full bg-[var(--border)] sm:hidden"
+        />
         <button
           type="button"
           onClick={onClose}
           aria-label="Close sign-in dialog"
-          className="absolute right-4 top-4 inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] transition-colors hover:text-[var(--text)]"
+          className="absolute right-3.5 top-3.5 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] transition-colors hover:text-[var(--text)] active:scale-[0.96] sm:right-4 sm:top-4 sm:h-9 sm:w-9"
         >
           <X className="h-4 w-4" aria-hidden={true} />
         </button>
 
         <div className="pr-10">
           <p className="text-xs font-semibold text-[var(--accent)]">
-            SpotIn Account
+            Spotin Account
           </p>
           <h2
             id="auth-modal-title"
             className="mt-1 font-display text-2xl font-bold text-[var(--text)]"
           >
-            {mode === "signin" ? "Sign in to sync" : "Create your account"}
+            {mode === "signin" ? "Welcome back" : "Create your account"}
           </h2>
           <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">
-            Sync your watchlist across devices with owner-only Appwrite permissions,
-            or keep browsing freely in Guest Mode.
+            Keep your watchlist, followed teams, and discussions saved privately across
+            all your devices—or keep browsing as Guest anytime.
           </p>
         </div>
 
@@ -131,11 +137,8 @@ export function AuthModal({
 
         {!isConfigured ? (
           <div className="mt-5 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-4 text-xs leading-relaxed text-[var(--muted)]">
-            Appwrite authentication activates automatically when{" "}
-            <span className="font-mono text-[var(--text)]">VITE_APPWRITE_ENDPOINT</span>{" "}
-            and{" "}
-            <span className="font-mono text-[var(--text)]">VITE_APPWRITE_PROJECT_ID</span>{" "}
-            are configured. Guest Mode keeps your watchlist saved locally on this device.
+            Sign-in is temporarily unavailable right now. You can keep browsing as Guest
+            and your saved titles will stay right on this device.
           </div>
         ) : (
           <form onSubmit={(e) => void handleSubmit(e)} className="mt-5 space-y-4">
@@ -145,7 +148,7 @@ export function AuthModal({
                   htmlFor="auth-name"
                   className="mb-1.5 block text-xs font-semibold text-[var(--text)]"
                 >
-                  Display Name
+                  Your Name
                 </label>
                 <input
                   id="auth-name"
@@ -154,7 +157,7 @@ export function AuthModal({
                   maxLength={128}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Your name"
+                  placeholder="Enter your display name"
                   className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none"
                 />
               </div>
@@ -184,7 +187,7 @@ export function AuthModal({
                 htmlFor="auth-password"
                 className="mb-1.5 block text-xs font-semibold text-[var(--text)]"
               >
-                Password (min 8 characters)
+                Password (8+ characters)
               </label>
               <input
                 id="auth-password"
@@ -211,10 +214,10 @@ export function AuthModal({
             <button
               type="submit"
               disabled={submitting}
-              className="spotin-btn-primary w-full rounded-xl px-5 py-2.5 text-sm font-semibold disabled:opacity-60"
+              className="spotin-btn-primary w-full rounded-xl px-5 py-2.5 text-sm font-semibold active:scale-[0.98] disabled:opacity-60"
             >
               {submitting
-                ? "Connecting..."
+                ? "Just a moment..."
                 : mode === "signin"
                   ? "Sign In"
                   : "Create Account"}
@@ -222,10 +225,24 @@ export function AuthModal({
           </form>
         )}
 
-        <div className="mt-5 flex items-center justify-between border-t border-[var(--border)] pt-4 text-[11px] text-[var(--muted)]">
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-4 text-[11px] text-[var(--muted)]">
           <span className="inline-flex items-center gap-1.5">
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" aria-hidden={true} />
-            <span>No passwords stored in browser</span>
+            <span>
+              Your data stays private.{" "}
+              {onOpenLegal && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenLegal();
+                  }}
+                  className="font-medium text-[var(--text)] underline-offset-2 hover:text-[var(--accent)] hover:underline"
+                >
+                  Terms &amp; Privacy
+                </button>
+              )}
+            </span>
           </span>
           <button
             type="button"

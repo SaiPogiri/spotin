@@ -22,22 +22,16 @@ const TVMAZE_LOOKAHEAD_DAYS = 7;
 // Every feed below returned HTTP 200 valid XML during live verification (except ANN which may return 403
 // depending on edge bot rules and is handled gracefully with skip-on-error).
 const RSS_FEEDS = [
-  // Movies & Film
-  { name: "Variety", category: "movie", url: "https://variety.com/feed/", limit: 6 },
-  { name: "The Hollywood Reporter", category: "movie", url: "https://www.hollywoodreporter.com/feed/", limit: 6 },
-  { name: "IndieWire", category: "movie", url: "https://www.indiewire.com/feed/", limit: 5 },
+  // Dedicated Movies & Film feeds
+  { name: "Variety", category: "movie", url: "https://variety.com/v/film/feed/", limit: 6 },
+  { name: "Deadline", category: "movie", url: "https://deadline.com/category/film/feed/", limit: 6 },
+  { name: "The Hollywood Reporter", category: "movie", url: "https://www.hollywoodreporter.com/c/movies/feed/", limit: 6 },
+  { name: "IndieWire", category: "movie", url: "https://www.indiewire.com/c/film/feed/", limit: 5 },
   { name: "FirstShowing", category: "movie", url: "https://www.firstshowing.net/feed/", limit: 5 },
   { name: "Collider", category: "movie", url: "https://collider.com/feed/", limit: 4 },
-  { name: "/Film", category: "movie", url: "https://www.slashfilm.com/feed/", limit: 4 },
-  { name: "TheWrap", category: "movie", url: "https://www.thewrap.com/feed/", limit: 4 },
-  { name: "The Playlist", category: "movie", url: "https://theplaylist.net/feed/", limit: 4 },
-  { name: "ComingSoon", category: "movie", url: "https://www.comingsoon.net/feed", limit: 4 },
-  { name: "Dark Horizons", category: "movie", url: "https://www.darkhorizons.com/feed/", limit: 4 },
-  { name: "Roger Ebert", category: "movie", url: "https://www.rogerebert.com/feed", limit: 3 },
-  { name: "Screen Rant", category: "movie", url: "https://screenrant.com/feed/", limit: 4 },
+  { name: "Screen Rant", category: "movie", url: "https://screenrant.com/feed/movies/", limit: 5 },
 
   // TV Series & Streaming
-  { name: "Deadline", category: "series", url: "https://deadline.com/feed/", limit: 6 },
   { name: "What's on Netflix", category: "series", url: "https://www.whats-on-netflix.com/feed/", limit: 6 },
   { name: "TVLine", category: "series", url: "https://tvline.com/feed/", limit: 5 },
   { name: "TV Insider", category: "series", url: "https://www.tvinsider.com/feed/", limit: 4 },
@@ -839,7 +833,43 @@ async function run() {
     fetchRssFeeds(),
   ]);
 
+  // Also surface top fresh movie articles inside entertainment_items so the Movies tab is always populated.
+  const todayIsoDate = getUtcDateString(0);
+  const seenMovieTitles = new Set();
+  const movieEntertainmentRecords = [];
+  for (const article of rssNews) {
+    if (article.data.category !== "movie" || movieEntertainmentRecords.length >= 16) continue;
+    const normTitle = article.data.title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    if (!normTitle || seenMovieTitles.has(normTitle)) continue;
+    seenMovieTitles.add(normTitle);
+    const pubDate =
+      typeof article.data.published_at === "string"
+        ? article.data.published_at.slice(0, 10)
+        : todayIsoDate;
+
+    movieEntertainmentRecords.push({
+      rowId: createDeterministicRowId("movie-rss", article.data.external_id),
+      data: {
+        external_id: `movie-${article.rowId.slice(0, 24)}`,
+        source: article.data.source_name,
+        type: "movie",
+        title: article.data.title,
+        poster_url: article.data.image_url,
+        release_date: pubDate,
+        rating: null,
+        genres: ["Movies", "Film News"],
+        synopsis: article.data.summary || `Movie coverage from ${article.data.source_name}.`,
+        official_url: article.data.source_url,
+      },
+    });
+  }
+
+  console.log(
+    `[sync] Promoted ${movieEntertainmentRecords.length} fresh movie items into entertainment_items.`
+  );
+
   const entertainmentRecords = [
+    ...movieEntertainmentRecords,
     ...tvmazeResult.entertainment,
     ...anilistResult.entertainment,
   ];

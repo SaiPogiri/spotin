@@ -2,11 +2,17 @@ import { useMemo, useState } from "react";
 import { Bookmark, Check, ExternalLink, Search, Star } from "lucide-react";
 import type { DetailModalItem } from "../components/DetailModal";
 import { PosterArtwork } from "../components/PosterArtwork";
+import { PREVIEW_ENTERTAINMENT } from "../data/curatedPreview";
 import { formatRating, isSafeHttpsUrl } from "../lib/url";
-import type { EntertainmentItemRow, WatchlistRow } from "../types/spotin";
+import type {
+  EntertainmentItemRow,
+  NewsFeedRow,
+  WatchlistRow,
+} from "../types/spotin";
 
 interface EntertainmentPageProps {
   items: EntertainmentItemRow[];
+  newsFeed?: NewsFeedRow[];
   watchlist: WatchlistRow[];
   loading: boolean;
   isFallback?: boolean;
@@ -24,8 +30,41 @@ const TYPE_FILTERS = [
   { id: "documentary", label: "Documentaries" },
 ] as const;
 
+function friendlySourceName(source: string): string {
+  const lower = source.toLowerCase();
+  if (lower === "tvmaze") return "TVmaze";
+  if (lower === "anilist") return "AniList";
+  if (lower === "manual") return "Spotin Picks";
+  return source;
+}
+
+function newsMovieToEntertainment(article: NewsFeedRow): EntertainmentItemRow {
+  const releaseDate = article.published_at ? article.published_at.slice(0, 10) : null;
+  return {
+    $id: `news_movie_${article.$id}`,
+    $sequence: article.$sequence ?? "0",
+    $createdAt: article.$createdAt,
+    $updatedAt: article.$updatedAt,
+    $permissions: article.$permissions ?? [],
+    $databaseId: article.$databaseId ?? "spotin_db",
+    $tableId: "entertainment_items",
+    external_id: article.external_id,
+    source: article.source_name || "Film News",
+    type: "movie",
+    title: article.title,
+    poster_url: article.image_url ?? null,
+    backdrop_url: article.image_url ?? null,
+    release_date: releaseDate,
+    rating: null,
+    genres: ["Movies", article.source_name || "Theatrical"],
+    synopsis: article.summary || "Latest film release coverage and theatrical updates.",
+    official_url: article.source_url,
+  };
+}
+
 export function EntertainmentPage({
   items,
+  newsFeed = [],
   watchlist,
   loading,
   isFallback = false,
@@ -38,17 +77,45 @@ export function EntertainmentPage({
   const [selectedGenre, setSelectedGenre] = useState<string>("all");
   const todayDate = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
+  // Merge catalog titles with fresh movie headlines (`category === 'movie'`)
+  // and guarantee genuine movie picks appear so the Movies tab is never empty.
+  const enrichedItems = useMemo(() => {
+    const merged: EntertainmentItemRow[] = [...items];
+    const seenTitles = new Set(items.map((item) => item.title.trim().toLowerCase()));
+
+    for (const article of newsFeed) {
+      if ((article.category || "").toLowerCase() !== "movie") continue;
+      const key = article.title.trim().toLowerCase();
+      if (!key || seenTitles.has(key)) continue;
+      seenTitles.add(key);
+      merged.push(newsMovieToEntertainment(article));
+    }
+
+    const movieCount = merged.filter((item) => item.type.toLowerCase() === "movie").length;
+    if (movieCount === 0) {
+      for (const pick of PREVIEW_ENTERTAINMENT) {
+        if (pick.type.toLowerCase() !== "movie") continue;
+        const key = pick.title.trim().toLowerCase();
+        if (seenTitles.has(key)) continue;
+        seenTitles.add(key);
+        merged.push(pick);
+      }
+    }
+
+    return merged;
+  }, [items, newsFeed]);
+
   const availableGenres = useMemo(() => {
     const genreSet = new Set<string>();
-    items.forEach((item) => {
+    enrichedItems.forEach((item) => {
       item.genres?.forEach((g) => genreSet.add(g));
     });
     return ["all", ...Array.from(genreSet).sort()];
-  }, [items]);
+  }, [enrichedItems]);
 
   const filteredItems = useMemo(() => {
     const query = searchInput.trim().toLowerCase();
-    const matched = items.filter((item) => {
+    const matched = enrichedItems.filter((item) => {
       const releaseDay = item.release_date?.trim().slice(0, 10);
       const isUpcomingSchedule =
         Boolean(releaseDay && /^\d{4}-\d{2}-\d{2}$/.test(releaseDay) && releaseDay >= todayDate) &&
@@ -76,7 +143,7 @@ export function EntertainmentPage({
       });
     }
     return matched;
-  }, [items, searchInput, selectedType, selectedGenre, todayDate]);
+  }, [enrichedItems, searchInput, selectedType, selectedGenre, todayDate]);
 
   const watchlistByItemId = useMemo(() => {
     const map = new Map<string, WatchlistRow>();
@@ -89,19 +156,19 @@ export function EntertainmentPage({
       <div className="flex flex-col gap-5 border-b border-[var(--border)] pb-6 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p className="text-xs font-semibold text-[var(--accent)]">
-            Catalog Discovery
+            Discover &amp; Watch
           </p>
           <h1 className="mt-1.5 font-display text-3xl font-bold tracking-tight text-[var(--text)] sm:text-4xl">
             Entertainment
           </h1>
           <p className="mt-2 flex flex-wrap items-center gap-2 max-w-2xl text-sm text-[var(--muted)]">
             <span>
-              Browse curated metadata across films, series, documentaries, and animation
-              with verified HTTPS links to official reference pages.
+              Explore movies, series, anime, documentaries, and upcoming airing dates
+              with direct links to official pages.
             </span>
             {isFallback && (
-              <span className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--muted)]">
-                Showing curated preview
+              <span className="text-[11px] font-medium text-[var(--accent)]">
+                · Featured picks for you
               </span>
             )}
           </p>
@@ -124,14 +191,14 @@ export function EntertainmentPage({
               value={searchInput}
               maxLength={120}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search titles or synopses..."
+              placeholder="Search titles or topics..."
               aria-label="Search entertainment titles"
               className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] py-2.5 pl-10 pr-3 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none"
             />
           </div>
           <button
             type="submit"
-            className="spotin-btn-primary rounded-xl px-4 py-2.5 text-sm font-semibold whitespace-nowrap shrink-0"
+            className="spotin-btn-primary rounded-xl px-4 py-2.5 text-sm font-semibold active:scale-[0.98] whitespace-nowrap shrink-0"
           >
             Search
           </button>
@@ -151,7 +218,7 @@ export function EntertainmentPage({
                 key={typeOption.id}
                 type="button"
                 onClick={() => setSelectedType(typeOption.id)}
-                className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
+                className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition-all active:scale-[0.98] whitespace-nowrap shrink-0 ${
                   active
                     ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
                     : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
@@ -204,8 +271,7 @@ export function EntertainmentPage({
             No matching titles found
           </p>
           <p className="mx-auto mt-2 max-w-md text-sm text-[var(--muted)]">
-            Try clearing your search term or switching format filters to see the full
-            catalog.
+            Try clearing your search or switching categories to see more picks.
           </p>
           <button
             type="button"
@@ -215,7 +281,7 @@ export function EntertainmentPage({
               setSelectedGenre("all");
               onSearchSubmit("");
             }}
-            className="spotin-btn-primary mt-6 rounded-xl px-5 py-2.5 text-sm font-semibold"
+            className="spotin-btn-primary mt-6 rounded-xl px-5 py-2.5 text-sm font-semibold active:scale-[0.98]"
           >
             Reset Filters
           </button>
@@ -239,7 +305,7 @@ export function EntertainmentPage({
                     onOpenDetail(detailTarget);
                   }
                 }}
-                className="spotin-card group flex cursor-pointer flex-col justify-between overflow-hidden rounded-2xl shadow-lg hover:-translate-y-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                className="spotin-card group flex cursor-pointer flex-col justify-between overflow-hidden rounded-2xl shadow-lg hover:-translate-y-1 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
               >
                 <div className="relative">
                   <PosterArtwork
@@ -249,13 +315,15 @@ export function EntertainmentPage({
                     releaseDate={item.release_date}
                     aspect="portrait"
                   />
-                  <div className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/65 px-2.5 py-1 font-mono text-xs font-medium tabular-nums text-white backdrop-blur-md">
-                    <Star
-                      className="h-3 w-3 fill-[var(--accent)] text-[var(--accent)]"
-                      aria-hidden={true}
-                    />
-                    <span>{formatRating(item.rating)}</span>
-                  </div>
+                  {typeof item.rating === "number" && (
+                    <div className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/65 px-2.5 py-1 font-mono text-xs font-medium tabular-nums text-white backdrop-blur-md">
+                      <Star
+                        className="h-3 w-3 fill-[var(--accent)] text-[var(--accent)]"
+                        aria-hidden={true}
+                      />
+                      <span>{formatRating(item.rating)}</span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex flex-1 flex-col justify-between p-5">
@@ -263,7 +331,7 @@ export function EntertainmentPage({
                     <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
                       <span className="capitalize">{item.type}</span>
                       <span aria-hidden="true">·</span>
-                      <span className="uppercase">{item.source}</span>
+                      <span>{friendlySourceName(item.source)}</span>
                       {item.release_date && (
                         <>
                           <span aria-hidden="true">·</span>
@@ -279,7 +347,7 @@ export function EntertainmentPage({
                     </h2>
 
                     <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-[var(--muted)]">
-                      {item.synopsis ?? "No synopsis recorded."}
+                      {item.synopsis ?? "Featured pick on Spotin."}
                     </p>
 
                     {item.genres && item.genres.length > 0 && (
@@ -297,7 +365,7 @@ export function EntertainmentPage({
                         onAddToWatchlist(item.$id);
                       }}
                       disabled={Boolean(savedEntry)}
-                      className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
+                      className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all active:scale-[0.98] whitespace-nowrap shrink-0 ${
                         savedEntry
                           ? "border border-[var(--border)] bg-[var(--surface-elevated)] text-emerald-600 dark:text-emerald-300"
                           : "bg-[var(--accent)] text-[var(--accent-fg)] hover:brightness-110"

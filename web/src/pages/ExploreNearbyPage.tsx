@@ -22,8 +22,8 @@ import {
   resolveItemCoordinates,
   saveSessionLocation,
 } from "../lib/geo";
+import { formatLocalCurrency } from "../lib/currency";
 import {
-  formatCurrency,
   formatDateTime,
   formatRelativeTime,
   formatShortDate,
@@ -147,7 +147,7 @@ export function ExploreNearbyPage({
         saveSessionLocation(coords);
         setSelectedCity("all");
         setLocationNote(
-          `Using session-only location (${coords.lat.toFixed(2)}, ${coords.lng.toFixed(2)}). Coordinates stay in this browser tab and are never stored in Appwrite.`
+          "Using your location for this session only. It is never saved or tracked in the background."
         );
       },
       () => {
@@ -279,15 +279,15 @@ export function ExploreNearbyPage({
               Location stays strictly in your browser session when opted in.
             </span>
             {showPreviewBadge && (
-              <span className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--muted)]">
-                Showing curated preview
+              <span className="text-[11px] font-medium text-[var(--accent)]">
+                · Featured picks for you
               </span>
             )}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative min-w-[200px] flex-1 sm:flex-none">
+          <div className="relative w-full min-w-0 flex-1 sm:w-auto sm:min-w-[220px] sm:flex-none">
             <Search
               className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]"
               aria-hidden={true}
@@ -552,8 +552,12 @@ export function ExploreNearbyPage({
                             </span>
                           </span>
                         )}
-                        {card.minBill !== null && card.minBill > 0 && (
-                          <span>Min {formatCurrency(card.minBill)}</span>
+                        {card.minBill !== null && (
+                          <span>
+                            {card.minBill === 0
+                              ? "Free"
+                              : `Min ${formatLocalCurrency(card.minBill, card.city)}`}
+                          </span>
                         )}
                       </div>
                     </div>

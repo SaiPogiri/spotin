@@ -456,7 +456,7 @@ export const PREVIEW_NEWS: NewsFeedRow[] = [
     category: "series",
     title: "Streaming Premieres, Renewals & Casting Updates",
     summary:
-      "Latest television and streaming updates pulled every 2 hours from Deadline, What's on Netflix, TVLine, TV Insider, and Decider.",
+      "Latest television and streaming updates from Deadline, What's on Netflix, TVLine, TV Insider, and Decider.",
     image_url: "/images/poster-frequencies-dawn.jpg",
     source_url: "https://deadline.com/",
     published_at: relativeDateTime(0, 7, 15),
@@ -471,7 +471,7 @@ export const PREVIEW_NEWS: NewsFeedRow[] = [
     category: "anime",
     title: "Seasonal Anime Airing Dates & Industry Headlines",
     summary:
-      "Verified anime news and airing highlights synced from AniList, MyAnimeList, Crunchyroll News, Anime Corner, and CBR.",
+      "Fresh anime news and airing highlights from AniList, MyAnimeList, Crunchyroll News, Anime Corner, and CBR.",
     image_url: "/images/poster-night-express.jpg",
     source_url: "https://myanimelist.net/news",
     published_at: relativeDateTime(0, 6, 0),
@@ -484,9 +484,9 @@ export const PREVIEW_NEWS: NewsFeedRow[] = [
     source_name: "AniList",
     source_type: "anilist",
     category: "schedule",
-    title: "Upcoming Non-Adult Anime Episode Countdown",
+    title: "Upcoming Anime Episode Countdown",
     summary:
-      "Live airing schedule synced from AniList GraphQL with automatic pruning of expired entries.",
+      "Upcoming episode times and seasonal highlights credited to AniList.",
     image_url: "/images/poster-courtyard-jazz.jpg",
     source_url: "https://anilist.co/search/anime/trending",
     published_at: relativeDateTime(0, 5, 0),

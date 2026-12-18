@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ShieldAlert, X } from "lucide-react";
+import { resolveLocalCurrency } from "../lib/currency";
 import { isSafeHttpsUrl } from "../lib/url";
 import type { DiscoveryCategory, SubmitDiscoveryInput } from "../types/spotin";
 
@@ -140,7 +141,7 @@ export function SubmitDiscoveryModal({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="submit-discovery-title"
@@ -148,12 +149,16 @@ export function SubmitDiscoveryModal({
         if (event.target === event.currentTarget) handleResetAndClose();
       }}
     >
-      <div className="relative max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-2xl sm:p-7">
+      <div className="relative max-h-[92dvh] w-full max-w-xl overflow-y-auto overscroll-contain rounded-t-3xl border border-[var(--border)] bg-[var(--surface)] p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl sm:p-7">
+        <div
+          aria-hidden="true"
+          className="mx-auto mb-4 h-1 w-10 rounded-full bg-[var(--border)] sm:hidden"
+        />
         <button
           type="button"
           onClick={handleResetAndClose}
           aria-label="Close submission dialog"
-          className="absolute right-4 top-4 inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] transition-colors hover:text-[var(--text)]"
+          className="absolute right-3.5 top-3.5 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] transition-colors hover:text-[var(--text)] active:scale-[0.96] sm:right-4 sm:top-4 sm:h-9 sm:w-9"
         >
           <X className="h-4 w-4" aria-hidden={true} />
         </button>
@@ -335,7 +340,7 @@ export function SubmitDiscoveryModal({
                   htmlFor="disc-minbill"
                   className="mb-1.5 block text-xs font-semibold text-[var(--text)]"
                 >
-                  Min Purchase ($)
+                  Min Spend ({resolveLocalCurrency(city).symbol}) — 0 for Free
                 </label>
                 <input
                   id="disc-minbill"

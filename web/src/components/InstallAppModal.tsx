@@ -15,11 +15,23 @@ interface InstallAppModalProps {
   onClose: () => void;
 }
 
-const INSTALL_STEPS: ReadonlyArray<string> = [
-  "Download the signed Spotin APK directly to your Android device.",
-  "Open the file from your Downloads folder or browser notification tray.",
-  'When prompted, allow installation from this source ("Install unknown apps").',
-  "Confirm installation and launch Spotin. Compare the SHA-256 checksum below if desired.",
+const INSTALL_STEPS: ReadonlyArray<{ title: string; detail: string }> = [
+  {
+    title: "Download",
+    detail: "Tap the button above to save the Spotin app file to your phone.",
+  },
+  {
+    title: "Open file",
+    detail: "Tap the downloaded file in your notifications or Downloads folder.",
+  },
+  {
+    title: "Allow install if asked",
+    detail: "If your phone prompts you, enable installing apps from your browser.",
+  },
+  {
+    title: "Enjoy Spotin",
+    detail: "Open Spotin to browse movies, shows, live sports, and nearby picks.",
+  },
 ];
 
 export function InstallAppModal({ open, onClose }: InstallAppModalProps) {
@@ -48,7 +60,7 @@ export function InstallAppModal({ open, onClose }: InstallAppModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-black/65 p-0 backdrop-blur-sm sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="install-app-title"
@@ -56,150 +68,156 @@ export function InstallAppModal({ open, onClose }: InstallAppModalProps) {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="relative max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-2xl sm:p-7">
+      <div className="relative max-h-[92dvh] w-full max-w-xl overflow-y-auto overscroll-contain rounded-t-3xl border border-[var(--border)] bg-[var(--surface)] p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl sm:max-h-[90vh] sm:rounded-3xl sm:p-7">
+        <div
+          aria-hidden="true"
+          className="mx-auto mb-4 h-1 w-10 rounded-full bg-[var(--border)] sm:hidden"
+        />
         <button
           type="button"
           onClick={onClose}
           aria-label="Close install dialog"
-          className="absolute right-4 top-4 inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] transition-colors hover:text-[var(--text)]"
+          className="absolute right-3.5 top-3.5 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] transition-colors hover:text-[var(--text)] active:scale-[0.96] sm:right-4 sm:top-4 sm:h-9 sm:w-9"
         >
           <X className="h-4 w-4" aria-hidden={true} />
         </button>
 
-        <div className="flex items-start gap-4 pr-10">
+        <div className="flex items-start gap-3.5 pr-11 sm:gap-4 sm:pr-10">
           <SpotinLogo size="lg" showWordmark={false} className="shrink-0" />
           <div>
-            <p className="text-xs font-medium text-[var(--accent)]">
-              Direct Android Release
+            <p className="text-xs font-semibold text-[var(--accent)]">
+              Mobile App
             </p>
             <h2
               id="install-app-title"
-              className="mt-0.5 font-display text-2xl font-semibold text-[var(--text)]"
+              className="mt-0.5 font-display text-xl font-semibold text-[var(--text)] sm:text-2xl"
             >
-              Get <span className="text-[var(--text)]">Spot</span>
-              <span className="text-[var(--accent)]">In</span> for Android
+              Get Spotin on Your Phone
             </h2>
-            <p className="mt-1 text-sm text-[var(--muted)]">
-              Direct <span className="font-mono text-xs text-[var(--text)]">spotin.apk</span>{" "}
-              download with release details and Android install steps.
+            <p className="mt-1 text-xs leading-relaxed text-[var(--muted)] sm:text-sm">
+              Full mobile layout with bottom navigation, smooth scrolling, and instant
+              access to movies, shows, live sports, and nearby picks.
             </p>
           </div>
         </div>
 
-        <div className="mt-6">
+        <div className="mt-5 space-y-3 sm:mt-6">
           {ANDROID_APP_RELEASE.isAvailable && ANDROID_APP_RELEASE.downloadUrl ? (
             <a
               href={ANDROID_APP_RELEASE.downloadUrl}
               download="spotin.apk"
               target="_blank"
               rel="noopener noreferrer"
-              className="spotin-btn-primary inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold"
+              className="spotin-btn-primary inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold active:scale-[0.98]"
             >
               <Download className="h-4 w-4" aria-hidden={true} />
-              <span>Download APK ({ANDROID_APP_RELEASE.version})</span>
+              <span>Download Spotin for Android (APK)</span>
             </a>
           ) : (
             <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-4">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-center gap-3">
-                  <Smartphone
-                    className="h-5 w-5 shrink-0 text-[var(--accent)]"
-                    aria-hidden={true}
-                  />
-                  <div>
-                    <p className="text-sm font-semibold text-[var(--text)]">
-                      Android App Coming Soon
-                    </p>
-                    <p className="text-xs text-[var(--muted)]">
-                      The signed direct-download APK is being finalized for release.
-                    </p>
-                  </div>
+              <div className="flex items-center gap-3">
+                <Smartphone
+                  className="h-5 w-5 shrink-0 text-[var(--accent)]"
+                  aria-hidden={true}
+                />
+                <div>
+                  <p className="text-sm font-semibold text-[var(--text)]">
+                    Android APK Coming Soon
+                  </p>
+                  <p className="text-xs text-[var(--muted)]">
+                    Use the quick browser install below to launch Spotin full-screen today.
+                  </p>
                 </div>
-                <button
-                  type="button"
-                  disabled
-                  className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-xs font-medium text-[var(--muted)] opacity-75 whitespace-nowrap shrink-0 cursor-not-allowed"
-                >
-                  Notify When Ready
-                </button>
               </div>
             </div>
           )}
-        </div>
 
-        <dl className="mt-6 grid grid-cols-2 gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-4 text-xs">
-          <div>
-            <dt className="text-[var(--muted)]">Version</dt>
-            <dd className="mt-1 font-mono font-medium tabular-nums text-[var(--text)]">
-              {ANDROID_APP_RELEASE.version}
-            </dd>
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3.5 text-xs">
+            <p className="font-semibold text-[var(--text)]">
+              Instant Full-Screen App (Android &amp; iPhone)
+            </p>
+            <p className="mt-1 leading-relaxed text-[var(--muted)]">
+              Open your browser menu (<strong className="text-[var(--text)]">⋮</strong> on
+              Chrome or <strong className="text-[var(--text)]">Share</strong> on Safari) and
+              tap <strong className="text-[var(--text)]">Add to Home screen</strong> or{" "}
+              <strong className="text-[var(--text)]">Install app</strong>. Spotin opens like
+              a native mobile app with no download needed.
+            </p>
           </div>
-          <div>
-            <dt className="text-[var(--muted)]">Release Date</dt>
-            <dd className="mt-1 font-medium text-[var(--text)]">
-              {ANDROID_APP_RELEASE.releaseDate}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-[var(--muted)]">File Size</dt>
-            <dd className="mt-1 font-mono tabular-nums text-[var(--text)]">
-              {ANDROID_APP_RELEASE.fileSize}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-[var(--muted)]">Minimum Android</dt>
-            <dd className="mt-1 font-medium text-[var(--text)]">
-              {ANDROID_APP_RELEASE.minAndroidVersion}
-            </dd>
-          </div>
-        </dl>
-
-        <div className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-4">
-          <div className="flex items-center justify-between gap-3">
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text)]">
-              <ShieldCheck
-                className="h-4 w-4 text-[var(--accent)]"
-                aria-hidden={true}
-              />
-              <span>SHA-256 Checksum</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => void handleCopyChecksum()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent)]/60"
-            >
-              {copiedChecksum ? (
-                <>
-                  <Check className="h-3 w-3 text-emerald-500" aria-hidden={true} />
-                  <span>Copied</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3 w-3" aria-hidden={true} />
-                  <span>Copy</span>
-                </>
-              )}
-            </button>
-          </div>
-          <p className="mt-2 break-all font-mono text-[11px] text-[var(--muted)]">
-            {ANDROID_APP_RELEASE.sha256Checksum}
-          </p>
         </div>
 
         <div className="mt-6">
           <h3 className="text-xs font-semibold text-[var(--text)]">
-            Android Sideload Instructions
+            How to Install in 4 Quick Steps
           </h3>
-          <ol className="mt-3 space-y-2 text-xs leading-relaxed text-[var(--muted)]">
+          <ol className="mt-3 grid gap-3 sm:grid-cols-2">
             {INSTALL_STEPS.map((step, index) => (
-              <li key={step} className="flex gap-2.5">
-                <span className="font-mono font-semibold tabular-nums text-[var(--accent)]">
-                  {index + 1}.
-                </span>
-                <span>{step}</span>
+              <li
+                key={step.title}
+                className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3.5 text-xs"
+              >
+                <p className="font-semibold text-[var(--text)]">
+                  <span className="mr-1.5 font-mono text-[var(--accent)]">
+                    {index + 1}.
+                  </span>
+                  {step.title}
+                </p>
+                <p className="mt-1 leading-relaxed text-[var(--muted)]">
+                  {step.detail}
+                </p>
               </li>
             ))}
           </ol>
+        </div>
+
+        <dl className="mt-5 grid grid-cols-2 gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-4 text-xs sm:grid-cols-3">
+          <div>
+            <dt className="text-[var(--muted)]">Release</dt>
+            <dd className="mt-1 font-medium text-[var(--text)]">
+              {ANDROID_APP_RELEASE.version}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[var(--muted)]">Compatibility</dt>
+            <dd className="mt-1 font-medium text-[var(--text)]">
+              {ANDROID_APP_RELEASE.minAndroidVersion}
+            </dd>
+          </div>
+          <div className="col-span-2 sm:col-span-1">
+            <dt className="text-[var(--muted)]">Estimated Size</dt>
+            <dd className="mt-1 font-mono tabular-nums text-[var(--text)]">
+              {ANDROID_APP_RELEASE.fileSize}
+            </dd>
+          </div>
+        </dl>
+
+        <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-4 py-3 text-xs">
+          <span className="inline-flex min-w-0 items-center gap-2 text-[var(--muted)]">
+            <ShieldCheck
+              className="h-4 w-4 shrink-0 text-[var(--accent)]"
+              aria-hidden={true}
+            />
+            <span className="truncate">
+              Safety code: {ANDROID_APP_RELEASE.sha256Checksum}
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={() => void handleCopyChecksum()}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent)]/60 active:scale-[0.98]"
+          >
+            {copiedChecksum ? (
+              <>
+                <Check className="h-3 w-3 text-emerald-500" aria-hidden={true} />
+                <span>Copied</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-3 w-3" aria-hidden={true} />
+                <span>Copy</span>
+              </>
+            )}
+          </button>
         </div>
       </div>
     </div>

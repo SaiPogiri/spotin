@@ -12,8 +12,8 @@ import {
   X,
 } from "lucide-react";
 import { VerificationBadge } from "./VerificationBadge";
+import { formatLocalCurrency } from "../lib/currency";
 import {
-  formatCurrency,
   formatDateTime,
   formatRating,
   formatRelativeTime,
@@ -26,6 +26,7 @@ import type {
   LocalEventRow,
   NewsFeedRow,
   PromotionRow,
+  SportsFixture,
   VerificationStatus,
 } from "../types/spotin";
 
@@ -33,7 +34,8 @@ export type DetailModalItem =
   | { kind: "entertainment"; data: EntertainmentItemRow }
   | { kind: "news"; data: NewsFeedRow }
   | { kind: "event"; data: LocalEventRow }
-  | { kind: "promotion"; data: PromotionRow };
+  | { kind: "promotion"; data: PromotionRow }
+  | { kind: "sport"; data: SportsFixture };
 
 interface DetailModalProps {
   item: DetailModalItem | null;
@@ -56,8 +58,16 @@ function getCategoryLabel(item: DetailModalItem): string {
     if (t === "documentary") return "Documentary";
     return item.data.type;
   }
-  if (item.kind === "news") return item.data.category || "News";
+  if (item.kind === "news") {
+    const cat = (item.data.category || "").toLowerCase();
+    if (cat === "movie") return "Movie";
+    if (cat === "series") return "Series";
+    if (cat === "anime") return "Anime";
+    if (cat === "schedule") return "Airing Soon";
+    return "Headline";
+  }
   if (item.kind === "event") return "Event";
+  if (item.kind === "sport") return item.data.sport;
   return "Offer";
 }
 
@@ -65,20 +75,27 @@ function getStatusLabel(item: DetailModalItem): string | null {
   if (item.kind === "entertainment") {
     const today = new Date().toISOString().slice(0, 10);
     const rel = item.data.release_date?.slice(0, 10);
-    if (!rel) return "Catalog";
+    if (!rel) return "Featured";
     if (rel > today) return "Upcoming";
-    if (rel === today) return "Airing Today";
-    return "Released";
+    if (rel === today) return "Out Today";
+    return "Now Available";
   }
   if (item.kind === "news") {
     const cat = item.data.category.toLowerCase();
-    return cat.includes("schedule") ? "Scheduled" : "Live Feed";
+    return cat.includes("schedule") ? "Scheduled" : "Latest";
+  }
+  if (item.kind === "sport") {
+    if (item.data.status === "live") return "Live Now";
+    if (item.data.status === "completed") return "Final";
+    if (item.data.status === "scheduled") return "Today";
+    return "Upcoming";
   }
   return null;
 }
 
 function getLastUpdated(item: DetailModalItem): string {
   if (item.kind === "news") return item.data.published_at;
+  if (item.kind === "sport") return item.data.startTimeIso;
   if (item.kind === "event" || item.kind === "promotion") {
     return item.data.last_checked_at || item.data.$updatedAt;
   }
@@ -90,11 +107,13 @@ function getSourceLabel(item: DetailModalItem): string {
     const src = item.data.source.toLowerCase();
     if (src === "tvmaze") return "TVmaze";
     if (src === "anilist") return "AniList";
+    if (src === "manual") return "Spotin Picks";
     if (src === "imdb" || src === "omdb") return "IMDb";
-    return item.data.source.toUpperCase();
+    return item.data.source;
   }
-  if (item.kind === "news") return item.data.source_name || "Source";
+  if (item.kind === "news") return item.data.source_name || "Official Source";
   if (item.kind === "event") return item.data.venue || "Venue";
+  if (item.kind === "sport") return item.data.sourceName || "Official Match Center";
   return item.data.brand || "Partner";
 }
 
@@ -102,7 +121,9 @@ function getExternalUrl(item: DetailModalItem): string | null {
   const candidate =
     item.kind === "entertainment"
       ? item.data.official_url
-      : item.data.source_url;
+      : item.kind === "sport"
+        ? item.data.sourceUrl
+        : item.data.source_url;
   return isSafeHttpsUrl(candidate) && candidate ? candidate : null;
 }
 
@@ -140,7 +161,10 @@ export function DetailModal({
 
   if (!item) return null;
 
-  const title = item.data.title;
+  const title =
+    item.kind === "sport"
+      ? `${item.data.homeTeam} vs ${item.data.awayTeam}`
+      : item.data.title;
   const category = getCategoryLabel(item);
   const sourceLabel = getSourceLabel(item);
   const externalUrl = getExternalUrl(item);
@@ -152,7 +176,7 @@ export function DetailModal({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="detail-modal-title"
@@ -160,12 +184,16 @@ export function DetailModal({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl">
+      <div className="relative max-h-[92dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-t-3xl border border-[var(--border)] bg-[var(--surface)] pb-[env(safe-area-inset-bottom)] shadow-2xl sm:max-h-[90vh] sm:rounded-3xl sm:pb-0">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute left-1/2 top-2.5 z-30 h-1 w-10 -translate-x-1/2 rounded-full bg-white/40 sm:hidden"
+        />
         <button
           type="button"
           onClick={onClose}
           aria-label="Close details dialog"
-          className="absolute right-4 top-4 z-20 inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/55 text-white backdrop-blur-md transition-colors hover:bg-black/80"
+          className="absolute right-3.5 top-3.5 z-20 inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-black/55 text-white backdrop-blur-md transition-colors hover:bg-black/80 active:scale-[0.96] sm:right-4 sm:top-4 sm:h-10 sm:w-10"
         >
           <X className="h-4 w-4" aria-hidden={true} />
         </button>
@@ -254,7 +282,24 @@ export function DetailModal({
                     {formatRelativeTime(item.data.published_at)}
                   </span>
                 </span>
-                <span>Source: {item.data.source_name}</span>
+                <span>From {item.data.source_name}</span>
+              </>
+            )}
+
+            {item.kind === "sport" && (
+              <>
+                <span className="inline-flex items-center gap-1.5 text-[var(--text)]">
+                  <MapPin className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
+                  <span>{item.data.venue}</span>
+                </span>
+                <span className="font-mono tabular-nums">
+                  {formatDateTime(item.data.startTimeIso)}
+                </span>
+                {item.data.scoreLabel && (
+                  <span className="font-mono font-semibold tabular-nums text-[var(--accent)]">
+                    {item.data.scoreLabel}
+                  </span>
+                )}
               </>
             )}
 
@@ -281,7 +326,9 @@ export function DetailModal({
                   {item.data.address ? ` · ${item.data.address}` : ` · ${item.data.city}`}
                 </span>
                 <span className="font-mono tabular-nums">
-                  Min Bill {formatCurrency(item.data.min_bill)}
+                  {item.data.min_bill === 0
+                    ? "Free / No minimum"
+                    : `Min spend ${formatLocalCurrency(item.data.min_bill, item.data.city)}`}
                 </span>
                 <span className="font-mono tabular-nums">
                   Valid until {formatShortDate(item.data.end_date)}
@@ -291,19 +338,25 @@ export function DetailModal({
 
             <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
               <Clock className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
-              <span>Updated {formatRelativeTime(lastUpdated)}</span>
+              <span>
+                {item.kind === "sport"
+                  ? item.data.competition
+                  : `Updated ${formatRelativeTime(lastUpdated)}`}
+              </span>
             </span>
           </div>
 
           {/* Summary / Description */}
           <p className="text-sm leading-relaxed text-[var(--muted)] sm:text-[15px]">
             {item.kind === "entertainment"
-              ? item.data.synopsis || "Curated entertainment listing."
+              ? item.data.synopsis || "Featured entertainment pick on Spotin."
               : item.kind === "news"
-                ? item.data.summary || "Headline summary synced from official public source."
-                : item.kind === "promotion"
-                  ? item.data.benefit_details
-                  : `${item.data.category} gathering hosted at ${item.data.venue} in ${item.data.city}. Last checked ${formatShortDate(item.data.last_checked_at)}.`}
+                ? item.data.summary || "Headline summary from the original publisher."
+                : item.kind === "sport"
+                  ? `${item.data.competition} at ${item.data.venue}. Open the official match center below for live updates and full stats.`
+                  : item.kind === "promotion"
+                    ? item.data.benefit_details
+                    : `${item.data.category} gathering hosted at ${item.data.venue} in ${item.data.city}. Please verify timing and pricing with the venue before visiting.`}
           </p>
 
           {/* Actions */}
@@ -313,7 +366,7 @@ export function DetailModal({
                 type="button"
                 onClick={() => onAddToWatchlist(item.data.$id)}
                 disabled={isSaved}
-                className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition-all whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition-all active:scale-[0.98] whitespace-nowrap shrink-0 ${
                   isSaved
                     ? "border border-[var(--border)] bg-[var(--surface-elevated)] text-emerald-600 dark:text-emerald-300"
                     : "spotin-btn-primary"
@@ -340,7 +393,7 @@ export function DetailModal({
                   onClick={() =>
                     onUpdateVerification(item.kind, item.data.$id, "community_confirmed")
                   }
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/20 dark:text-emerald-300 whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/20 active:scale-[0.98] dark:text-emerald-300 whitespace-nowrap shrink-0"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" aria-hidden={true} />
                   <span>Confirm Active</span>
@@ -350,7 +403,7 @@ export function DetailModal({
                   onClick={() =>
                     onUpdateVerification(item.kind, item.data.$id, "expired")
                   }
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-500/20 dark:text-rose-300 whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-500/20 active:scale-[0.98] dark:text-rose-300 whitespace-nowrap shrink-0"
                 >
                   <Flag className="h-3.5 w-3.5" aria-hidden={true} />
                   <span>Report Expired</span>
@@ -363,9 +416,9 @@ export function DetailModal({
                 href={externalUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-5 py-2.5 text-sm font-semibold text-[var(--text)] transition-colors hover:border-[var(--accent)]/60 hover:text-[var(--accent)] whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-5 py-2.5 text-sm font-semibold text-[var(--text)] transition-colors hover:border-[var(--accent)]/60 hover:text-[var(--accent)] active:scale-[0.98] whitespace-nowrap shrink-0"
               >
-                <span>View Full Details on {sourceLabel}</span>
+                <span>Open on {sourceLabel}</span>
                 <ExternalLink className="h-4 w-4" aria-hidden={true} />
               </a>
             ) : null}

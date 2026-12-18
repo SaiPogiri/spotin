@@ -80,8 +80,8 @@ export function WatchlistPage({
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-[var(--muted)]">
             {user && storageMode === "appwrite"
-              ? `Synced privately to Appwrite TablesDB with owner-only permissions for ${user.email}.`
-              : "Guest Mode saves your watchlist locally on this device only (not synced across devices). Sign in for private cloud sync."}
+              ? `Saved privately to your account (${user.email}) across all your devices.`
+              : "Browsing as Guest — sign in to save your watchlist across devices."}
           </p>
         </div>
 
@@ -90,9 +90,9 @@ export function WatchlistPage({
             <button
               type="button"
               onClick={onOpenAuth}
-              className="spotin-btn-primary rounded-xl px-4 py-2.5 text-xs font-semibold whitespace-nowrap shrink-0"
+              className="spotin-btn-primary rounded-xl px-4 py-2.5 text-xs font-semibold active:scale-[0.98] whitespace-nowrap shrink-0"
             >
-              Sign in to sync
+              Sign in to save
             </button>
           )}
 
@@ -101,28 +101,28 @@ export function WatchlistPage({
               type="button"
               disabled={syncing}
               onClick={() => void handleSync()}
-              className="spotin-btn-primary inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold disabled:opacity-60 whitespace-nowrap shrink-0"
+              className="spotin-btn-primary inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold active:scale-[0.98] disabled:opacity-60 whitespace-nowrap shrink-0"
             >
               <CloudUpload className="h-4 w-4" aria-hidden={true} />
               <span>
                 {syncing
-                  ? "Syncing..."
-                  : `Sync local items to account (${pendingLocalCount})`}
+                  ? "Saving..."
+                  : `Move saved items to account (${pendingLocalCount})`}
               </span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Inline Guest / Merge Notice */}
+      {/* Inline Guest / Notice */}
       {!user ? (
         <div
           role="note"
           className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-xs text-[var(--muted)]"
         >
           <span>
-            Items below are stored locally in this browser (device-only). Create a free
-            account anytime to merge and sync them across devices.
+            Browsing as Guest — items saved here stay on this device. Sign in anytime to
+            keep them across all your devices.
           </span>
           <button
             type="button"
@@ -137,8 +137,8 @@ export function WatchlistPage({
           role="note"
           className="rounded-2xl border border-[var(--accent-secondary)]/35 bg-[var(--accent-secondary)]/10 px-4 py-3 text-xs text-indigo-800 dark:text-indigo-200"
         >
-          Cloud watchlist table is currently unavailable — changes are safely kept on
-          this device until Appwrite sync reconnects.
+          Cloud backup is temporarily unavailable — your changes are safely saved on this
+          device for now.
         </div>
       ) : null}
 

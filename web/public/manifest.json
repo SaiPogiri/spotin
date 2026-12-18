@@ -1,0 +1,21 @@
+{
+  "id": "/",
+  "name": "Spotin — Entertainment & Local Discovery",
+  "short_name": "Spotin",
+  "description": "Discover movies, shows, live sports, upcoming releases, and verified local events and offers.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#07090F",
+  "background_color": "#07090F",
+  "categories": ["entertainment", "lifestyle", "sports"],
+  "icons": [
+    {
+      "src": "/spotin-logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

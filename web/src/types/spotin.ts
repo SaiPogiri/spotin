@@ -8,7 +8,8 @@ export type SpotinRoute =
   | "sports"
   | "communities"
   | "watchlist"
-  | "profile";
+  | "profile"
+  | "legal";
 
 export type ThemeMode = "dark" | "light";
 
@@ -183,7 +184,7 @@ export interface SportsFixture {
   competition: string;
   homeTeam: string;
   awayTeam: string;
-  status: "live" | "scheduled" | "upcoming";
+  status: "live" | "scheduled" | "upcoming" | "completed";
   scoreLabel?: string;
   startTimeIso: string;
   venue: string;

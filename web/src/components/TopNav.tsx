@@ -49,10 +49,10 @@ const PRIMARY_TABS: ReadonlyArray<NavItem> = [
 ];
 
 const MOBILE_BOTTOM_TABS: ReadonlyArray<NavItem> = [
-  PRIMARY_TABS[0]!,
-  PRIMARY_TABS[1]!,
-  PRIMARY_TABS[2]!,
-  PRIMARY_TABS[6]!,
+  { id: "home", label: "Home", shortLabel: "Home", Icon: Home },
+  { id: "entertainment", label: "Entertainment", shortLabel: "Watch", Icon: Film },
+  { id: "explore", label: "Explore Nearby", shortLabel: "Nearby", Icon: Compass },
+  { id: "calendar", label: "Calendar", shortLabel: "Calendar", Icon: Calendar },
 ];
 
 export function TopNav({
@@ -69,6 +69,15 @@ export function TopNav({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setDrawerOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [drawerOpen]);
 
   useEffect(() => {
     if (!accountMenuOpen) return;
@@ -99,8 +108,8 @@ export function TopNav({
 
   return (
     <>
-      <header className="spotin-glass sticky top-0 z-50 border-b border-[var(--border)]">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:gap-8">
+      <header className="spotin-glass sticky top-0 z-50 border-b border-[var(--border)] pt-[env(safe-area-inset-top)]">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-3.5 py-2.5 sm:gap-4 sm:px-6 sm:py-3 lg:gap-8">
           <button
             type="button"
             onClick={() => handleSelectRoute("home")}
@@ -239,7 +248,7 @@ export function TopNav({
               onClick={() => setDrawerOpen((prev) => !prev)}
               aria-label={drawerOpen ? "Close menu" : "Open menu"}
               aria-expanded={drawerOpen}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] xl:hidden shrink-0"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] active:scale-[0.97] xl:hidden shrink-0"
             >
               {drawerOpen ? (
                 <X className="h-[18px] w-[18px]" aria-hidden={true} />
@@ -251,7 +260,13 @@ export function TopNav({
         </div>
 
         {drawerOpen && (
-          <div className="border-t border-[var(--border)] bg-[var(--surface)] px-4 py-4 xl:hidden">
+          <>
+            <div
+              aria-hidden="true"
+              onClick={() => setDrawerOpen(false)}
+              className="fixed inset-x-0 bottom-0 top-[64px] z-40 bg-black/45 backdrop-blur-[2px] xl:hidden"
+            />
+            <div className="relative z-50 max-h-[calc(100dvh-68px-env(safe-area-inset-top))] overflow-y-auto border-t border-[var(--border)] bg-[var(--surface)] px-4 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl xl:hidden">
             <nav aria-label="Mobile drawer navigation" className="grid gap-1">
               {PRIMARY_TABS.map((tab) => {
                 const isActive = activeRoute === tab.id;
@@ -262,7 +277,7 @@ export function TopNav({
                     type="button"
                     onClick={() => handleSelectRoute(tab.id)}
                     aria-current={isActive ? "page" : undefined}
-                    className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors ${
+                    className={`flex min-h-[44px] items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors active:scale-[0.99] ${
                       isActive
                         ? "bg-[var(--accent)]/12 text-[var(--accent)]"
                         : "text-[var(--text)] hover:bg-[var(--surface-elevated)]"
@@ -313,7 +328,7 @@ export function TopNav({
                   className="flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-elevated)]"
                 >
                   <User className="h-4 w-4 text-[var(--accent)]" aria-hidden={true} />
-                  <span>Guest (Sign in to sync)</span>
+                  <span>Sign in to save across devices</span>
                 </button>
               )}
 
@@ -323,19 +338,20 @@ export function TopNav({
                   setDrawerOpen(false);
                   onOpenInstall();
                 }}
-                className="spotin-btn-primary mt-2 inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold"
+                className="spotin-btn-primary mt-2 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold active:scale-[0.98]"
               >
                 <Download className="h-4 w-4" aria-hidden={true} />
-                <span>Install Android App</span>
+                <span>Install Mobile App</span>
               </button>
             </nav>
-          </div>
+            </div>
+          </>
         )}
       </header>
 
       <nav
         aria-label="Mobile quick navigation"
-        className="spotin-glass fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-[var(--border)] px-2 pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="spotin-glass fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-[var(--border)] px-1 pb-[max(0.4rem,env(safe-area-inset-bottom))] md:hidden"
       >
         {MOBILE_BOTTOM_TABS.map((tab) => {
           const isActive = activeRoute === tab.id;
@@ -346,12 +362,18 @@ export function TopNav({
               type="button"
               onClick={() => handleSelectRoute(tab.id)}
               aria-current={isActive ? "page" : undefined}
-              className={`flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium transition-colors ${
+              className={`relative flex min-h-[54px] flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium transition-all active:scale-[0.96] ${
                 isActive ? "text-[var(--accent)]" : "text-[var(--muted)]"
               }`}
             >
-              <Icon className="h-4 w-4" aria-hidden={true} />
-              <span>{tab.shortLabel}</span>
+              {isActive && (
+                <span
+                  aria-hidden="true"
+                  className="spotin-accent-bar absolute top-0 h-[2px] w-7 rounded-full"
+                />
+              )}
+              <Icon className="h-[19px] w-[19px]" aria-hidden={true} />
+              <span className="truncate">{tab.shortLabel}</span>
             </button>
           );
         })}
@@ -360,14 +382,20 @@ export function TopNav({
           type="button"
           onClick={() => (user ? handleSelectRoute("profile") : onOpenAuth())}
           aria-current={activeRoute === "profile" ? "page" : undefined}
-          className={`flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium transition-colors ${
+          className={`relative flex min-h-[54px] flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium transition-all active:scale-[0.96] ${
             activeRoute === "profile"
               ? "text-[var(--accent)]"
               : "text-[var(--muted)]"
           }`}
         >
-          <User className="h-4 w-4" aria-hidden={true} />
-          <span>{user ? "Me" : "Guest"}</span>
+          {activeRoute === "profile" && (
+            <span
+              aria-hidden="true"
+              className="spotin-accent-bar absolute top-0 h-[2px] w-7 rounded-full"
+            />
+          )}
+          <User className="h-[19px] w-[19px]" aria-hidden={true} />
+          <span className="truncate">Profile</span>
         </button>
       </nav>
     </>

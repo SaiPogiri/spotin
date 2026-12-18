@@ -13,6 +13,7 @@ import { CommunitiesPage } from "./pages/Communities";
 import { EntertainmentPage } from "./pages/EntertainmentPage";
 import { ExploreNearbyPage } from "./pages/ExploreNearbyPage";
 import { HomePage } from "./pages/HomePage";
+import { LegalPage } from "./pages/Legal";
 import { ProfilePage } from "./pages/ProfilePage";
 import { SportsPage } from "./pages/Sports";
 import { WatchlistPage } from "./pages/WatchlistPage";
@@ -43,6 +44,7 @@ const ROUTE_PATHS: Record<SpotinRoute, string> = {
   communities: "/communities",
   watchlist: "/watchlist",
   profile: "/profile",
+  legal: "/legal",
 };
 
 function parseInitialRoute(): SpotinRoute {
@@ -54,6 +56,9 @@ function parseInitialRoute(): SpotinRoute {
   if (path.startsWith("/communities")) return "communities";
   if (path.startsWith("/watchlist")) return "watchlist";
   if (path.startsWith("/profile")) return "profile";
+  if (path.startsWith("/legal") || path.startsWith("/privacy") || path.startsWith("/terms")) {
+    return "legal";
+  }
   return "home";
 }
 
@@ -171,8 +176,8 @@ export function App() {
       const mode = await watchlistState.addItem(itemId);
       showToast(
         mode === "appwrite"
-          ? "Saved to your private Appwrite watchlist."
-          : "Saved locally on this device (Guest Mode)."
+          ? "Saved to your watchlist."
+          : "Saved on this device (Guest Mode)."
       );
     } catch {
       showToast("Could not save to watchlist. Please try again.");
@@ -203,7 +208,7 @@ export function App() {
     const count = await watchlistState.syncLocalToAccount();
     showToast(
       count > 0
-        ? `Synced ${count} local item${count === 1 ? "" : "s"} to your account.`
+        ? `Moved ${count} saved item${count === 1 ? "" : "s"} to your account.`
         : "Your watchlist is already up to date."
     );
   };
@@ -232,8 +237,8 @@ export function App() {
     }
     showToast(
       result.savedTo === "appwrite"
-        ? "Discovery submitted to Appwrite as Community Reported."
-        : "Saved locally for this session as Community Reported."
+        ? "Thanks! Your discovery was shared as Community Reported."
+        : "Saved for this session as Community Reported."
     );
   };
 
@@ -301,7 +306,7 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)] pb-16 md:pb-0">
+    <div className="min-h-[100dvh] flex flex-col bg-[var(--bg)] text-[var(--text)] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
       <TopNav
         activeRoute={activeRoute}
         onNavigate={navigate}
@@ -320,7 +325,7 @@ export function App() {
         </div>
       )}
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-3.5 py-5 sm:px-6 sm:py-10">
         {activeRoute === "home" && (
           <HomePage
             entertainment={entertainment}
@@ -340,6 +345,7 @@ export function App() {
         {activeRoute === "entertainment" && (
           <EntertainmentPage
             items={entertainment}
+            newsFeed={newsFeed}
             watchlist={watchlistState.items}
             loading={loadingCatalog}
             isFallback={fallbackFlags.entertainment}
@@ -407,7 +413,12 @@ export function App() {
             onSignUp={handleSignUp}
             onSignOut={handleSignOut}
             onOpenInstall={() => setInstallModalOpen(true)}
+            onOpenLegal={() => navigate("legal")}
           />
+        )}
+
+        {activeRoute === "legal" && (
+          <LegalPage onBack={() => navigate("home")} />
         )}
       </main>
 
@@ -415,6 +426,7 @@ export function App() {
         open={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
         onSuccess={(msg) => showToast(msg)}
+        onOpenLegal={() => navigate("legal")}
       />
 
       <DetailModal
@@ -440,7 +452,7 @@ export function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 right-4 z-40 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-4 py-2.5 text-xs font-medium text-[var(--text)] shadow-xl md:bottom-5 md:right-5"
+          className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] left-4 right-4 z-40 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-4 py-2.5 text-center text-xs font-medium text-[var(--text)] shadow-xl sm:left-auto sm:right-5 sm:w-auto sm:text-left md:bottom-5"
         >
           {actionFeedback}
         </div>
@@ -501,6 +513,13 @@ export function App() {
               </button>
               <button
                 type="button"
+                onClick={() => navigate("legal")}
+                className="transition-colors hover:text-[var(--text)]"
+              >
+                Terms &amp; Privacy
+              </button>
+              <button
+                type="button"
                 onClick={() => setInstallModalOpen(true)}
                 className="inline-flex items-center gap-1.5 text-[var(--accent)] transition-opacity hover:opacity-85"
               >
@@ -512,7 +531,7 @@ export function App() {
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-4 text-[11px] text-[var(--muted)]">
             <p>
-              Data credited to{" "}
+              Credits:{" "}
               <a
                 href="https://www.tvmaze.com/"
                 target="_blank"
@@ -530,9 +549,18 @@ export function App() {
               >
                 AniList
               </a>
-              , and verified public RSS sources (Variety, The Hollywood Reporter, Deadline, IndieWire, What&apos;s on Netflix, FirstShowing, Collider, /Film, TheWrap, TVLine, TV Insider, Decider, The Playlist, ComingSoon, Dark Horizons, Roger Ebert, Screen Rant, MyAnimeList, Crunchyroll News, Anime Corner, Anime UK News, CBR, The A.V. Club, ComicBook, IGN).
+              , and official entertainment publishers (Variety, Deadline, The Hollywood Reporter, IndieWire, FirstShowing, Collider, Screen Rant, MyAnimeList, Crunchyroll News, Anime News Network, and more).
             </p>
-            <p>Synced every 2 hours with automatic expiry pruning. No unauthorized streams or scraped content.</p>
+            <p>
+              Updated regularly. No unauthorized streams.{" "}
+              <button
+                type="button"
+                onClick={() => navigate("legal")}
+                className="font-medium text-[var(--text)] underline underline-offset-2 hover:text-[var(--accent)]"
+              >
+                Terms &amp; Privacy
+              </button>
+            </p>
           </div>
         </div>
       </footer>

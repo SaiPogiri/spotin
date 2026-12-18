@@ -46,6 +46,8 @@
     font-family: var(--font-sans);
     background-color: var(--bg);
     color: var(--text);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
     transition: background-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
       color 200ms cubic-bezier(0.16, 1, 0.3, 1);
   }
@@ -57,18 +59,32 @@
       radial-gradient(ellipse 55% 35% at 88% 8%, color-mix(in srgb, var(--accent-secondary) 8%, transparent), transparent 70%);
     background-attachment: fixed;
     color: var(--text);
-    overflow-x: hidden;
+    overflow-x: clip;
+    overscroll-behavior-y: contain;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  @media (max-width: 768px) {
+    body {
+      background-attachment: scroll;
+    }
+
+    input,
+    select,
+    textarea {
+      font-size: 16px;
+    }
   }
 
   h1,
   h2,
   h3 {
     text-wrap: balance;
-    scroll-margin-top: 80px;
+    scroll-margin-top: 84px;
   }
 
   section {
-    scroll-margin-top: 80px;
+    scroll-margin-top: 84px;
   }
 
   button,
@@ -77,6 +93,7 @@
   input,
   textarea {
     outline-color: var(--accent);
+    touch-action: manipulation;
   }
 }
 
@@ -161,6 +178,27 @@
 .spotin-logo-halo {
   animation: spotin-halo-pulse 3.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
   transform-origin: center;
+}
+
+.momentum-scroll {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+
+@keyframes spotin-live-pulse {
+  0%,
+  100% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(1.22);
+  }
+}
+
+.spotin-live-dot {
+  animation: spotin-live-pulse 1.8s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { LogOut, Shield, Smartphone, UserCheck } from "lucide-react";
-import { APPWRITE_CONFIG, isAppwriteConfigured } from "../lib/appwrite";
+import { FileText, LogOut, Shield, Smartphone, UserCheck } from "lucide-react";
+import { isAppwriteConfigured } from "../lib/appwrite";
 import { ANDROID_APP_RELEASE } from "../lib/appConfig";
 import type { AuthUser } from "../types/spotin";
 
@@ -11,6 +11,7 @@ interface ProfilePageProps {
   onSignUp: (name: string, email: string, password: string) => Promise<void>;
   onSignOut: () => Promise<void>;
   onOpenInstall: () => void;
+  onOpenLegal?: () => void;
 }
 
 export function ProfilePage({
@@ -20,6 +21,7 @@ export function ProfilePage({
   onSignUp,
   onSignOut,
   onOpenInstall,
+  onOpenLegal,
 }: ProfilePageProps) {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [name, setName] = useState("");
@@ -41,7 +43,7 @@ export function ProfilePage({
       setPassword("");
     } catch {
       setErrorMessage(
-        "Unable to complete authentication. Verify your credentials and try again."
+        "Unable to sign in right now. Please check your details and try again."
       );
     } finally {
       setSubmitting(false);
@@ -55,11 +57,10 @@ export function ProfilePage({
           Account &amp; Privacy
         </p>
         <h1 className="mt-1.5 font-display text-3xl font-bold tracking-tight text-[var(--text)] sm:text-4xl">
-          Profile &amp; Session
+          Profile
         </h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--muted)]">
-          Browse freely in read-only Guest Mode, or sign in with your Appwrite account
-          to persist watchlist items under owner-only row permissions.
+          Browsing as Guest — sign in to save your watchlist and favourites across devices.
         </p>
       </div>
 
@@ -71,7 +72,7 @@ export function ProfilePage({
                 <div>
                   <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-300">
                     <UserCheck className="h-4 w-4" aria-hidden={true} />
-                    <span>Authenticated Appwrite Session</span>
+                    <span>Signed In</span>
                   </p>
                   <h2 className="mt-2 font-display text-2xl font-bold text-[var(--text)]">
                     {user.name || "Spotin Member"}
@@ -82,7 +83,7 @@ export function ProfilePage({
                 <button
                   type="button"
                   onClick={() => void onSignOut()}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-4 py-2 text-xs font-semibold text-[var(--text)] transition-colors hover:border-[var(--accent)]/60 whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-4 py-2 text-xs font-semibold text-[var(--text)] transition-colors hover:border-[var(--accent)]/60 active:scale-[0.98] whitespace-nowrap shrink-0"
                 >
                   <LogOut className="h-3.5 w-3.5" aria-hidden={true} />
                   <span>Sign Out</span>
@@ -91,13 +92,13 @@ export function ProfilePage({
 
               <dl className="grid grid-cols-1 gap-4 border-t border-[var(--border)] pt-5 sm:grid-cols-2">
                 <div>
-                  <dt className="text-xs text-[var(--muted)]">User Identifier</dt>
-                  <dd className="mt-1 break-all font-mono text-xs text-[var(--text)]">
-                    {user.$id}
+                  <dt className="text-xs text-[var(--muted)]">Account Status</dt>
+                  <dd className="mt-1 text-sm font-semibold text-[var(--text)]">
+                    Private &amp; saved across devices
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-[var(--muted)]">Saved Watchlist Rows</dt>
+                  <dt className="text-xs text-[var(--muted)]">Saved Watchlist Items</dt>
                   <dd className="mt-1 font-mono text-xl font-semibold tabular-nums text-[var(--text)]">
                     {watchlistCount}
                   </dd>
@@ -112,7 +113,7 @@ export function ProfilePage({
                     {mode === "signin" ? "Sign In" : "Create Account"}
                   </h2>
                   <p className="mt-1 text-xs text-[var(--muted)]">
-                    Guest Mode active ({watchlistCount} session watchlist items).
+                    Guest Mode active ({watchlistCount} saved on this device).
                   </p>
                 </div>
 
@@ -150,15 +151,8 @@ export function ProfilePage({
 
               {!isAppwriteConfigured ? (
                 <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-4 text-sm text-[var(--muted)]">
-                  Appwrite authentication activates automatically when{" "}
-                  <span className="font-mono text-xs text-[var(--text)]">
-                    VITE_APPWRITE_ENDPOINT
-                  </span>{" "}
-                  and{" "}
-                  <span className="font-mono text-xs text-[var(--text)]">
-                    VITE_APPWRITE_PROJECT_ID
-                  </span>{" "}
-                  are configured. All Guest Mode browsing remains available.
+                  Account sign-in is temporarily unavailable right now. You can continue
+                  browsing all movies, shows, anime, sports, and local picks freely as a guest.
                 </div>
               ) : (
                 <form onSubmit={handleSubmit} className="space-y-4">
@@ -229,10 +223,10 @@ export function ProfilePage({
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="spotin-btn-primary rounded-xl px-5 py-2.5 text-sm font-semibold disabled:opacity-60"
+                    className="spotin-btn-primary rounded-xl px-5 py-2.5 text-sm font-semibold active:scale-[0.98] disabled:opacity-60"
                   >
                     {submitting
-                      ? "Connecting..."
+                      ? "Please wait..."
                       : mode === "signin"
                         ? "Sign In"
                         : "Create Account"}
@@ -247,40 +241,49 @@ export function ProfilePage({
           <div className="spotin-card rounded-2xl p-6">
             <div className="flex items-center gap-2 text-xs font-semibold text-[var(--accent)]">
               <Shield className="h-4 w-4" aria-hidden={true} />
-              <span>Security &amp; Privacy Boundary</span>
+              <span>Privacy &amp; Safety</span>
             </div>
             <h2 className="mt-2 font-display text-xl font-semibold text-[var(--text)]">
-              Zero Secrets Client Model
+              Built for Your Privacy
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-[var(--muted)]">
-              Only public Appwrite identifiers are exposed to the browser. External
-              links enforce HTTPS-only validation and safe tab isolation.
+              Your watchlist stays private to you, your location is never requested
+              automatically, and external links open safely in a new tab.
             </p>
 
             <dl className="mt-5 space-y-3 border-t border-[var(--border)] pt-4 text-xs">
               <div className="flex items-center justify-between gap-4">
-                <dt className="text-[var(--muted)]">Database ID</dt>
-                <dd className="font-mono text-[var(--text)]">
-                  {APPWRITE_CONFIG.databaseId || "spotin_db"}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-4">
-                <dt className="text-[var(--muted)]">Watchlist Security</dt>
+                <dt className="text-[var(--muted)]">Watchlist Privacy</dt>
                 <dd className="font-medium text-emerald-600 dark:text-emerald-300">
-                  Owner-only RLS
+                  Only visible to you
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-4">
-                <dt className="text-[var(--muted)]">Browser Storage</dt>
-                <dd className="font-medium text-[var(--text)]">Theme &amp; guest watchlist</dd>
+                <dt className="text-[var(--muted)]">Location Sharing</dt>
+                <dd className="font-medium text-[var(--text)]">Optional, session only</dd>
               </div>
               <div className="flex items-center justify-between gap-4">
-                <dt className="text-[var(--muted)]">Connection Mode</dt>
+                <dt className="text-[var(--muted)]">Device Storage</dt>
+                <dd className="font-medium text-[var(--text)]">Theme &amp; guest list</dd>
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <dt className="text-[var(--muted)]">Account Mode</dt>
                 <dd className="font-medium text-[var(--text)]">
-                  {isAppwriteConfigured ? "Appwrite TablesDB" : "Guest Preview"}
+                  {user ? "Signed in" : "Guest"}
                 </dd>
               </div>
             </dl>
+
+            {onOpenLegal && (
+              <button
+                type="button"
+                onClick={onOpenLegal}
+                className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)] hover:underline underline-offset-2"
+              >
+                <FileText className="h-3.5 w-3.5" aria-hidden={true} />
+                <span>Read Terms &amp; Privacy Policy</span>
+              </button>
+            )}
           </div>
 
           <div className="spotin-card rounded-2xl p-6">
@@ -290,19 +293,19 @@ export function ProfilePage({
             </div>
             <h3 className="mt-2 font-display text-lg font-semibold text-[var(--text)]">
               {ANDROID_APP_RELEASE.isAvailable
-                ? "Direct APK Available"
-                : "Direct APK Coming Soon"}
+                ? "Android App Available"
+                : "Android App Coming Soon"}
             </h3>
             <p className="mt-1.5 text-xs leading-relaxed text-[var(--muted)]">
-              Install Spotin directly on Android with published version details and
-              SHA-256 verification checksum.
+              Install Spotin on your Android phone in a few simple steps with a quick
+              security check.
             </p>
             <button
               type="button"
               onClick={onOpenInstall}
-              className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-4 py-2 text-xs font-semibold text-[var(--text)] transition-colors hover:border-[var(--accent)]/60"
+              className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-4 py-2 text-xs font-semibold text-[var(--text)] transition-colors hover:border-[var(--accent)]/60 active:scale-[0.98]"
             >
-              Open Install Details
+              Get Android App
             </button>
           </div>
         </aside>

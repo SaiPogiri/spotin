@@ -358,7 +358,7 @@ export function CommunitiesPage({ user, onOpenAuth, onNotify }: CommunitiesProps
           };
           setPosts((prev) => [newPost, ...prev]);
           setStorageMode("appwrite");
-          onNotify?.("Post published to Appwrite Communities.");
+          onNotify?.("Discussion posted!");
         } catch {
           const localPost: CommunityPost = {
             id: `local_${Date.now()}`,
@@ -374,7 +374,7 @@ export function CommunitiesPage({ user, onOpenAuth, onNotify }: CommunitiesProps
           };
           setPosts((prev) => [localPost, ...prev]);
           setStorageMode("preview");
-          onNotify?.("Posts table unavailable — published in local preview.");
+          onNotify?.("Posted for this session.");
         }
       } else {
         const localPost: CommunityPost = {
@@ -390,7 +390,7 @@ export function CommunitiesPage({ user, onOpenAuth, onNotify }: CommunitiesProps
           comments: [],
         };
         setPosts((prev) => [localPost, ...prev]);
-        onNotify?.("Published in local preview mode.");
+        onNotify?.("Posted for this session.");
       }
 
       setComposerTitle("");
@@ -441,10 +441,10 @@ export function CommunitiesPage({ user, onOpenAuth, onNotify }: CommunitiesProps
           )}
           <span className="font-mono tabular-nums">
             {storageMode === "appwrite"
-              ? "Synced via Appwrite"
+              ? "Live updates"
               : loadingRemote
-                ? "Checking live feed..."
-                : "Showing curated preview"}
+                ? "Refreshing..."
+                : "Featured picks for you"}
           </span>
         </div>
       </div>
@@ -806,7 +806,7 @@ export function CommunitiesPage({ user, onOpenAuth, onNotify }: CommunitiesProps
       {/* Report Modal */}
       {reportingPost && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[60] flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="report-modal-title"
@@ -814,12 +814,16 @@ export function CommunitiesPage({ user, onOpenAuth, onNotify }: CommunitiesProps
             if (event.target === event.currentTarget) setReportingPost(null);
           }}
         >
-          <div className="relative w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-2xl">
+          <div className="relative max-h-[92dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-3xl border border-[var(--border)] bg-[var(--surface)] p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-2xl sm:p-6">
+            <div
+              aria-hidden="true"
+              className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--border)] sm:hidden"
+            />
             <button
               type="button"
               onClick={() => setReportingPost(null)}
               aria-label="Close report dialog"
-              className="absolute right-4 top-4 inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] hover:text-[var(--text)]"
+              className="absolute right-3.5 top-3.5 inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] hover:text-[var(--text)] active:scale-[0.96] sm:right-4 sm:top-4 sm:h-9 sm:w-9"
             >
               <X className="h-4 w-4" aria-hidden={true} />
             </button>

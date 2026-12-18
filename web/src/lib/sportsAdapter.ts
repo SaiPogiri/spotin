@@ -1,128 +1,355 @@
+import { isSafeHttpsUrl } from "./url";
 import type { SportsFixture } from "../types/spotin";
-
-const hoursFromNowIso = (hours: number) =>
-  new Date(Date.now() + hours * 3_600_000).toISOString();
-
-/**
- * Curated fixture preview rows with official source links.
- * Swap `fetchSportsFixtures()` to call a permitted sports API later
- * without changing `Sports.tsx`.
- */
-export const CURATED_SPORTS_FIXTURES: ReadonlyArray<SportsFixture> = [
-  {
-    id: "fix_cric_1",
-    sport: "Cricket",
-    competition: "International T20 Series · 2nd Match",
-    homeTeam: "India",
-    awayTeam: "Australia",
-    status: "live",
-    scoreLabel: "IND 142/3 (15.4 ov)",
-    startTimeIso: hoursFromNowIso(-1.5),
-    venue: "ACA-VDCA Stadium, Visakhapatnam",
-    sourceName: "ESPNcricinfo",
-    sourceUrl: "https://www.espncricinfo.com/live-cricket-score",
-  },
-  {
-    id: "fix_cric_2",
-    sport: "Cricket",
-    competition: "Domestic T20 Trophy · Quarterfinal",
-    homeTeam: "Hyderabad XI",
-    awayTeam: "Bengaluru Challengers",
-    status: "scheduled",
-    startTimeIso: hoursFromNowIso(6),
-    venue: "Rajiv Gandhi Intl Stadium, Hyderabad",
-    sourceName: "BCCI",
-    sourceUrl: "https://www.bcci.tv/",
-  },
-  {
-    id: "fix_foot_1",
-    sport: "Football",
-    competition: "Premier League · Matchweek 17",
-    homeTeam: "Arsenal",
-    awayTeam: "Liverpool",
-    status: "scheduled",
-    startTimeIso: hoursFromNowIso(4.5),
-    venue: "Emirates Stadium, London",
-    sourceName: "Premier League",
-    sourceUrl: "https://www.premierleague.com/fixtures",
-  },
-  {
-    id: "fix_foot_2",
-    sport: "Football",
-    competition: "UEFA Champions League · League Phase",
-    homeTeam: "Real Madrid",
-    awayTeam: "AC Milan",
-    status: "upcoming",
-    startTimeIso: hoursFromNowIso(28),
-    venue: "Santiago Bernabéu, Madrid",
-    sourceName: "UEFA",
-    sourceUrl: "https://www.uefa.com/uefachampionsleague/",
-  },
-  {
-    id: "fix_f1_1",
-    sport: "F1 / Motorsport",
-    competition: "Formula 1 · Qualifying Session",
-    homeTeam: "20-Car Grid",
-    awayTeam: "Q1–Q3 Shootout",
-    status: "scheduled",
-    startTimeIso: hoursFromNowIso(19),
-    venue: "Grand Prix Circuit (Track Time)",
-    sourceName: "Formula 1",
-    sourceUrl: "https://www.formula1.com/en/racing/2026",
-  },
-  {
-    id: "fix_f1_2",
-    sport: "F1 / Motorsport",
-    competition: "MotoGP · Sprint Race",
-    homeTeam: "Premier Class",
-    awayTeam: "12 Laps",
-    status: "upcoming",
-    startTimeIso: hoursFromNowIso(42),
-    venue: "International Circuit",
-    sourceName: "MotoGP",
-    sourceUrl: "https://www.motogp.com/en/calendar",
-  },
-  {
-    id: "fix_esp_1",
-    sport: "Esports",
-    competition: "VCT Pacific · Upper Bracket Final",
-    homeTeam: "Paper Rex",
-    awayTeam: "DRX",
-    status: "live",
-    scoreLabel: "Map 2 · 9–7",
-    startTimeIso: hoursFromNowIso(-0.5),
-    venue: "COEX Artium, Seoul (Broadcast)",
-    sourceName: "Valorant Esports",
-    sourceUrl: "https://valorantesports.com/",
-  },
-  {
-    id: "fix_esp_2",
-    sport: "Esports",
-    competition: "CS2 Major · Playoff Quarterfinal",
-    homeTeam: "Natus Vincere",
-    awayTeam: "Team Vitality",
-    status: "upcoming",
-    startTimeIso: hoursFromNowIso(31),
-    venue: "Arena LAN Stage",
-    sourceName: "HLTV",
-    sourceUrl: "https://www.hltv.org/matches",
-  },
-];
 
 export interface SportsAdapterResult {
   fixtures: SportsFixture[];
-  mode: "preview" | "live";
+  mode: "live" | "unavailable";
   providerLabel: string;
+  fetchedAtIso: string;
 }
 
-/**
- * Placeholder adapter for future permitted sports APIs.
- * Currently returns curated preview rows with official source links.
- */
-export async function fetchSportsFixtures(): Promise<SportsAdapterResult> {
-  return {
-    fixtures: [...CURATED_SPORTS_FIXTURES],
-    mode: "preview",
-    providerLabel: "Curated fixture preview (ready for permitted sports API)",
+export const ESPORTS_OFFICIAL_HUBS: ReadonlyArray<{
+  id: string;
+  name: string;
+  subtitle: string;
+  url: string;
+}> = [
+  {
+    id: "vct",
+    name: "VALORANT Esports",
+    subtitle: "Official VCT schedules & brackets",
+    url: "https://valorantesports.com/schedule",
+  },
+  {
+    id: "hltv",
+    name: "HLTV (CS2)",
+    subtitle: "Live Counter-Strike 2 match calendar",
+    url: "https://www.hltv.org/matches",
+  },
+  {
+    id: "lol",
+    name: "LoL Esports",
+    subtitle: "League of Legends global fixtures",
+    url: "https://lolesports.com/schedule",
+  },
+];
+
+// Kept empty so no fake live matches are ever shown when offline.
+export const CURATED_SPORTS_FIXTURES: ReadonlyArray<SportsFixture> = [];
+
+const CACHE_TTL_MS = 120_000;
+let cachedResult: { timestamp: number; result: SportsAdapterResult } | null = null;
+
+function safeUrl(raw: unknown, fallback: string): string {
+  if (typeof raw === "string" && isSafeHttpsUrl(raw.trim())) {
+    return raw.trim();
+  }
+  return fallback;
+}
+
+function mapStateToStatus(
+  stateRaw: unknown,
+  dateIso: string
+): SportsFixture["status"] {
+  const state = typeof stateRaw === "string" ? stateRaw.toLowerCase() : "";
+  if (state === "in") return "live";
+  if (state === "post") return "completed";
+  const timeMs = new Date(dateIso).getTime();
+  if (Number.isFinite(timeMs)) {
+    const diffHours = (timeMs - Date.now()) / 3_600_000;
+    if (diffHours <= 24 && diffHours >= -6) return "scheduled";
+  }
+  return "upcoming";
+}
+
+interface EspnCricketCompetitor {
+  name?: string;
+  shortDisplayName?: string;
+  displayName?: string;
+  score?: string;
+}
+
+interface EspnCricketEvent {
+  id?: string;
+  name?: string;
+  date?: string;
+  status?: string;
+  summary?: string;
+  link?: string;
+  location?: string;
+  competitors?: EspnCricketCompetitor[];
+}
+
+interface EspnCricketLeague {
+  name?: string;
+  shortName?: string;
+  events?: EspnCricketEvent[];
+}
+
+async function fetchCricketFixtures(): Promise<SportsFixture[]> {
+  try {
+    const res = await fetch(
+      "https://site.web.api.espn.com/apis/personalized/v2/scoreboard/header?sport=cricket",
+      { signal: AbortSignal.timeout(8000) }
+    );
+    if (!res.ok) return [];
+    const json = (await res.json()) as {
+      sports?: Array<{ leagues?: EspnCricketLeague[] }>;
+    };
+    const leagues = json.sports?.[0]?.leagues ?? [];
+    const fixtures: SportsFixture[] = [];
+
+    for (const league of leagues) {
+      if (fixtures.length >= 10) break;
+      const ev = league.events?.[0];
+      if (!ev?.id || !ev.date) continue;
+      const comps = ev.competitors ?? [];
+      if (comps.length < 2) continue;
+
+      const homeComp = comps[0];
+      const awayComp = comps[1];
+      if (!homeComp || !awayComp) continue;
+
+      const homeName =
+        homeComp.displayName || homeComp.name || homeComp.shortDisplayName || "Team A";
+      const awayName =
+        awayComp.displayName || awayComp.name || awayComp.shortDisplayName || "Team B";
+      const scoreParts = comps
+        .slice(0, 2)
+        .filter((c) => c.score && c.score.trim().length > 0)
+        .map((c) => `${c.shortDisplayName || c.name}: ${c.score}`);
+      const status = mapStateToStatus(ev.status, ev.date);
+      const summary = ev.summary?.trim();
+      const scoreLabel =
+        scoreParts.length > 0
+          ? `${summary ? `${summary} · ` : ""}${scoreParts.join("  |  ")}`
+          : summary || undefined;
+
+      fixtures.push({
+        id: `cric_${ev.id}`,
+        sport: "Cricket",
+        competition: league.shortName || league.name || "Cricket",
+        homeTeam: homeName,
+        awayTeam: awayName,
+        status,
+        scoreLabel,
+        startTimeIso: ev.date,
+        venue: ev.location || "Match Venue",
+        sourceName: "ESPNcricinfo",
+        sourceUrl: safeUrl(ev.link, "https://www.espncricinfo.com/live-cricket-score"),
+      });
+    }
+
+    return fixtures;
+  } catch {
+    return [];
+  }
+}
+
+interface EspnSoccerCompetitor {
+  homeAway?: string;
+  score?: string;
+  team?: {
+    shortDisplayName?: string;
+    displayName?: string;
   };
+}
+
+interface EspnSoccerEvent {
+  id?: string;
+  date?: string;
+  status?: {
+    type?: {
+      state?: string;
+      shortDetail?: string;
+    };
+  };
+  links?: Array<{ href?: string }>;
+  competitions?: Array<{
+    venue?: { fullName?: string };
+    competitors?: EspnSoccerCompetitor[];
+  }>;
+}
+
+async function fetchSoccerLeagueFixtures(
+  leagueSlug: string,
+  leagueLabel: string,
+  fallbackUrl: string,
+  maxItems: number
+): Promise<SportsFixture[]> {
+  try {
+    const res = await fetch(
+      `https://site.api.espn.com/apis/site/v2/sports/soccer/${leagueSlug}/scoreboard`,
+      { signal: AbortSignal.timeout(8000) }
+    );
+    if (!res.ok) return [];
+    const json = (await res.json()) as { events?: EspnSoccerEvent[] };
+    const events = json.events ?? [];
+    const fixtures: SportsFixture[] = [];
+
+    for (const ev of events) {
+      if (fixtures.length >= maxItems) break;
+      const comp = ev.competitions?.[0];
+      const comps = comp?.competitors ?? [];
+      if (!ev.id || !ev.date || comps.length < 2) continue;
+
+      const home = comps.find((c) => c.homeAway === "home") ?? comps[0];
+      const away = comps.find((c) => c.homeAway === "away") ?? comps[1];
+      if (!home || !away) continue;
+      const homeName = home.team?.shortDisplayName || home.team?.displayName || "Home";
+      const awayName = away.team?.shortDisplayName || away.team?.displayName || "Away";
+      const state = ev.status?.type?.state;
+      const status = mapStateToStatus(state, ev.date);
+      const detail = ev.status?.type?.shortDetail?.trim();
+
+      let scoreLabel: string | undefined;
+      if (status === "live" || status === "completed") {
+        const hScore = home.score ?? "0";
+        const aScore = away.score ?? "0";
+        scoreLabel = `${homeName} ${hScore} – ${aScore} ${awayName}${detail ? ` (${detail})` : ""}`;
+      }
+
+      fixtures.push({
+        id: `soc_${leagueSlug}_${ev.id}`,
+        sport: "Football",
+        competition: leagueLabel,
+        homeTeam: homeName,
+        awayTeam: awayName,
+        status,
+        scoreLabel,
+        startTimeIso: ev.date,
+        venue: comp?.venue?.fullName || "Stadium",
+        sourceName: "ESPN Football",
+        sourceUrl: safeUrl(ev.links?.[0]?.href, fallbackUrl),
+      });
+    }
+
+    return fixtures;
+  } catch {
+    return [];
+  }
+}
+
+interface EspnF1Event {
+  id?: string;
+  name?: string;
+  date?: string;
+  status?: {
+    type?: {
+      state?: string;
+      shortDetail?: string;
+    };
+  };
+  circuit?: { fullName?: string };
+  season?: { year?: number };
+  links?: Array<{ href?: string }>;
+}
+
+async function fetchF1Fixtures(): Promise<SportsFixture[]> {
+  try {
+    const res = await fetch(
+      "https://site.api.espn.com/apis/site/v2/sports/racing/f1/scoreboard",
+      { signal: AbortSignal.timeout(8000) }
+    );
+    if (!res.ok) return [];
+    const json = (await res.json()) as { events?: EspnF1Event[] };
+    const events = json.events ?? [];
+    const fixtures: SportsFixture[] = [];
+
+    for (const ev of events.slice(0, 3)) {
+      if (!ev.id || !ev.date || !ev.name) continue;
+      const status = mapStateToStatus(ev.status?.type?.state, ev.date);
+      const seasonYear = ev.season?.year ?? new Date(ev.date).getUTCFullYear();
+      const detail = ev.status?.type?.shortDetail?.trim();
+
+      fixtures.push({
+        id: `f1_${ev.id}`,
+        sport: "F1 / Motorsport",
+        competition: `Formula 1 · ${seasonYear} Season`,
+        homeTeam: ev.name,
+        awayTeam: status === "completed" ? "Race Result" : "Grand Prix Weekend",
+        status,
+        scoreLabel:
+          status === "completed"
+            ? detail || "Completed"
+            : status === "live"
+              ? detail || "Session Live"
+              : undefined,
+        startTimeIso: ev.date,
+        venue: ev.circuit?.fullName || "Grand Prix Circuit",
+        sourceName: "Formula 1",
+        sourceUrl: safeUrl(ev.links?.[0]?.href, "https://www.formula1.com/en/racing"),
+      });
+    }
+
+    return fixtures;
+  } catch {
+    return [];
+  }
+}
+
+const STATUS_PRIORITY: Record<SportsFixture["status"], number> = {
+  live: 0,
+  scheduled: 1,
+  upcoming: 2,
+  completed: 3,
+};
+
+export async function fetchSportsFixtures(
+  options?: { forceRefresh?: boolean }
+): Promise<SportsAdapterResult> {
+  if (
+    !options?.forceRefresh &&
+    cachedResult &&
+    Date.now() - cachedResult.timestamp < CACHE_TTL_MS
+  ) {
+    return cachedResult.result;
+  }
+
+  const [cricket, epl, laliga, ucl, f1] = await Promise.all([
+    fetchCricketFixtures(),
+    fetchSoccerLeagueFixtures(
+      "eng.1",
+      "Premier League",
+      "https://www.premierleague.com/fixtures",
+      6
+    ),
+    fetchSoccerLeagueFixtures(
+      "esp.1",
+      "La Liga",
+      "https://www.laliga.com/en-GB/laliga-easports/calendar",
+      4
+    ),
+    fetchSoccerLeagueFixtures(
+      "uefa.champions",
+      "UEFA Champions League",
+      "https://www.uefa.com/uefachampionsleague/",
+      4
+    ),
+    fetchF1Fixtures(),
+  ]);
+
+  const combined = [...cricket, ...epl, ...laliga, ...ucl, ...f1].sort((a, b) => {
+    const prioDiff = STATUS_PRIORITY[a.status] - STATUS_PRIORITY[b.status];
+    if (prioDiff !== 0) return prioDiff;
+    const tA = new Date(a.startTimeIso).getTime() || 0;
+    const tB = new Date(b.startTimeIso).getTime() || 0;
+    // Completed results newest-first; live/scheduled/upcoming soonest-first.
+    if (a.status === "completed") return tB - tA;
+    return tA - tB;
+  });
+
+  const result: SportsAdapterResult = {
+    fixtures: combined,
+    mode: combined.length > 0 ? "live" : "unavailable",
+    providerLabel:
+      combined.length > 0 ? "Live sports scoreboard" : "Live scores unavailable right now",
+    fetchedAtIso: new Date().toISOString(),
+  };
+
+  if (combined.length > 0) {
+    cachedResult = { timestamp: Date.now(), result };
+  }
+
+  return result;
 }

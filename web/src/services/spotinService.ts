@@ -82,7 +82,7 @@ export async function fetchDiscoveryCatalog(searchQuery?: string): Promise<Catal
         newsFeed: true,
       },
       notice:
-        "Preview Mode active — showing curated public catalog. Connect Appwrite environment variables for live database sync.",
+        "Featured picks for you — browse movies, shows, anime, sports, and local deals anytime.",
     };
   }
 
@@ -164,7 +164,7 @@ export async function fetchDiscoveryCatalog(searchQuery?: string): Promise<Catal
         newsFeed: true,
       },
       notice:
-        "Live catalog temporarily unavailable. Showing curated preview listings instead.",
+        "Showing featured picks for you while live updates refresh.",
     };
   }
 }
