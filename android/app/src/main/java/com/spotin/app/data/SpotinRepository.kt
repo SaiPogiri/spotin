@@ -191,8 +191,10 @@ class SpotinRepository {
         val items = mutableListOf<EntertainmentItem>()
         for (i in 0 until rows.length()) {
             val obj = rows.optJSONObject(i) ?: continue
-            val id = obj.optString("\$id").ifEmpty { continue }
-            val title = obj.optString("title").trim().ifEmpty { continue }
+            val id = obj.optString("\$id")
+            if (id.isEmpty()) continue
+            val title = obj.optString("title").trim()
+            if (title.isEmpty()) continue
             val ratingValue = if (obj.has("rating") && !obj.isNull("rating")) {
                 obj.optDouble("rating").takeIf { !it.isNaN() && it > 0.0 }
             } else {
@@ -230,8 +232,10 @@ class SpotinRepository {
         val items = mutableListOf<NewsUpdateItem>()
         for (i in 0 until rows.length()) {
             val obj = rows.optJSONObject(i) ?: continue
-            val id = obj.optString("\$id").ifEmpty { continue }
-            val title = obj.optString("title").trim().ifEmpty { continue }
+            val id = obj.optString("\$id")
+            if (id.isEmpty()) continue
+            val title = obj.optString("title").trim()
+            if (title.isEmpty()) continue
             val sourceUrl = obj.optString("source_url").trim()
             if (!Formatting.isSafeHttpsUrl(sourceUrl)) continue
             items.add(
@@ -255,8 +259,10 @@ class SpotinRepository {
         val items = mutableListOf<NearbyItem>()
         for (i in 0 until rows.length()) {
             val obj = rows.optJSONObject(i) ?: continue
-            val id = obj.optString("\$id").ifEmpty { continue }
-            val title = obj.optString("title").trim().ifEmpty { continue }
+            val id = obj.optString("\$id")
+            if (id.isEmpty()) continue
+            val title = obj.optString("title").trim()
+            if (title.isEmpty()) continue
             items.add(
                 NearbyItem(
                     id = id,
@@ -284,8 +290,10 @@ class SpotinRepository {
         val items = mutableListOf<NearbyItem>()
         for (i in 0 until rows.length()) {
             val obj = rows.optJSONObject(i) ?: continue
-            val id = obj.optString("\$id").ifEmpty { continue }
-            val title = obj.optString("title").trim().ifEmpty { continue }
+            val id = obj.optString("\$id")
+            if (id.isEmpty()) continue
+            val title = obj.optString("title").trim()
+            if (title.isEmpty()) continue
             val minBill = if (obj.has("min_bill") && !obj.isNull("min_bill")) {
                 obj.optDouble("min_bill").takeIf { !it.isNaN() }
             } else {
