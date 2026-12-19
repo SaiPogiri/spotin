@@ -4,12 +4,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -41,6 +43,7 @@ import com.spotin.app.model.DetailContent
 import com.spotin.app.model.EpisodeComment
 import com.spotin.app.model.NearbyItem
 import com.spotin.app.model.SpotinUiState
+import com.spotin.app.ui.components.SpotinAssistantSheet
 import com.spotin.app.ui.components.SpotinDetailBottomSheet
 import com.spotin.app.ui.components.SubmitEventSheet
 import com.spotin.app.ui.screens.CalendarScreen
@@ -209,6 +212,7 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsState()
     var activeDetail by remember { mutableStateOf<DetailContent?>(null) }
     var showHostSheet by remember { mutableStateOf(false) }
+    var showAssistant by remember { mutableStateOf(false) }
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
@@ -225,6 +229,18 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
 
     Scaffold(
         containerColor = ObsidianBg,
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { showAssistant = true },
+                containerColor = ElectricCyan,
+                contentColor = ObsidianBg,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = "Ask Spotin",
+                )
+            }
+        },
         bottomBar = {
             NavigationBar(containerColor = ObsidianSurface) {
                 SpotinTab.entries.forEach { tab ->
@@ -355,6 +371,17 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
             },
             onOpenEventDetail = { item -> activeDetail = DetailContent.NearbyDetail(item) },
             onDismiss = { showHostSheet = false },
+        )
+    }
+
+    if (showAssistant) {
+        SpotinAssistantSheet(
+            state = state,
+            onOpenDetail = { activeDetail = it },
+            onOpenHostEvent = { showHostSheet = true },
+            onOpenNearby = { navigateToTab(SpotinTab.NEARBY.route) },
+            onOpenSports = { navigateToTab(SpotinTab.SPORTS.route) },
+            onDismiss = { showAssistant = false },
         )
     }
 }

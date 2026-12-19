@@ -4,6 +4,7 @@ import { AuthModal } from "./components/AuthModal";
 import { DetailModal, type DetailModalItem } from "./components/DetailModal";
 import { GlobalSearchModal } from "./components/GlobalSearchModal";
 import { InstallAppModal } from "./components/InstallAppModal";
+import { SpotinAssistant } from "./components/SpotinAssistant";
 import { SpotinLogo } from "./components/SpotinLogo";
 import {
   SubmitDiscoveryModal,
@@ -99,12 +100,21 @@ function getInitialTheme(): ThemeMode {
   return "dark";
 }
 
+function normalizeEventKey(title: string, city: string): string {
+  const normTitle = title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const normCity = city.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  return `${normTitle}::${normCity}`;
+}
+
 function mergeEventsWithLocalSports(incoming: LocalEventRow[]): LocalEventRow[] {
-  const seen = new Set<string>();
+  const seenIds = new Set<string>();
+  const seenKeys = new Set<string>();
   const merged: LocalEventRow[] = [];
   for (const row of [...incoming, ...LOCAL_SPORTS_EVENTS]) {
-    if (seen.has(row.$id)) continue;
-    seen.add(row.$id);
+    const key = normalizeEventKey(row.title, row.city);
+    if (seenIds.has(row.$id) || (key !== "::" && seenKeys.has(key))) continue;
+    seenIds.add(row.$id);
+    if (key !== "::") seenKeys.add(key);
     merged.push(row);
   }
   return merged;
@@ -810,6 +820,16 @@ export function App() {
       <InstallAppModal
         open={installModalOpen}
         onClose={() => setInstallModalOpen(false)}
+      />
+
+      <SpotinAssistant
+        entertainment={entertainment}
+        events={events}
+        promotions={promotions}
+        newsFeed={newsFeed}
+        onOpenDetail={setSelectedDetail}
+        onOpenSubmitEvent={() => openSubmitModal("Events")}
+        onNavigate={navigate}
       />
 
       {actionFeedback && (

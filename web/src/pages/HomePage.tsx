@@ -310,7 +310,10 @@ export function HomePage({
       });
     }
 
-    for (const evt of events.slice(0, 2)) {
+    const spotlightEventIds = new Set(events.slice(0, 3).map((e) => e.$id));
+    for (const evt of events
+      .filter((e) => !spotlightEventIds.has(e.$id))
+      .slice(0, 2)) {
       const isSports = evt.category.toLowerCase().includes("sport");
       items.push({
         id: `tick_evt_${evt.$id}`,

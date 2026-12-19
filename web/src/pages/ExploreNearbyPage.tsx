@@ -279,6 +279,7 @@ export function ExploreNearbyPage({
       };
     });
 
+    const seenCardKeys = new Set<string>();
     const merged = [...eventCards, ...promoCards].filter((card) => {
       const matchesCity =
         selectedCity === "all" ||
@@ -296,7 +297,13 @@ export function ExploreNearbyPage({
         !userLocation ||
         card.distanceKm === null ||
         card.distanceKm <= selectedRadiusKm;
-      return matchesCity && matchesCategory && matchesSearch && matchesRadius;
+      if (!(matchesCity && matchesCategory && matchesSearch && matchesRadius)) {
+        return false;
+      }
+      const key = `${card.target.kind}::${card.title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()}::${card.city.toLowerCase().trim()}`;
+      if (seenCardKeys.has(key)) return false;
+      seenCardKeys.add(key);
+      return true;
     });
 
     if (userLocation) {
@@ -573,6 +580,7 @@ export function ExploreNearbyPage({
           <EventMap
             items={mapItems}
             heightClass="h-[480px]"
+            selectedCity={selectedCity !== "all" ? selectedCity : undefined}
             onSelectItem={(pin) => onOpenDetail(pin)}
           />
         ) : visibleItems.length === 0 ? (

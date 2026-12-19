@@ -237,12 +237,21 @@ export function SportsPage({
   }, [fixtures, selectedSport, followingOnly, followedTeams]);
 
   const localSportsEvents = useMemo(() => {
+    const seenKeys = new Set<string>();
     const filtered = events.filter((evt) => {
       const cat = evt.category.toLowerCase();
       const title = evt.title.toLowerCase();
+      const isSportsScreening =
+        /(cricket|football|soccer|match|ipl|f1|formula|world cup|premier league).{0,24}screening|screening.{0,24}(cricket|football|soccer|match|ipl|f1|live)/i.test(
+          title
+        );
       const isSports =
         cat.includes("sport") ||
-        /cricket|football|futsal|badminton|pickleball|run|5k|cycling|screening/i.test(title);
+        cat.includes("turf") ||
+        /cricket|football|futsal|badminton|pickleball|marathon|\b5k\b|\b10k\b|cycling|\brun\b/i.test(
+          title
+        ) ||
+        isSportsScreening;
       if (!isSports) return false;
       if (
         selectedCity !== "All Cities" &&
@@ -250,6 +259,9 @@ export function SportsPage({
       ) {
         return false;
       }
+      const dedupeKey = `${evt.title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()}::${evt.city.toLowerCase().trim()}`;
+      if (seenKeys.has(dedupeKey)) return false;
+      seenKeys.add(dedupeKey);
       return true;
     });
 
@@ -743,6 +755,7 @@ export function SportsPage({
             <EventMap
               items={localSportsEvents.map(({ evt }) => ({ kind: "event", data: evt }))}
               heightClass="h-[460px]"
+              selectedCity={selectedCity !== "All Cities" ? selectedCity : undefined}
               onSelectItem={(pin) => onOpenDetail?.(pin)}
             />
           ) : localSportsEvents.length === 0 ? (

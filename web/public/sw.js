@@ -1,5 +1,5 @@
-const SHELL_CACHE = "spotin-shell-v2";
-const RUNTIME_CACHE = "spotin-runtime-v2";
+const SHELL_CACHE = "spotin-shell-v3";
+const RUNTIME_CACHE = "spotin-runtime-v3";
 
 const PRECACHE_URLS = [
   "/",
@@ -133,7 +133,14 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (url.protocol !== "https:" && url.protocol !== "http:") return;
-  if (isDevOrViteRequest(url) || isPrivateOrAuthRequest(url)) return;
+  if (
+    isDevOrViteRequest(url) ||
+    isPrivateOrAuthRequest(url) ||
+    url.pathname.endsWith(".pmtiles") ||
+    request.headers.has("range")
+  ) {
+    return;
+  }
 
   // SPA navigation requests: network-first with cached app shell fallback
   if (request.mode === "navigate" && url.origin === self.location.origin) {

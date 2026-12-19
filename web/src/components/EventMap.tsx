@@ -1,9 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ExternalLink, MapPin, Navigation } from "lucide-react";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
+import { extendLeaflet } from "@india-boundary-corrector/leaflet-layer";
+import { ExternalLink, Navigation, X } from "lucide-react";
 import { formatLocalCurrency } from "../lib/currency";
-import { resolveItemCoordinates } from "../lib/geo";
+import { CITY_COORDINATES, resolveItemCoordinates } from "../lib/geo";
 import { buildGoogleMapsDirectionsUrl, formatShortDate } from "../lib/url";
 import type { LocalEventRow, PromotionRow } from "../types/spotin";
+
+let leafletExtended = false;
+function ensureIndiaBoundaryLeaflet() {
+  if (!leafletExtended) {
+    extendLeaflet(L);
+    leafletExtended = true;
+  }
+}
 
 export type MapPinItem =
   | { kind: "event"; data: LocalEventRow }
@@ -14,6 +25,7 @@ interface EventMapProps {
   heightClass?: string;
   onSelectItem?: (item: MapPinItem) => void;
   compact?: boolean;
+  selectedCity?: string;
 }
 
 interface ResolvedPin {
@@ -29,84 +41,15 @@ interface ResolvedPin {
   item: MapPinItem;
 }
 
-interface LeafletLayer {
-  addTo: (target: unknown) => LeafletLayer;
-  on: (event: string, cb: () => void) => LeafletLayer;
-  bindTooltip: (text: string, opts?: Record<string, unknown>) => LeafletLayer;
-  remove: () => void;
-}
-
-interface LeafletMapInstance {
-  setView: (center: [number, number], zoom: number) => LeafletMapInstance;
-  fitBounds: (bounds: Array<[number, number]>, opts?: Record<string, unknown>) => void;
-  remove: () => void;
-}
-
-interface LeafletGlobal {
-  map: (el: HTMLElement, opts?: Record<string, unknown>) => LeafletMapInstance;
-  tileLayer: (url: string, opts?: Record<string, unknown>) => { addTo: (m: LeafletMapInstance) => void };
-  circleMarker: (latlng: [number, number], opts?: Record<string, unknown>) => LeafletLayer;
-  layerGroup: () => { addTo: (m: LeafletMapInstance) => { clearLayers: () => void } };
-}
-
-declare global {
-  interface Window {
-    L?: LeafletGlobal;
-  }
-}
-
-let leafletLoadPromise: Promise<LeafletGlobal | null> | null = null;
-
-function loadLeaflet(): Promise<LeafletGlobal | null> {
-  if (typeof window === "undefined") return Promise.resolve(null);
-  if (window.L) return Promise.resolve(window.L);
-  if (leafletLoadPromise) return leafletLoadPromise;
-
-  leafletLoadPromise = new Promise((resolve) => {
-    const cssId = "spotin-leaflet-css";
-    if (!document.getElementById(cssId)) {
-      const link = document.createElement("link");
-      link.id = cssId;
-      link.rel = "stylesheet";
-      link.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
-      link.crossOrigin = "anonymous";
-      document.head.appendChild(link);
-    }
-
-    const existingScript = document.getElementById("spotin-leaflet-js") as HTMLScriptElement | null;
-    if (existingScript) {
-      existingScript.addEventListener("load", () => resolve(window.L ?? null));
-      existingScript.addEventListener("error", () => resolve(null));
-      return;
-    }
-
-    const script = document.createElement("script");
-    script.id = "spotin-leaflet-js";
-    script.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
-    script.async = true;
-    script.crossOrigin = "anonymous";
-    script.onload = () => resolve(window.L ?? null);
-    script.onerror = () => resolve(null);
-    document.body.appendChild(script);
-
-    window.setTimeout(() => {
-      if (!window.L) resolve(null);
-    }, 6500);
-  });
-
-  return leafletLoadPromise;
-}
-
 export function EventMap({
   items,
   heightClass = "h-[340px] sm:h-[400px]",
   onSelectItem,
   compact = false,
+  selectedCity,
 }: EventMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<LeafletMapInstance | null>(null);
-  const [mapReady, setMapReady] = useState(false);
-  const [mapUnavailable, setMapUnavailable] = useState(false);
+  const mapRef = useRef<L.Map | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const pins = useMemo<ResolvedPin[]>(() => {
@@ -151,80 +94,108 @@ export function EventMap({
   }, [items]);
 
   const selectedPin = useMemo(
-    () => pins.find((p) => p.id === selectedId) ?? pins[0] ?? null,
-    [pins, selectedId]
+    () =>
+      pins.find((p) => p.id === selectedId) ?? (compact ? null : pins[0] ?? null),
+    [pins, selectedId, compact]
   );
 
   useEffect(() => {
-    let active = true;
     const targetEl = containerRef.current;
-    if (!targetEl || pins.length === 0) return;
+    if (!targetEl) return;
 
-    void loadLeaflet().then((L) => {
-      if (!active || !containerRef.current) return;
-      if (!L) {
-        setMapUnavailable(true);
-        return;
-      }
+    const normalizedCity = selectedCity?.trim().toLowerCase() ?? "";
+    const cityFallback =
+      normalizedCity && CITY_COORDINATES[normalizedCity]
+        ? CITY_COORDINATES[normalizedCity]
+        : null;
 
-      if (mapRef.current) {
-        mapRef.current.remove();
-        mapRef.current = null;
-      }
+    if (pins.length === 0 && !cityFallback) return;
 
-      const first = pins[0];
-      if (!first) return;
+    ensureIndiaBoundaryLeaflet();
 
-      const map = L.map(containerRef.current, {
-        zoomControl: true,
-        attributionControl: true,
-        scrollWheelZoom: false,
-      }).setView([first.lat, first.lng], 12);
+    if (mapRef.current) {
+      mapRef.current.remove();
+      mapRef.current = null;
+    }
 
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "&copy; OpenStreetMap contributors",
+    const defaultCenter: [number, number] = cityFallback
+      ? [cityFallback.lat, cityFallback.lng]
+      : pins[0]
+        ? [pins[0].lat, pins[0].lng]
+        : [17.7231, 83.3145];
+
+    const map = L.map(targetEl, {
+      zoomControl: true,
+      attributionControl: true,
+      scrollWheelZoom: false,
+      minZoom: 3,
+      maxZoom: 19,
+    }).setView(defaultCenter, 12);
+
+    L.tileLayer
+      .indiaBoundaryCorrected("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "© OpenStreetMap contributors",
         maxZoom: 19,
+        pmtilesUrl: "/india_boundary_corrections.pmtiles",
+        layerConfig: "osm-carto",
+        fallbackOnCorrectionFailure: true,
+      })
+      .addTo(map);
+
+    const bounds: Array<[number, number]> = [];
+    for (const pin of pins) {
+      bounds.push([pin.lat, pin.lng]);
+      const fillColor = pin.isSports
+        ? "#FB7185"
+        : pin.isOffer
+          ? "#C084FC"
+          : "#34D399";
+      const marker = L.circleMarker([pin.lat, pin.lng], {
+        radius: 9,
+        color: "#F4F7FB",
+        weight: 2,
+        fillColor,
+        fillOpacity: 0.94,
       }).addTo(map);
 
-      const bounds: Array<[number, number]> = [];
-      for (const pin of pins) {
-        bounds.push([pin.lat, pin.lng]);
-        const strokeColor = pin.isSports ? "#FB7185" : pin.isOffer ? "#C084FC" : "#34D399";
-        const marker = L.circleMarker([pin.lat, pin.lng], {
-          radius: 9,
-          color: "#F4F7FB",
-          weight: 2,
-          fillColor: strokeColor,
-          fillOpacity: 0.92,
-        }).addTo(map);
+      marker.bindTooltip(pin.title, {
+        direction: "top",
+        offset: [0, -8],
+      });
+      marker.on("click", () => {
+        setSelectedId(pin.id);
+      });
+    }
 
-        marker.bindTooltip(pin.title, {
-          direction: "top",
-          offset: [0, -8],
-        });
-        marker.on("click", () => {
-          setSelectedId(pin.id);
-        });
-      }
+    if (bounds.length > 1) {
+      const cityPins = cityFallback
+        ? pins.filter((p) => p.city.trim().toLowerCase() === normalizedCity)
+        : [];
+      const targetBounds: Array<[number, number]> =
+        cityPins.length > 1
+          ? cityPins.map((p) => [p.lat, p.lng])
+          : bounds;
+      map.fitBounds(targetBounds, { padding: [36, 36], maxZoom: 13 });
+    } else if (cityFallback) {
+      map.setView([cityFallback.lat, cityFallback.lng], 12);
+    } else if (bounds.length === 1 && bounds[0]) {
+      map.setView(bounds[0], 13);
+    }
 
-      if (bounds.length > 1) {
-        map.fitBounds(bounds, { padding: [36, 36], maxZoom: 13 });
-      }
-
-      mapRef.current = map;
-      setMapReady(true);
-    });
+    mapRef.current = map;
 
     return () => {
-      active = false;
       if (mapRef.current) {
         mapRef.current.remove();
         mapRef.current = null;
       }
     };
-  }, [pins]);
+  }, [pins, selectedCity]);
 
-  if (pins.length === 0) {
+  const normalizedCity = selectedCity?.trim().toLowerCase() ?? "";
+  const hasCityFallback = Boolean(normalizedCity && CITY_COORDINATES[normalizedCity]);
+
+  if (pins.length === 0 && !hasCityFallback) {
     return (
       <div className="spotin-card rounded-2xl p-6 text-center text-xs text-[var(--muted)]">
         No mapped locations match these filters yet.
@@ -244,44 +215,10 @@ export function EventMap({
     <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
       <div className={`relative w-full ${heightClass} bg-[#0b101b]`}>
         <div ref={containerRef} className="h-full w-full z-0" />
-
-        {!mapReady && !mapUnavailable && (
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#0b101b] text-xs text-[var(--muted)]">
-            <MapPin className="h-5 w-5 text-[var(--accent)]" aria-hidden={true} />
-            <span>Loading interactive map...</span>
-          </div>
-        )}
-
-        {mapUnavailable && (
-          <div className="absolute inset-0 flex flex-col justify-center gap-2 overflow-y-auto p-4">
-            <p className="text-xs font-medium text-[var(--muted)]">
-              Interactive map tiles are offline right now — browse pins below:
-            </p>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {pins.slice(0, 6).map((pin) => (
-                <button
-                  key={pin.id}
-                  type="button"
-                  onClick={() => setSelectedId(pin.id)}
-                  className={`rounded-xl border p-3 text-left text-xs transition-colors ${
-                    selectedPin?.id === pin.id
-                      ? "border-[var(--accent)] bg-[var(--accent)]/12 text-[var(--text)]"
-                      : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)]"
-                  }`}
-                >
-                  <p className="font-semibold text-[var(--text)] line-clamp-1">{pin.title}</p>
-                  <p className="mt-0.5 line-clamp-1">
-                    {pin.subtitle} · {pin.city}
-                  </p>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
 
-      {/* Selected Pin Mini-Card */}
-      {selectedPin && (
+      {/* Selected Pin Mini-Card (or compact legend until a pin is selected) */}
+      {selectedPin ? (
         <div className="flex flex-col gap-3 border-t border-[var(--border)] bg-[var(--surface)] p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <p className="text-xs text-[var(--muted)]">
@@ -336,7 +273,49 @@ export function EventMap({
                 <span>Get Directions</span>
               </a>
             )}
+            {compact && (
+              <button
+                type="button"
+                onClick={() => setSelectedId(null)}
+                aria-label="Clear selected pin"
+                className="inline-flex h-[38px] w-[38px] items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] transition-colors hover:text-[var(--text)]"
+              >
+                <X className="h-4 w-4" aria-hidden={true} />
+              </button>
+            )}
           </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-xs text-[var(--muted)]">
+          <div className="flex flex-wrap items-center gap-3.5">
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className="h-2.5 w-2.5 rounded-full"
+                style={{ backgroundColor: "#34D399" }}
+              />
+              <span>Events</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className="h-2.5 w-2.5 rounded-full"
+                style={{ backgroundColor: "#FB7185" }}
+              />
+              <span>Sports</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className="h-2.5 w-2.5 rounded-full"
+                style={{ backgroundColor: "#C084FC" }}
+              />
+              <span>Offers</span>
+            </span>
+          </div>
+          <span className="font-mono text-[11px] tabular-nums">
+            {pins.length} mapped · Tap any pin for details
+          </span>
         </div>
       )}
     </div>
