@@ -189,7 +189,7 @@ export function EventMap({
       const bounds: Array<[number, number]> = [];
       for (const pin of pins) {
         bounds.push([pin.lat, pin.lng]);
-        const strokeColor = pin.isSports ? "#22D3EE" : pin.isOffer ? "#A78BFA" : "#818CF8";
+        const strokeColor = pin.isSports ? "#FB7185" : pin.isOffer ? "#C084FC" : "#34D399";
         const marker = L.circleMarker([pin.lat, pin.lng], {
           radius: 9,
           color: "#F4F7FB",
@@ -285,7 +285,16 @@ export function EventMap({
         <div className="flex flex-col gap-3 border-t border-[var(--border)] bg-[var(--surface)] p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <p className="text-xs text-[var(--muted)]">
-              <span className="font-medium text-[var(--accent)]">
+              <span
+                className="font-semibold"
+                style={{
+                  color: selectedPin.isSports
+                    ? "var(--accent-live)"
+                    : selectedPin.isOffer
+                      ? "var(--accent-community)"
+                      : "var(--accent-events)",
+                }}
+              >
                 {selectedPin.isSports
                   ? "Sports Event"
                   : selectedPin.isOffer

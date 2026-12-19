@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
 import { XMLParser } from "fast-xml-parser";
 import { Client, Permission, Query, Role, TablesDB } from "node-appwrite";
 
@@ -6,6 +7,7 @@ const APPWRITE_ENDPOINT = (process.env.APPWRITE_ENDPOINT ?? "").trim();
 const APPWRITE_PROJECT_ID = (process.env.APPWRITE_PROJECT_ID ?? "").trim();
 const APPWRITE_DATABASE_ID = (process.env.APPWRITE_DATABASE_ID ?? "6b2560ea0007d621f443").trim();
 const APPWRITE_API_KEY = (process.env.APPWRITE_API_KEY ?? "").trim();
+const OMDB_API_KEY = (process.env.OMDB_API_KEY ?? "").trim();
 
 const TABLE_IDS = {
   entertainmentItems: "entertainment_items",
@@ -61,13 +63,68 @@ function createDeterministicRowId(namespace, externalId) {
     .slice(0, 32);
 }
 
+const TRACKING_QUERY_PARAMS = new Set([
+  "fbclid",
+  "gclid",
+  "dclid",
+  "mc_cid",
+  "mc_eid",
+  "igshid",
+  "ref_src",
+  "ref_url",
+  "spm",
+]);
+
+const BLOCKED_REDIRECT_HOSTS = new Set([
+  "l.facebook.com",
+  "l.instagram.com",
+  "t.co",
+  "bit.ly",
+  "tinyurl.com",
+]);
+
+function normalizeTitleKey(title) {
+  return String(title ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function formatIstTimestamp(date = new Date()) {
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "short",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: true,
+  }).format(date) + " IST";
+}
+
 function toSafeHttpsUrl(rawUrl) {
   if (!rawUrl || typeof rawUrl !== "string") return null;
   const trimmed = rawUrl.trim();
   if (!trimmed) return null;
   try {
     const parsed = new URL(trimmed);
-    return parsed.protocol === "https:" ? parsed.toString() : null;
+    if (parsed.protocol !== "https:") return null;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      BLOCKED_REDIRECT_HOSTS.has(host) ||
+      ((host === "google.com" || host.endsWith(".google.com")) &&
+        parsed.pathname === "/url")
+    ) {
+      return null;
+    }
+    for (const key of Array.from(parsed.searchParams.keys())) {
+      const lowerKey = key.toLowerCase();
+      if (lowerKey.startsWith("utm_") || TRACKING_QUERY_PARAMS.has(lowerKey)) {
+        parsed.searchParams.delete(key);
+      }
+    }
+    return parsed.toString();
   } catch {
     return null;
   }
@@ -524,6 +581,227 @@ async function fetchAniListData() {
   return { entertainment, news };
 }
 
+/**
+ * Jikan (MyAnimeList public API, keyless, SFW enforced).
+ * Fetches currently airing seasonal anime for catalog depth & MAL ratings.
+ */
+async function fetchJikanAnime() {
+  await sleep(600);
+  const response = await fetchWithRetry(
+    "https://api.jikan.moe/v4/seasons/now?sfw=true&limit=12",
+    { headers: { Accept: "application/json" } },
+    1
+  );
+  if (!response) {
+    console.warn("[sync] Skipping Jikan due to unavailable response.");
+    return [];
+  }
+
+  try {
+    const payload = await response.json();
+    const list = Array.isArray(payload?.data) ? payload.data : [];
+    const todayDate = getUtcDateString(0);
+    const items = [];
+
+    for (const anime of list) {
+      if (!anime?.mal_id) continue;
+      const title = sanitizeText(anime.title_english || anime.title, 250);
+      const officialUrl = toSafeHttpsUrl(anime.url);
+      if (!title || !officialUrl) continue;
+
+      const posterUrl = toSafeHttpsUrl(
+        anime.images?.jpg?.large_image_url || anime.images?.jpg?.image_url
+      );
+      const rating =
+        typeof anime.score === "number"
+          ? Math.min(10, Math.max(0, Number(anime.score.toFixed(1))))
+          : null;
+      const genres = Array.isArray(anime.genres)
+        ? anime.genres.map((g) => sanitizeText(g?.name, 60)).filter(Boolean).slice(0, 5)
+        : [];
+      const synopsis = sanitizeText(anime.synopsis || `${title} airing this season.`, 1000);
+      const airedFrom = typeof anime.aired?.from === "string" ? anime.aired.from.slice(0, 10) : "";
+      const releaseDate = airedFrom && airedFrom >= todayDate ? airedFrom : todayDate;
+
+      items.push({
+        rowId: createDeterministicRowId("jikan", String(anime.mal_id)),
+        data: {
+          external_id: `mal-${anime.mal_id}`,
+          source: "jikan",
+          type: "anime",
+          title,
+          poster_url: posterUrl,
+          release_date: releaseDate,
+          rating,
+          genres,
+          synopsis,
+          official_url: officialUrl,
+        },
+      });
+    }
+
+    console.log(`[sync] Jikan fetched ${items.length} seasonal SFW anime items.`);
+    return items;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn(`[sync] Failed parsing Jikan response: ${message}`);
+    return [];
+  }
+}
+
+/**
+ * Kitsu public API (keyless).
+ * Fetches currently airing popular anime with ratings for extra catalog depth.
+ */
+async function fetchKitsuAnime() {
+  const response = await fetchWithRetry(
+    "https://kitsu.io/api/edge/anime?filter[status]=current&sort=-userCount&page[limit]=12",
+    { headers: { Accept: "application/vnd.api+json" } },
+    1
+  );
+  if (!response) {
+    console.warn("[sync] Skipping Kitsu due to unavailable response.");
+    return [];
+  }
+
+  try {
+    const payload = await response.json();
+    const list = Array.isArray(payload?.data) ? payload.data : [];
+    const todayDate = getUtcDateString(0);
+    const items = [];
+
+    for (const entry of list) {
+      const attrs = entry?.attributes;
+      if (!entry?.id || !attrs || attrs.nsfw === true) continue;
+      const title = sanitizeText(
+        attrs.titles?.en || attrs.titles?.en_jp || attrs.canonicalTitle,
+        250
+      );
+      const slug = typeof attrs.slug === "string" ? attrs.slug.trim() : "";
+      const officialUrl = slug ? toSafeHttpsUrl(`https://kitsu.io/anime/${slug}`) : null;
+      if (!title || !officialUrl) continue;
+
+      const posterUrl = toSafeHttpsUrl(
+        attrs.posterImage?.large || attrs.posterImage?.medium || attrs.posterImage?.original
+      );
+      const avgRating = Number.parseFloat(String(attrs.averageRating ?? ""));
+      const rating = Number.isFinite(avgRating)
+        ? Math.min(10, Math.max(0, Number((avgRating / 10).toFixed(1))))
+        : null;
+      const synopsis = sanitizeText(attrs.synopsis || attrs.description || `${title} airing now.`, 1000);
+      const startDate = typeof attrs.startDate === "string" ? attrs.startDate.slice(0, 10) : "";
+      const releaseDate = startDate && startDate >= todayDate ? startDate : todayDate;
+
+      items.push({
+        rowId: createDeterministicRowId("kitsu", String(entry.id)),
+        data: {
+          external_id: `kitsu-${entry.id}`,
+          source: "kitsu",
+          type: "anime",
+          title,
+          poster_url: posterUrl,
+          release_date: releaseDate,
+          rating,
+          genres: ["Anime"],
+          synopsis,
+          official_url: officialUrl,
+        },
+      });
+    }
+
+    console.log(`[sync] Kitsu fetched ${items.length} airing anime items.`);
+    return items;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn(`[sync] Failed parsing Kitsu response: ${message}`);
+    return [];
+  }
+}
+
+/**
+ * Optional OMDb API enrichment (skipped gracefully when OMDB_API_KEY is unset).
+ * Attempts to extract quoted/featured film titles from fresh movie headlines and
+ * attaches IMDb rating, year, runtime, and genres.
+ */
+function extractMovieSearchCandidate(headline) {
+  const quoteMatch = /[“"'‘]([^“"'’]{2,48})[”"'’]/.exec(headline);
+  if (quoteMatch?.[1]) {
+    const candidate = quoteMatch[1].trim();
+    if (candidate.split(/\s+/).length <= 7) return candidate;
+  }
+  const colonSplit = headline.split(":")[0]?.trim() ?? "";
+  if (colonSplit.length >= 2 && colonSplit.length <= 42 && colonSplit.split(/\s+/).length <= 6) {
+    return colonSplit;
+  }
+  return null;
+}
+
+async function enrichMoviesWithOMDb(movieRecords) {
+  if (!OMDB_API_KEY) {
+    console.log("[sync] Optional movie metadata enrichment skipped (key not configured).");
+    return 0;
+  }
+
+  let enriched = 0;
+  const maxLookups = 8;
+  let attempts = 0;
+
+  for (const record of movieRecords) {
+    if (attempts >= maxLookups) break;
+    const candidate = extractMovieSearchCandidate(record.data.title);
+    if (!candidate) continue;
+
+    attempts += 1;
+    const url = new URL("https://www.omdbapi.com/");
+    url.searchParams.set("apikey", OMDB_API_KEY);
+    url.searchParams.set("t", candidate);
+    url.searchParams.set("type", "movie");
+
+    const response = await fetchWithRetry(
+      url.toString(),
+      { headers: { Accept: "application/json" } },
+      0
+    );
+    if (!response) continue;
+
+    try {
+      const data = await response.json();
+      if (data?.Response !== "True") continue;
+
+      const parsedRating = Number.parseFloat(String(data.imdbRating ?? ""));
+      if (Number.isFinite(parsedRating) && parsedRating > 0 && parsedRating <= 10) {
+        record.data.rating = Number(parsedRating.toFixed(1));
+      }
+      const genres = typeof data.Genre === "string"
+        ? data.Genre.split(",").map((g) => sanitizeText(g, 40)).filter(Boolean).slice(0, 4)
+        : [];
+      if (genres.length > 0) {
+        record.data.genres = genres;
+      }
+      const poster = toSafeHttpsUrl(data.Poster && data.Poster !== "N/A" ? data.Poster : "");
+      if (poster && !record.data.poster_url) {
+        record.data.poster_url = poster;
+      }
+      const metaBits = [
+        data.Year && data.Year !== "N/A" ? data.Year : "",
+        data.Runtime && data.Runtime !== "N/A" ? data.Runtime : "",
+      ].filter(Boolean);
+      const plot = sanitizeText(data.Plot && data.Plot !== "N/A" ? data.Plot : "", 260);
+      if (metaBits.length > 0 || plot) {
+        const prefix = metaBits.length > 0 ? `[${metaBits.join(" · ")}] ` : "";
+        record.data.synopsis = `${prefix}${plot || record.data.synopsis}`.slice(0, 1000);
+      }
+      enriched += 1;
+    } catch {
+      // skip malformed metadata payload safely
+    }
+    await sleep(250);
+  }
+
+  console.log(`[sync] Optional OMDb enrichment updated ${enriched}/${attempts} movie records.`);
+  return enriched;
+}
+
 function extractRssLink(item) {
   if (typeof item.link === "string") return toSafeHttpsUrl(item.link);
   if (Array.isArray(item.link)) {
@@ -822,24 +1100,85 @@ async function pruneExpiredRows(tablesDB) {
   return prunedCount;
 }
 
+function writeStepSummary({
+  startedIst,
+  finishedIst,
+  mode,
+  moviesCount,
+  omdbEnriched,
+  seriesCount,
+  animeCount,
+  newsCount,
+  syncedCount,
+  failedCount,
+  prunedCount,
+}) {
+  const lines = [
+    "### Spotin Feed Sync Summary",
+    "",
+    `- **Started (IST):** ${startedIst}`,
+    `- **Finished (IST):** ${finishedIst}`,
+    `- **Mode:** ${mode}`,
+    "",
+    "| Category | Count |",
+    "| :--- | :---: |",
+    `| Movies | ${moviesCount}${omdbEnriched > 0 ? ` (${omdbEnriched} enriched)` : ""} |`,
+    `| Series | ${seriesCount} |`,
+    `| Anime | ${animeCount} |`,
+    "| Sports | Live client-side |",
+    `| News | ${newsCount} |`,
+    `| Synced Rows | ${syncedCount}${failedCount > 0 ? ` (${failedCount} failed)` : ""} |`,
+    `| Pruned Expired | ${prunedCount} |`,
+    "",
+  ];
+  const markdown = lines.join("\n");
+  console.log("\n" + markdown);
+
+  const summaryPath = (process.env.GITHUB_STEP_SUMMARY ?? "").trim();
+  if (summaryPath) {
+    try {
+      fs.appendFileSync(summaryPath, markdown + "\n", "utf8");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn(`[sync] Could not append GITHUB_STEP_SUMMARY: ${msg}`);
+    }
+  }
+}
+
 async function run() {
+  const startedIst = formatIstTimestamp(new Date());
   console.log(
-    `[sync] Starting keyless SpotIn feed sync (TVmaze +${TVMAZE_LOOKAHEAD_DAYS}d + AniList + ${RSS_FEEDS.length} verified RSS feeds)...`
+    `[sync] Starting keyless SpotIn feed sync at ${startedIst} (TVmaze +${TVMAZE_LOOKAHEAD_DAYS}d, AniList, Jikan, Kitsu, ${RSS_FEEDS.length} public feeds${OMDB_API_KEY ? ", optional OMDb enabled" : ""})...`
   );
 
-  const [tvmazeResult, anilistResult, rssNews] = await Promise.all([
+  const [tvmazeResult, anilistResult, jikanAnime, kitsuAnime, rssNews] = await Promise.all([
     fetchTVmazeData(),
     fetchAniListData(),
+    fetchJikanAnime(),
+    fetchKitsuAnime(),
     fetchRssFeeds(),
   ]);
 
-  // Also surface top fresh movie articles inside entertainment_items so the Movies tab is always populated.
+  // Deduplicate anime across AniList (primary) + Jikan + Kitsu by normalized title.
+  const seenAnimeTitles = new Set();
+  const animeEntertainmentRecords = [];
+  for (const record of [...anilistResult.entertainment, ...jikanAnime, ...kitsuAnime]) {
+    const key = normalizeTitleKey(record.data.title);
+    if (!key || seenAnimeTitles.has(key)) continue;
+    seenAnimeTitles.add(key);
+    animeEntertainmentRecords.push(record);
+  }
+  console.log(
+    `[sync] Merged anime catalog: ${animeEntertainmentRecords.length} unique titles (AniList: ${anilistResult.entertainment.length}, Jikan: ${jikanAnime.length}, Kitsu: ${kitsuAnime.length}).`
+  );
+
+  // Promote top fresh movie items into entertainment_items so Movies stays populated.
   const todayIsoDate = getUtcDateString(0);
   const seenMovieTitles = new Set();
   const movieEntertainmentRecords = [];
   for (const article of rssNews) {
-    if (article.data.category !== "movie" || movieEntertainmentRecords.length >= 16) continue;
-    const normTitle = article.data.title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    if (article.data.category !== "movie" || movieEntertainmentRecords.length >= 18) continue;
+    const normTitle = normalizeTitleKey(article.data.title);
     if (!normTitle || seenMovieTitles.has(normTitle)) continue;
     seenMovieTitles.add(normTitle);
     const pubDate =
@@ -857,13 +1196,14 @@ async function run() {
         poster_url: article.data.image_url,
         release_date: pubDate,
         rating: null,
-        genres: ["Movies", "Film News"],
+        genres: ["Movies", "Film"],
         synopsis: article.data.summary || `Movie coverage from ${article.data.source_name}.`,
         official_url: article.data.source_url,
       },
     });
   }
 
+  const omdbEnriched = await enrichMoviesWithOMDb(movieEntertainmentRecords);
   console.log(
     `[sync] Promoted ${movieEntertainmentRecords.length} fresh movie items into entertainment_items.`
   );
@@ -871,17 +1211,25 @@ async function run() {
   const entertainmentRecords = [
     ...movieEntertainmentRecords,
     ...tvmazeResult.entertainment,
-    ...anilistResult.entertainment,
+    ...animeEntertainmentRecords,
   ];
   const newsRecords = [...tvmazeResult.news, ...anilistResult.news, ...rssNews];
 
   if (!APPWRITE_ENDPOINT || !APPWRITE_PROJECT_ID || !APPWRITE_API_KEY) {
-    console.warn(
-      "[sync] Missing APPWRITE_ENDPOINT / APPWRITE_PROJECT_ID / APPWRITE_API_KEY — dry-run complete without writing to Appwrite."
-    );
-    console.log(
-      `Synced 0 rows (dry-run collected ${entertainmentRecords.length + newsRecords.length}) | Pruned 0 expired rows`
-    );
+    const finishedIst = formatIstTimestamp(new Date());
+    writeStepSummary({
+      startedIst,
+      finishedIst,
+      mode: "Dry-run (missing DB credentials)",
+      moviesCount: movieEntertainmentRecords.length,
+      omdbEnriched,
+      seriesCount: tvmazeResult.entertainment.length,
+      animeCount: animeEntertainmentRecords.length,
+      newsCount: newsRecords.length,
+      syncedCount: 0,
+      failedCount: 0,
+      prunedCount: 0,
+    });
     return;
   }
 
@@ -923,10 +1271,21 @@ async function run() {
   }
 
   const prunedCount = await pruneExpiredRows(tablesDB);
+  const finishedIst = formatIstTimestamp(new Date());
 
-  console.log(
-    `Synced ${syncedCount} rows | Pruned ${prunedCount} expired rows${failedCount > 0 ? ` (${failedCount} failed)` : ""}`
-  );
+  writeStepSummary({
+    startedIst,
+    finishedIst,
+    mode: "Live Appwrite sync",
+    moviesCount: movieEntertainmentRecords.length,
+    omdbEnriched,
+    seriesCount: tvmazeResult.entertainment.length,
+    animeCount: animeEntertainmentRecords.length,
+    newsCount: newsRecords.length,
+    syncedCount,
+    failedCount,
+    prunedCount,
+  });
 }
 
 run().catch((error) => {

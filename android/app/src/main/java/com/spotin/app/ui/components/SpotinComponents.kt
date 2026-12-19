@@ -71,6 +71,11 @@ import com.spotin.app.model.CommunityReview
 import com.spotin.app.model.DetailContent
 import com.spotin.app.model.EntertainmentItem
 import com.spotin.app.model.EpisodeComment
+import com.spotin.app.ui.theme.AccentAnimeMagenta
+import com.spotin.app.ui.theme.AccentLiveCoral
+import com.spotin.app.ui.theme.AccentMoviesAmber
+import com.spotin.app.ui.theme.AccentSeriesIndigo
+import com.spotin.app.ui.theme.AccentViolet
 import com.spotin.app.ui.theme.ElectricCyan
 import com.spotin.app.ui.theme.ElectricIndigo
 import com.spotin.app.ui.theme.ObsidianBg
@@ -104,7 +109,7 @@ fun SpotinLogoMark(size: Dp = 32.dp) {
                 cubicTo(w * 0.86f, h * 0.26f, w * 0.74f, h * 0.08f, w * 0.5f, h * 0.08f)
                 close()
             }
-            drawPath(path = pin, brush = Brush.linearGradient(listOf(ElectricCyan, ElectricIndigo)))
+            drawPath(path = pin, brush = Brush.linearGradient(listOf(ElectricCyan, AccentViolet)))
 
             val play = Path().apply {
                 moveTo(w * 0.40f, h * 0.30f)
@@ -187,6 +192,12 @@ fun PosterCard(
                         )
                 )
 
+                val categoryAccent = when {
+                    item.type.equals("movie", ignoreCase = true) -> AccentMoviesAmber
+                    item.type.equals("anime", ignoreCase = true) -> AccentAnimeMagenta
+                    else -> AccentSeriesIndigo
+                }
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -196,19 +207,20 @@ fun PosterCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Surface(
-                        color = ObsidianBg.copy(alpha = 0.78f),
+                        color = ObsidianBg.copy(alpha = 0.82f),
                         shape = RoundedCornerShape(50),
                     ) {
                         Text(
                             text = item.type.replaceFirstChar { it.uppercase() },
                             style = MaterialTheme.typography.labelSmall,
-                            color = ElectricCyan,
+                            color = categoryAccent,
+                            fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         )
                     }
                     item.rating?.let { score ->
                         Surface(
-                            color = ObsidianBg.copy(alpha = 0.78f),
+                            color = ObsidianBg.copy(alpha = 0.82f),
                             shape = RoundedCornerShape(50),
                         ) {
                             Row(
@@ -219,7 +231,7 @@ fun PosterCard(
                                 Icon(
                                     imageVector = Icons.Rounded.Star,
                                     contentDescription = null,
-                                    tint = ElectricCyan,
+                                    tint = categoryAccent,
                                     modifier = Modifier.size(12.dp),
                                 )
                                 Text(
@@ -298,7 +310,7 @@ fun LivePulseDot() {
         modifier = Modifier
             .size(8.dp)
             .clip(CircleShape)
-            .background(ElectricCyan)
+            .background(AccentLiveCoral)
     )
 }
 

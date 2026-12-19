@@ -16,7 +16,7 @@ export type ThemeMode = "dark" | "light";
 
 export type EntertainmentType = "movie" | "series" | "documentary" | "anime";
 
-export type EntertainmentSource = "tmdb" | "omdb" | "manual";
+export type EntertainmentSource = "tvmaze" | "anilist" | "jikan" | "kitsu" | "omdb" | "rss" | "manual";
 
 export interface EntertainmentItemRow extends Models.Row {
   external_id: string;
@@ -149,7 +149,7 @@ export interface SubmitDiscoveryInput {
 export interface NewsFeedRow extends Models.Row {
   external_id: string;
   source_name: string;
-  source_type: "anilist" | "tmdb" | "rss" | string;
+  source_type: "anilist" | "tvmaze" | "jikan" | "kitsu" | "omdb" | "rss" | string;
   category: string;
   title: string;
   summary?: string | null;

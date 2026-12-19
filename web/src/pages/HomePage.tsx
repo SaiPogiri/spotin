@@ -6,25 +6,36 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Compass,
   ExternalLink,
+  Film,
+  Flame,
   MapPin,
   Moon,
   Navigation,
   Newspaper,
   PartyPopper,
+  Play,
   Share2,
   Smile,
   Sparkles,
   Star,
   Ticket,
+  Tv,
+  Users,
 } from "lucide-react";
 import type { DetailModalItem } from "../components/DetailModal";
 import { EventMap, type MapPinItem } from "../components/EventMap";
 import { PosterArtwork } from "../components/PosterArtwork";
 import { VerificationBadge } from "../components/VerificationBadge";
 import { formatLocalCurrency } from "../lib/currency";
-import { getAllRsvps, getRatingSummary } from "../lib/data/SpotinDataAdapter";
+import {
+  getAllRsvps,
+  getRatingSummary,
+  getWatchedEpisode,
+  setEventRsvp,
+} from "../lib/data/SpotinDataAdapter";
 import { fetchSportsFixtures } from "../lib/sportsAdapter";
 import {
   buildGoogleMapsDirectionsUrl,
@@ -38,9 +49,11 @@ import {
 import type { CatalogFallbackFlags } from "../services/spotinService";
 import type {
   EntertainmentItemRow,
+  EventRsvpRecord,
   LocalEventRow,
   NewsFeedRow,
   PromotionRow,
+  RsvpStatus,
   SportsFixture,
   SpotinRoute,
   WatchlistRow,
@@ -62,21 +75,56 @@ interface HomePageProps {
   onNotify?: (message: string) => void;
 }
 
-type MoodVibe = "laugh" | "binge" | "weekend" | "free";
+type CategoryMoodId =
+  | "movies"
+  | "anime"
+  | "series"
+  | "sports"
+  | "events"
+  | "community"
+  | "laugh"
+  | "binge"
+  | "free";
 
-const MOOD_OPTIONS: ReadonlyArray<{
-  id: MoodVibe;
+const QUICK_PILLS: ReadonlyArray<{
+  id: CategoryMoodId;
   label: string;
-  subtitle: string;
-  Icon: typeof Smile;
+  accent: string;
+  Icon: typeof Film;
+  route?: SpotinRoute;
 }> = [
-  { id: "laugh", label: "Need a Laugh", subtitle: "Light & uplifting picks", Icon: Smile },
-  { id: "binge", label: "Late Night Binge", subtitle: "Series & anime marathons", Icon: Moon },
-  { id: "weekend", label: "Weekend Plans", subtitle: "Events & sports nearby", Icon: PartyPopper },
-  { id: "free", label: "Free Tonight", subtitle: "Zero-entry events & perks", Icon: Ticket },
+  { id: "sports", label: "Live Sports", accent: "var(--accent-live)", Icon: Flame, route: "sports" },
+  { id: "movies", label: "Movies", accent: "var(--accent-movies)", Icon: Film, route: "entertainment" },
+  { id: "anime", label: "Anime", accent: "var(--accent-anime)", Icon: Sparkles, route: "entertainment" },
+  { id: "series", label: "TV Series", accent: "var(--accent-series)", Icon: Tv, route: "entertainment" },
+  { id: "events", label: "Local Events", accent: "var(--accent-events)", Icon: PartyPopper, route: "explore" },
+  { id: "community", label: "Groups", accent: "var(--accent-community)", Icon: Users, route: "communities" },
+  { id: "laugh", label: "Need a Laugh", accent: "var(--accent-movies)", Icon: Smile },
+  { id: "binge", label: "Late Night Binge", accent: "var(--accent-series)", Icon: Moon },
+  { id: "free", label: "Free Tonight", accent: "var(--accent-events)", Icon: Ticket },
 ];
 
 const SPOTLIGHT_INTERVAL_MS = 5000;
+
+function extractYear(dateStr?: string | null): string | null {
+  if (!dateStr) return null;
+  const match = /^(\d{4})/.exec(dateStr.trim());
+  return match?.[1] ?? null;
+}
+
+function getCategoryAccent(category: string): string {
+  const lower = category.toLowerCase();
+  if (lower.includes("sport") || lower.includes("live")) return "var(--accent-live)";
+  if (lower.includes("movie") || lower.includes("film")) return "var(--accent-movies)";
+  if (lower.includes("anime")) return "var(--accent-anime)";
+  if (lower.includes("series") || lower.includes("schedule") || lower.includes("tv")) {
+    return "var(--accent-series)";
+  }
+  if (lower.includes("offer") || lower.includes("event") || lower.includes("local")) {
+    return "var(--accent-events)";
+  }
+  return "var(--accent-community)";
+}
 
 export function HomePage({
   entertainment,
@@ -85,7 +133,6 @@ export function HomePage({
   newsFeed,
   watchlist,
   loading,
-  fallbackFlags,
   onNavigate,
   onAddToWatchlist,
   onOpenSubmitEvent,
@@ -95,13 +142,16 @@ export function HomePage({
   const [heroIndex, setHeroIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [progressKey, setProgressKey] = useState(0);
-  const [selectedMood, setSelectedMood] = useState<MoodVibe>("weekend");
+  const [activePill, setActivePill] = useState<CategoryMoodId>("movies");
   const [liveSports, setLiveSports] = useState<SportsFixture[]>([]);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+  const [rsvpMap, setRsvpMap] = useState<Record<string, EventRsvpRecord>>(() => getAllRsvps());
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date>(() => new Date());
+  const [minutesAgo, setMinutesAgo] = useState(0);
   const touchStartX = useRef<number | null>(null);
-  const trendingRef = useRef<HTMLDivElement>(null);
+  const moviesRef = useRef<HTMLDivElement>(null);
+  const animeSeriesRef = useRef<HTMLDivElement>(null);
   const todayDate = useMemo(() => new Date().toISOString().slice(0, 10), []);
-  const rsvpMap = useMemo(() => getAllRsvps(), []);
 
   useEffect(() => {
     if (typeof window === "undefined" || !window.matchMedia) return;
@@ -115,12 +165,31 @@ export function HomePage({
   useEffect(() => {
     let active = true;
     void fetchSportsFixtures().then((res) => {
-      if (active) setLiveSports(res.fixtures);
+      if (active) {
+        setLiveSports(res.fixtures);
+        setLastUpdatedAt(new Date());
+      }
     });
     return () => {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!loading && entertainment.length > 0) {
+      setLastUpdatedAt(new Date());
+    }
+  }, [loading, entertainment.length, newsFeed.length]);
+
+  useEffect(() => {
+    const updateElapsed = () => {
+      const diff = Math.max(0, Math.floor((Date.now() - lastUpdatedAt.getTime()) / 60000));
+      setMinutesAgo(diff);
+    };
+    updateElapsed();
+    const interval = window.setInterval(updateElapsed, 30000);
+    return () => window.clearInterval(interval);
+  }, [lastUpdatedAt]);
 
   const heroSlides = useMemo(() => entertainment.slice(0, 5), [entertainment]);
   const safeHeroIndex = heroSlides.length > 0 ? heroIndex % heroSlides.length : 0;
@@ -153,11 +222,8 @@ export function HomePage({
     if (startX === null || endX === null || heroSlides.length <= 1) return;
     const delta = endX - startX;
     if (Math.abs(delta) < 40) return;
-    if (delta < 0) {
-      goToSlide((safeHeroIndex + 1) % heroSlides.length);
-    } else {
-      goToSlide((safeHeroIndex - 1 + heroSlides.length) % heroSlides.length);
-    }
+    if (delta < 0) goToSlide((safeHeroIndex + 1) % heroSlides.length);
+    else goToSlide((safeHeroIndex - 1 + heroSlides.length) % heroSlides.length);
   };
 
   const isSaved = (itemId: string) => watchlist.some((row) => row.item_id === itemId);
@@ -169,22 +235,33 @@ export function HomePage({
     }
   };
 
-  const scrollCarousel = (direction: "prev" | "next") => {
-    if (!trendingRef.current) return;
-    trendingRef.current.scrollBy({
+  const scrollRow = (ref: React.RefObject<HTMLDivElement | null>, direction: "prev" | "next") => {
+    if (!ref.current) return;
+    ref.current.scrollBy({
       left: direction === "next" ? 360 : -360,
       behavior: "smooth",
     });
   };
 
-  // Section 1: Live & Happening Now strip
-  const liveNowItems = useMemo(() => {
+  const handleToggleRsvp = (eventId: string, desired: RsvpStatus) => {
+    const current = rsvpMap[eventId]?.status ?? "none";
+    const nextStatus: RsvpStatus = current === desired ? "none" : desired;
+    const updated = setEventRsvp(eventId, nextStatus);
+    setRsvpMap((prev) => ({ ...prev, [eventId]: updated }));
+    if (nextStatus === "going") onNotify?.("Marked as Going!");
+    else if (nextStatus === "interested") onNotify?.("Saved as Interested.");
+    else onNotify?.("RSVP removed.");
+  };
+
+  // 1. Compact Live Ticker Strip items
+  const liveTickerItems = useMemo(() => {
     const items: Array<{
       id: string;
       badge: string;
+      accent: string;
       isLive: boolean;
       title: string;
-      subtitle: string;
+      meta: string;
       target: DetailModalItem;
     }> = [];
 
@@ -192,11 +269,12 @@ export function HomePage({
       .filter((f) => f.status === "live" || f.status === "scheduled")
       .slice(0, 3)) {
       items.push({
-        id: `live_sport_${fixture.id}`,
-        badge: fixture.status === "live" ? "Live Match" : fixture.sport,
+        id: `tick_sport_${fixture.id}`,
+        badge: fixture.status === "live" ? "LIVE" : fixture.sport,
+        accent: "var(--accent-live)",
         isLive: fixture.status === "live",
         title: `${fixture.homeTeam} vs ${fixture.awayTeam}`,
-        subtitle: fixture.scoreLabel || formatDateTime(fixture.startTimeIso),
+        meta: fixture.scoreLabel || formatDateTime(fixture.startTimeIso),
         target: { kind: "sport", data: fixture },
       });
     }
@@ -204,40 +282,26 @@ export function HomePage({
     for (const ent of entertainment
       .filter((e) => e.release_date?.slice(0, 10) === todayDate)
       .slice(0, 2)) {
+      const isAnime = ent.type.toLowerCase() === "anime";
       items.push({
-        id: `live_ent_${ent.$id}`,
-        badge: ent.type === "anime" ? "Airing Today" : "Out Today",
+        id: `tick_ent_${ent.$id}`,
+        badge: isAnime ? "Airing Today" : "New Today",
+        accent: isAnime ? "var(--accent-anime)" : "var(--accent-series)",
         isLive: true,
         title: ent.title,
-        subtitle: ent.genres?.[0] || "Featured release",
+        meta: ent.genres?.[0] || "Streaming now",
         target: { kind: "entertainment", data: ent },
-      });
-    }
-
-    for (const evt of events.slice(0, 3)) {
-      items.push({
-        id: `live_evt_${evt.$id}`,
-        badge: evt.category === "Sports Events" ? "Local Sports" : "Local Event",
-        isLive: evt.start_date.slice(0, 10) === todayDate,
-        title: evt.title,
-        subtitle: `${evt.city} · ${
-          typeof evt.entry_fee === "number"
-            ? evt.entry_fee === 0
-              ? "Free"
-              : formatLocalCurrency(evt.entry_fee, evt.city)
-            : evt.venue
-        }`,
-        target: { kind: "event", data: evt },
       });
     }
 
     for (const promo of promotions.slice(0, 2)) {
       items.push({
-        id: `live_promo_${promo.$id}`,
+        id: `tick_promo_${promo.$id}`,
         badge: "Closing Soon",
+        accent: "var(--accent-events)",
         isLive: false,
         title: promo.title,
-        subtitle: `${promo.city} · ${
+        meta: `${promo.city} · ${
           promo.min_bill === 0
             ? "Free"
             : `Min ${formatLocalCurrency(promo.min_bill, promo.city)}`
@@ -246,63 +310,85 @@ export function HomePage({
       });
     }
 
+    for (const evt of events.slice(0, 2)) {
+      const isSports = evt.category.toLowerCase().includes("sport");
+      items.push({
+        id: `tick_evt_${evt.$id}`,
+        badge: isSports ? "Sports Event" : "Nearby",
+        accent: isSports ? "var(--accent-live)" : "var(--accent-events)",
+        isLive: evt.start_date.slice(0, 10) === todayDate,
+        title: evt.title,
+        meta: evt.city,
+        target: { kind: "event", data: evt },
+      });
+    }
+
     return items.slice(0, 8);
   }, [liveSports, entertainment, events, promotions, todayDate]);
 
-  // Section 3: Mood / Vibe Picker picks
-  const moodPicks = useMemo(() => {
+  // Split entertainment cleanly into Movies vs Anime & Series
+  const movieItems = useMemo(() => {
+    const movies = entertainment.filter((item) => item.type.toLowerCase() === "movie");
+    return (movies.length > 0 ? movies : entertainment).slice(0, 12);
+  }, [entertainment]);
+
+  const animeAndSeriesItems = useMemo(() => {
+    const shows = entertainment.filter((item) =>
+      ["anime", "series"].includes(item.type.toLowerCase())
+    );
+    return (shows.length > 0 ? shows : entertainment).slice(0, 12);
+  }, [entertainment]);
+
+  // Quick mood/filter preview when user taps non-nav mood pill
+  const moodInlinePicks = useMemo(() => {
+    if (activePill !== "laugh" && activePill !== "binge" && activePill !== "free") {
+      return [];
+    }
     const picks: Array<{
       id: string;
-      eyebrow: string;
+      tag: string;
+      accent: string;
       title: string;
       meta: string;
       target: DetailModalItem;
     }> = [];
 
-    if (selectedMood === "laugh") {
+    if (activePill === "laugh") {
       const matched = entertainment.filter((e) =>
         (e.genres ?? []).some((g) => /comedy|slice|family|adventure|light/i.test(g))
       );
-      const source = matched.length > 0 ? matched : entertainment;
-      source.slice(0, 4).forEach((item) =>
+      (matched.length > 0 ? matched : entertainment).slice(0, 4).forEach((item) =>
         picks.push({
           id: `mood_${item.$id}`,
-          eyebrow: (item.genres ?? [])[0] || item.type,
+          tag: (item.genres ?? [])[0] || item.type,
+          accent: "var(--accent-movies)",
           title: item.title,
-          meta: `Rating ${formatRating(item.rating)} · ${item.type}`,
+          meta: `★ ${formatRating(item.rating)} · ${item.type}`,
           target: { kind: "entertainment", data: item },
         })
       );
-    } else if (selectedMood === "binge") {
+    } else if (activePill === "binge") {
       const matched = entertainment.filter((e) =>
         ["series", "anime"].includes(e.type.toLowerCase())
       );
-      const source = matched.length > 0 ? matched : entertainment;
-      source.slice(0, 4).forEach((item) =>
+      (matched.length > 0 ? matched : entertainment).slice(0, 4).forEach((item) => {
+        const isAnime = item.type.toLowerCase() === "anime";
         picks.push({
           id: `mood_${item.$id}`,
-          eyebrow: item.type === "anime" ? "Anime Marathon" : "Series Binge",
+          tag: isAnime ? "Anime Binge" : "Series Binge",
+          accent: isAnime ? "var(--accent-anime)" : "var(--accent-series)",
           title: item.title,
-          meta: `Rating ${formatRating(item.rating)} · ${(item.genres ?? [])[0] ?? "Top Pick"}`,
+          meta: `★ ${formatRating(item.rating)} · ${(item.genres ?? [])[0] ?? "Top Pick"}`,
           target: { kind: "entertainment", data: item },
-        })
-      );
-    } else if (selectedMood === "weekend") {
-      events.slice(0, 4).forEach((evt) =>
-        picks.push({
-          id: `mood_${evt.$id}`,
-          eyebrow: `${evt.category} · ${evt.city}`,
-          title: evt.title,
-          meta: `${evt.venue} · ${formatDateTime(evt.start_date)}`,
-          target: { kind: "event", data: evt },
-        })
-      );
+        });
+      });
     } else {
       const freeEvents = events.filter((e) => e.entry_fee === 0);
       freeEvents.slice(0, 2).forEach((evt) =>
         picks.push({
-          id: `mood_free_${evt.$id}`,
-          eyebrow: `Free Entry · ${evt.city}`,
+          id: `mood_evt_${evt.$id}`,
+          tag: `Free · ${evt.city}`,
+          accent: "var(--accent-events)",
           title: evt.title,
           meta: evt.venue,
           target: { kind: "event", data: evt },
@@ -312,7 +398,8 @@ export function HomePage({
       (freePromos.length > 0 ? freePromos : promotions).slice(0, 2).forEach((promo) =>
         picks.push({
           id: `mood_promo_${promo.$id}`,
-          eyebrow: promo.min_bill === 0 ? `Free Perk · ${promo.city}` : `Offer · ${promo.city}`,
+          tag: promo.min_bill === 0 ? `Free Perk · ${promo.city}` : `Offer · ${promo.city}`,
+          accent: "var(--accent-community)",
           title: promo.title,
           meta: promo.brand,
           target: { kind: "promotion", data: promo },
@@ -321,14 +408,10 @@ export function HomePage({
     }
 
     return picks.slice(0, 4);
-  }, [selectedMood, entertainment, events, promotions]);
+  }, [activePill, entertainment, events, promotions]);
 
-  // Section 4: Map pins
   const mapItems = useMemo<MapPinItem[]>(() => {
-    const eventPins: MapPinItem[] = events.slice(0, 8).map((data) => ({
-      kind: "event",
-      data,
-    }));
+    const eventPins: MapPinItem[] = events.slice(0, 8).map((data) => ({ kind: "event", data }));
     const promoPins: MapPinItem[] = promotions.slice(0, 4).map((data) => ({
       kind: "promotion",
       data,
@@ -359,13 +442,14 @@ export function HomePage({
 
   if (loading && entertainment.length === 0) {
     return (
-      <div className="space-y-8 sm:space-y-12">
-        <div className="h-[380px] w-full animate-pulse rounded-3xl bg-[var(--surface)] sm:h-[460px]" />
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="space-y-10 sm:space-y-12">
+        <div className="spotin-shimmer h-11 w-full rounded-2xl border border-[var(--border)]" />
+        <div className="spotin-shimmer h-[360px] w-full rounded-3xl border border-[var(--border)] sm:h-[460px]" />
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           {[1, 2, 3, 4].map((slot) => (
             <div
               key={slot}
-              className="aspect-[3/4] animate-pulse rounded-2xl bg-[var(--surface)]"
+              className="spotin-shimmer aspect-[3/4] rounded-2xl border border-[var(--border)]"
             />
           ))}
         </div>
@@ -380,50 +464,64 @@ export function HomePage({
         ? heroItem.poster_url
         : null;
 
+  const updatedLabel = minutesAgo === 0 ? "Updated just now" : `Updated ${minutesAgo} min ago`;
+
   return (
     <div className="space-y-10 sm:space-y-12">
-      {/* 1. Live & Happening Now Strip */}
-      {liveNowItems.length > 0 && (
-        <section aria-label="Live and happening now" className="space-y-3">
+      {/* 1. Compact Live Ticker Strip */}
+      {liveTickerItems.length > 0 && (
+        <section aria-label="Live ticker" className="flex flex-col gap-2.5">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="inline-flex items-center gap-2 font-display text-sm font-semibold tracking-tight text-[var(--text)]">
-              <span
-                aria-hidden="true"
-                className="spotin-live-dot inline-block h-2 w-2 rounded-full bg-[var(--accent)]"
-              />
-              <span>Live &amp; Happening Now</span>
-            </h2>
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold tracking-wide text-[var(--text)]">
+                <span
+                  aria-hidden="true"
+                  className="spotin-live-dot inline-block h-2 w-2 rounded-full"
+                  style={{ backgroundColor: "var(--accent-live)" }}
+                />
+                <span>Live Ticker</span>
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-[var(--muted)]">
+                <Clock className="h-2.5 w-2.5" aria-hidden={true} />
+                <span>{updatedLabel}</span>
+              </span>
+            </div>
             <button
               type="button"
               onClick={() => onNavigate("sports")}
-              className="text-xs font-semibold text-[var(--accent)] hover:underline whitespace-nowrap shrink-0"
+              className="text-xs font-semibold hover:underline whitespace-nowrap shrink-0"
+              style={{ color: "var(--accent-live)" }}
             >
-              See Sports
+              Live Scores
             </button>
           </div>
 
-          <div className="no-scrollbar momentum-scroll flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1">
-            {liveNowItems.map((entry) => (
+          <div className="no-scrollbar momentum-scroll flex snap-x snap-mandatory items-center gap-2.5 overflow-x-auto pb-1">
+            {liveTickerItems.map((entry) => (
               <button
                 key={entry.id}
                 type="button"
                 onClick={() => onOpenDetail(entry.target)}
-                className="spotin-card flex w-[235px] shrink-0 snap-start flex-col items-start rounded-2xl px-4 py-3 text-left transition-transform active:scale-[0.98] sm:w-[255px]"
+                className="spotin-card flex shrink-0 snap-start items-center gap-2.5 rounded-full px-3.5 py-2 text-left active:scale-[0.98]"
               >
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--accent)]">
+                <span
+                  className="inline-flex items-center gap-1 text-[10px] font-bold tracking-wide uppercase whitespace-nowrap"
+                  style={{ color: entry.accent }}
+                >
                   {entry.isLive && (
                     <span
                       aria-hidden="true"
-                      className="spotin-live-dot inline-block h-1.5 w-1.5 rounded-full bg-[var(--accent)]"
+                      className="spotin-live-dot inline-block h-1.5 w-1.5 rounded-full"
+                      style={{ backgroundColor: entry.accent }}
                     />
                   )}
                   <span>{entry.badge}</span>
                 </span>
-                <span className="mt-1 line-clamp-1 font-display text-sm font-semibold text-[var(--text)]">
+                <span className="max-w-[170px] truncate text-xs font-semibold text-[var(--text)]">
                   {entry.title}
                 </span>
-                <span className="mt-0.5 line-clamp-1 font-mono text-[11px] tabular-nums text-[var(--muted)]">
-                  {entry.subtitle}
+                <span className="hidden font-mono text-[11px] tabular-nums text-[var(--muted)] sm:inline whitespace-nowrap">
+                  {entry.meta}
                 </span>
               </button>
             ))}
@@ -431,7 +529,7 @@ export function HomePage({
         </section>
       )}
 
-      {/* 2. Auto-Sliding Featured Spotlight Carousel */}
+      {/* 2. Auto-Sliding Featured Spotlight */}
       {heroItem ? (
         <section
           aria-label="Featured spotlight"
@@ -441,7 +539,7 @@ export function HomePage({
           onBlur={() => setIsPaused(false)}
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
-          className="relative min-h-[390px] overflow-hidden rounded-3xl border border-[var(--border)] bg-[#0f1420] shadow-2xl sm:min-h-[500px]"
+          className="relative aspect-[16/11] max-h-[500px] min-h-[340px] w-full overflow-hidden rounded-3xl border border-[var(--border)] bg-[#0e131f] shadow-2xl sm:aspect-[21/9]"
         >
           {heroBackdrop ? (
             <img
@@ -454,61 +552,70 @@ export function HomePage({
           ) : (
             <div
               aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-br from-[#161d2e] via-[#0f1420] to-[#07090f]"
+              className="absolute inset-0 bg-gradient-to-br from-[#151c2c] via-[#0e131f] to-[#07090f]"
             />
           )}
 
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-r from-[#07090f]/95 via-[#07090f]/74 to-[#07090f]/25"
+            className="absolute inset-0 bg-gradient-to-r from-[#07090f]/95 via-[#07090f]/70 to-[#07090f]/20"
           />
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-t from-[#07090f]/95 via-transparent to-[#07090f]/35"
+            className="absolute inset-0 bg-gradient-to-t from-[#07090f]/95 via-transparent to-[#07090f]/25"
           />
           <div
             aria-hidden="true"
             className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full opacity-25 blur-3xl"
             style={{ background: "var(--accent-gradient)" }}
           />
+          <div
+            aria-hidden="true"
+            className="spotin-accent-bar absolute inset-x-0 top-0 h-[3px] opacity-90"
+          />
 
-          <div className="relative flex min-h-[390px] flex-col justify-end p-5 pb-14 sm:min-h-[500px] sm:p-10 sm:pb-14 lg:max-w-3xl lg:p-14">
+          <div className="relative flex h-full flex-col justify-end p-5 pb-12 sm:p-10 sm:pb-12 lg:max-w-3xl lg:p-12">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-[var(--accent-fg)]">
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold text-[#07090f]"
+                style={{ background: "var(--accent-gradient)" }}
+              >
                 <Sparkles className="h-3.5 w-3.5" aria-hidden={true} />
-                <span>Featured Spotlight</span>
+                <span>Featured</span>
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/45 px-3 py-1 font-mono text-xs font-medium tabular-nums text-white backdrop-blur-md">
+              <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/50 px-2.5 py-1 font-mono text-xs font-semibold tabular-nums text-white backdrop-blur-md">
                 <Star
-                  className="h-3.5 w-3.5 fill-[var(--accent)] text-[var(--accent)]"
+                  className="h-3.5 w-3.5"
+                  style={{ color: "var(--accent-movies)", fill: "var(--accent-movies)" }}
                   aria-hidden={true}
                 />
                 <span>{formatRating(heroItem.rating)}</span>
               </span>
-              {(heroItem.genres ?? []).slice(0, 3).map((genre) => (
+              {(heroItem.genres ?? []).slice(0, 2).map((genre) => (
                 <span
                   key={genre}
-                  className="rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-white/90 backdrop-blur-md"
+                  className="rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-xs font-medium text-white/90 backdrop-blur-md"
                 >
                   {genre}
                 </span>
               ))}
             </div>
 
-            <h1 className="mt-4 font-display text-3xl font-bold leading-[1.1] tracking-tight text-white sm:mt-5 sm:text-5xl lg:text-6xl">
+            <h1 className="mt-3.5 font-display text-3xl font-bold leading-[1.08] tracking-tight text-white sm:text-5xl">
               {heroItem.title}
             </h1>
 
-            <p className="mt-3 max-w-2xl line-clamp-3 text-sm leading-relaxed text-slate-200 sm:mt-4 sm:text-base">
+            <p className="mt-2.5 max-w-2xl line-clamp-2 text-sm leading-relaxed text-slate-200 sm:text-base">
               {heroItem.synopsis ??
-                "Featured movies, series, anime, and local picks curated for Spotin."}
+                "Trending movies, series, anime, and local events curated on Spotin."}
             </p>
 
-            <div className="mt-6 flex flex-wrap items-center gap-2.5 sm:mt-8 sm:gap-3">
+            <div className="mt-5 flex flex-wrap items-center gap-2.5 sm:mt-6">
               <button
                 type="button"
                 onClick={() => onOpenDetail({ kind: "entertainment", data: heroItem })}
-                className="spotin-btn-primary inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold text-[#07090f] shadow-lg transition-transform hover:-translate-y-0.5 whitespace-nowrap shrink-0"
+                style={{ background: "var(--accent-gradient)" }}
               >
                 <span>Explore Title</span>
                 <ArrowRight className="h-4 w-4" aria-hidden={true} />
@@ -518,7 +625,7 @@ export function HomePage({
                 type="button"
                 onClick={() => onAddToWatchlist(heroItem.$id)}
                 disabled={isSaved(heroItem.$id)}
-                className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/12 px-5 py-3 text-sm font-semibold text-white backdrop-blur-md transition-colors duration-150 hover:bg-white/20 disabled:bg-white/10 disabled:text-emerald-300 whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/12 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-md transition-colors hover:bg-white/20 disabled:text-emerald-300 whitespace-nowrap shrink-0"
               >
                 {isSaved(heroItem.$id) ? (
                   <>
@@ -537,7 +644,7 @@ export function HomePage({
                 type="button"
                 onClick={() => void handleShareHero(heroItem)}
                 aria-label={`Share ${heroItem.title}`}
-                className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-black/45 px-4 py-3 text-sm font-semibold text-white/95 backdrop-blur-md transition-colors hover:border-[var(--accent)] hover:text-white whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-black/45 px-4 py-2.5 text-sm font-semibold text-white/95 backdrop-blur-md transition-colors hover:border-[var(--accent)] whitespace-nowrap shrink-0"
               >
                 <Share2 className="h-4 w-4 text-[var(--accent)]" aria-hidden={true} />
                 <span>Share</span>
@@ -549,7 +656,7 @@ export function HomePage({
             <div
               role="group"
               aria-label="Featured slide controls"
-              className="absolute bottom-5 right-6 z-10 flex items-center gap-2"
+              className="absolute bottom-4 right-5 z-10 flex items-center gap-2 sm:bottom-5 sm:right-6"
             >
               {heroSlides.map((slide, idx) => {
                 const isActive = idx === safeHeroIndex;
@@ -560,17 +667,15 @@ export function HomePage({
                     onClick={() => goToSlide(idx)}
                     aria-label={`Show slide ${idx + 1}: ${slide.title}`}
                     aria-current={isActive ? "true" : undefined}
-                    className={`relative h-2 overflow-hidden rounded-full transition-all duration-300 ${
-                      isActive
-                        ? "w-10 bg-white/30"
-                        : "w-2 bg-white/40 hover:bg-white/70"
+                    className={`relative h-1.5 overflow-hidden rounded-full transition-all duration-300 ${
+                      isActive ? "w-10 bg-white/30" : "w-2 bg-white/40 hover:bg-white/70"
                     }`}
                   >
                     {isActive && (
                       <span
                         key={`${slide.$id}_${progressKey}_${isPaused}`}
                         aria-hidden="true"
-                        className="absolute inset-y-0 left-0 rounded-full bg-[var(--accent)]"
+                        className="spotin-accent-bar absolute inset-y-0 left-0 rounded-full"
                         style={
                           !isPaused && !prefersReducedMotion
                             ? {
@@ -595,104 +700,389 @@ export function HomePage({
         </section>
       ) : null}
 
-      {/* 3. Mood / Vibe Picker */}
-      <section aria-labelledby="mood-picker-heading" className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2
-              id="mood-picker-heading"
-              className="font-display text-2xl font-bold tracking-tight text-[var(--text)]"
-            >
-              Pick Your Vibe
-            </h2>
-            <p className="mt-1 text-sm text-[var(--muted)]">
-              Instant recommendations matched to how you feel right now.
-            </p>
-          </div>
-        </div>
-
-        <div
-          role="group"
-          aria-label="Mood and vibe picker"
-          className="grid grid-cols-2 gap-3 sm:grid-cols-4"
-        >
-          {MOOD_OPTIONS.map((mood) => {
-            const Icon = mood.Icon;
-            const active = selectedMood === mood.id;
+      {/* 3. Quick Category & Mood Bar */}
+      <section aria-label="Quick categories and moods" className="space-y-4">
+        <div className="no-scrollbar momentum-scroll flex items-center gap-2.5 overflow-x-auto pb-1">
+          {QUICK_PILLS.map((pill) => {
+            const Icon = pill.Icon;
+            const active = activePill === pill.id;
             return (
               <button
-                key={mood.id}
+                key={pill.id}
                 type="button"
                 aria-pressed={active}
-                onClick={() => setSelectedMood(mood.id)}
-                className={`flex flex-col items-start rounded-2xl border p-4 text-left transition-all active:scale-[0.98] ${
-                  active
-                    ? "border-[var(--accent)] bg-[var(--accent)]/12 text-[var(--text)] shadow-sm"
-                    : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
-                }`}
+                onClick={() => {
+                  setActivePill(pill.id);
+                  if (pill.route) onNavigate(pill.route);
+                }}
+                className="inline-flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold transition-all hover:-translate-y-0.5 active:scale-[0.98] whitespace-nowrap"
+                style={{
+                  borderColor: active
+                    ? pill.accent
+                    : "var(--border)",
+                  backgroundColor: active
+                    ? `color-mix(in srgb, ${pill.accent} 16%, var(--surface))`
+                    : "var(--surface)",
+                  color: active ? "var(--text)" : "var(--muted)",
+                }}
               >
                 <Icon
-                  className={`h-5 w-5 ${active ? "text-[var(--accent)]" : "text-[var(--muted)]"}`}
+                  className="h-3.5 w-3.5 shrink-0"
+                  style={{ color: pill.accent }}
                   aria-hidden={true}
                 />
-                <span className="mt-2.5 font-display text-sm font-semibold text-[var(--text)]">
-                  {mood.label}
-                </span>
-                <span className="mt-0.5 text-[11px] text-[var(--muted)]">
-                  {mood.subtitle}
-                </span>
+                <span>{pill.label}</span>
               </button>
             );
           })}
         </div>
 
-        {moodPicks.length > 0 && (
+        {moodInlinePicks.length > 0 && (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {moodPicks.map((pick) => (
+            {moodInlinePicks.map((pick) => (
               <button
                 key={pick.id}
                 type="button"
                 onClick={() => onOpenDetail(pick.target)}
-                className="spotin-card flex flex-col items-start justify-between rounded-2xl p-4 text-left transition-transform hover:-translate-y-0.5"
+                className="spotin-card flex flex-col items-start justify-between rounded-2xl p-4 text-left"
               >
                 <div>
-                  <p className="text-[11px] font-semibold text-[var(--accent)]">
-                    {pick.eyebrow}
+                  <p className="text-[11px] font-bold" style={{ color: pick.accent }}>
+                    {pick.tag}
                   </p>
-                  <p className="mt-1 line-clamp-1 font-display text-base font-semibold text-[var(--text)]">
+                  <p className="mt-1 line-clamp-1 font-display text-sm font-semibold text-[var(--text)]">
                     {pick.title}
                   </p>
                 </div>
-                <p className="mt-2 line-clamp-1 text-xs text-[var(--muted)]">{pick.meta}</p>
+                <p className="mt-1.5 line-clamp-1 text-xs text-[var(--muted)]">{pick.meta}</p>
               </button>
             ))}
           </div>
         )}
       </section>
 
-      {/* 4. Events & Sports Near You Mini-Map Preview */}
-      <section aria-labelledby="mini-map-heading" className="space-y-5">
+      {/* 4. Movies Row (Amber Accent) */}
+      <section aria-labelledby="movies-row-heading" className="space-y-4">
         <div className="flex items-end justify-between gap-4">
-          <div>
-            <h2
-              id="mini-map-heading"
-              className="font-display text-2xl font-bold tracking-tight text-[var(--text)] sm:text-3xl"
+          <div className="flex items-center gap-3">
+            <span
+              className="flex h-9 w-9 items-center justify-center rounded-xl border"
+              style={{
+                borderColor: "color-mix(in srgb, var(--accent-movies) 40%, transparent)",
+                backgroundColor: "color-mix(in srgb, var(--accent-movies) 14%, transparent)",
+              }}
             >
-              Events &amp; Sports Near You
-            </h2>
-            <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-[var(--muted)]">
-              <span>Explore local gatherings, tournaments, and screenings with one-tap navigation.</span>
-              {(fallbackFlags.events || fallbackFlags.promotions) && (
-                <span className="text-[11px] font-medium text-[var(--accent)]">
-                  · Featured picks for you
-                </span>
-              )}
-            </p>
+              <Film
+                className="h-4 w-4"
+                style={{ color: "var(--accent-movies)" }}
+                aria-hidden={true}
+              />
+            </span>
+            <div>
+              <h2
+                id="movies-row-heading"
+                className="font-display text-xl font-bold tracking-tight text-[var(--text)] sm:text-2xl"
+              >
+                Movies Spotlight
+              </h2>
+              <p className="text-xs text-[var(--muted)] sm:text-sm">
+                Latest releases, film picks, ratings, and community reviews.
+              </p>
+            </div>
           </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => scrollRow(moviesRef, "prev")}
+              aria-label="Scroll movies left"
+              className="hidden h-8 w-8 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--accent-movies)] sm:inline-flex"
+            >
+              <ChevronLeft className="h-4 w-4" aria-hidden={true} />
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollRow(moviesRef, "next")}
+              aria-label="Scroll movies right"
+              className="hidden h-8 w-8 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--accent-movies)] sm:inline-flex"
+            >
+              <ChevronRight className="h-4 w-4" aria-hidden={true} />
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate("entertainment")}
+              className="ml-1 inline-flex items-center gap-1 text-xs font-semibold hover:underline whitespace-nowrap"
+              style={{ color: "var(--accent-movies)" }}
+            >
+              <span>See all</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden={true} />
+            </button>
+          </div>
+        </div>
+
+        <div
+          ref={moviesRef}
+          className="no-scrollbar momentum-scroll flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2"
+        >
+          {movieItems.map((item) => {
+            const saved = isSaved(item.$id);
+            const summary = getRatingSummary("movie", item.$id);
+            const year = extractYear(item.release_date);
+            const detailTarget: DetailModalItem = { kind: "entertainment", data: item };
+            return (
+              <article
+                key={item.$id}
+                role="button"
+                tabIndex={0}
+                onClick={() => onOpenDetail(detailTarget)}
+                onKeyDown={(e) => handleCardKeyDown(e, detailTarget)}
+                className="spotin-card group flex w-[210px] shrink-0 snap-start cursor-pointer flex-col overflow-hidden rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 sm:w-[235px]"
+              >
+                <div className="relative">
+                  <PosterArtwork
+                    title={item.title}
+                    type={item.type}
+                    posterUrl={item.poster_url}
+                    releaseDate={item.release_date}
+                    aspect="portrait"
+                  />
+                  <div className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-black/70 px-2.5 py-1 font-mono text-[11px] font-semibold tabular-nums text-white backdrop-blur-md">
+                    <Star
+                      className="h-3 w-3"
+                      style={{ color: "var(--accent-movies)", fill: "var(--accent-movies)" }}
+                      aria-hidden={true}
+                    />
+                    <span>
+                      {summary.average ? summary.average.toFixed(1) : formatRating(item.rating)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-1 flex-col justify-between p-3.5">
+                  <div>
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-semibold" style={{ color: "var(--accent-movies)" }}>
+                        {year ?? "Movie"}
+                      </span>
+                      <span className="font-mono tabular-nums text-[var(--muted)]">
+                        {summary.count > 0 ? `${summary.count} reviews` : (item.genres ?? [])[0] ?? "Film"}
+                      </span>
+                    </div>
+                    <h3 className="mt-1 line-clamp-2 font-display text-sm font-semibold leading-snug text-[var(--text)]">
+                      {item.title}
+                    </h3>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onAddToWatchlist(item.$id);
+                    }}
+                    disabled={saved}
+                    className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2 text-[11px] font-semibold text-[var(--text)] transition-colors hover:border-[var(--accent-movies)] disabled:text-emerald-400"
+                  >
+                    {saved ? (
+                      <>
+                        <Check className="h-3.5 w-3.5" aria-hidden={true} />
+                        <span>In Watchlist</span>
+                      </>
+                    ) : (
+                      <>
+                        <Bookmark className="h-3.5 w-3.5" aria-hidden={true} />
+                        <span>Save Movie</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 5. Anime & Series Row (Magenta / Indigo Accents) */}
+      <section aria-labelledby="anime-series-heading" className="space-y-4">
+        <div className="flex items-end justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <span
+              className="flex h-9 w-9 items-center justify-center rounded-xl border"
+              style={{
+                borderColor: "color-mix(in srgb, var(--accent-anime) 40%, transparent)",
+                backgroundColor: "color-mix(in srgb, var(--accent-anime) 14%, transparent)",
+              }}
+            >
+              <Tv
+                className="h-4 w-4"
+                style={{ color: "var(--accent-anime)" }}
+                aria-hidden={true}
+              />
+            </span>
+            <div>
+              <h2
+                id="anime-series-heading"
+                className="font-display text-xl font-bold tracking-tight text-[var(--text)] sm:text-2xl"
+              >
+                Anime &amp; Series
+              </h2>
+              <p className="text-xs text-[var(--muted)] sm:text-sm">
+                Currently airing episodes, seasonal anime, and quick episode check-ins.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => scrollRow(animeSeriesRef, "prev")}
+              aria-label="Scroll anime and series left"
+              className="hidden h-8 w-8 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--accent-anime)] sm:inline-flex"
+            >
+              <ChevronLeft className="h-4 w-4" aria-hidden={true} />
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollRow(animeSeriesRef, "next")}
+              aria-label="Scroll anime and series right"
+              className="hidden h-8 w-8 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--accent-anime)] sm:inline-flex"
+            >
+              <ChevronRight className="h-4 w-4" aria-hidden={true} />
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate("calendar")}
+              className="ml-1 inline-flex items-center gap-1 text-xs font-semibold hover:underline whitespace-nowrap"
+              style={{ color: "var(--accent-anime)" }}
+            >
+              <span>Schedule</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden={true} />
+            </button>
+          </div>
+        </div>
+
+        <div
+          ref={animeSeriesRef}
+          className="no-scrollbar momentum-scroll flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2"
+        >
+          {animeAndSeriesItems.map((item) => {
+            const isAnime = item.type.toLowerCase() === "anime";
+            const accent = isAnime ? "var(--accent-anime)" : "var(--accent-series)";
+            const airingToday = item.release_date?.slice(0, 10) === todayDate;
+            const watchedEp = getWatchedEpisode(item.$id);
+            const summary = getRatingSummary(isAnime ? "anime" : "series", item.$id);
+            const detailTarget: DetailModalItem = { kind: "entertainment", data: item };
+            return (
+              <article
+                key={item.$id}
+                role="button"
+                tabIndex={0}
+                onClick={() => onOpenDetail(detailTarget)}
+                onKeyDown={(e) => handleCardKeyDown(e, detailTarget)}
+                className="spotin-card group flex w-[210px] shrink-0 snap-start cursor-pointer flex-col overflow-hidden rounded-2xl sm:w-[235px]"
+              >
+                <div className="relative">
+                  <PosterArtwork
+                    title={item.title}
+                    type={item.type}
+                    posterUrl={item.poster_url}
+                    releaseDate={item.release_date}
+                    aspect="portrait"
+                  />
+                  <span
+                    className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-black/75 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-white backdrop-blur-md"
+                    style={{ borderWidth: 1, borderColor: accent }}
+                  >
+                    {airingToday && (
+                      <span
+                        aria-hidden="true"
+                        className="spotin-live-dot h-1.5 w-1.5 rounded-full"
+                        style={{ backgroundColor: accent }}
+                      />
+                    )}
+                    <span style={{ color: accent }}>
+                      {airingToday ? "Airing" : isAnime ? "Anime" : "Series"}
+                    </span>
+                  </span>
+                </div>
+
+                <div className="flex flex-1 flex-col justify-between p-3.5">
+                  <div>
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="inline-flex items-center gap-1 font-mono font-semibold tabular-nums text-[var(--text)]">
+                        <Star
+                          className="h-3 w-3"
+                          style={{ color: accent, fill: accent }}
+                          aria-hidden={true}
+                        />
+                        <span>
+                          {summary.average ? summary.average.toFixed(1) : formatRating(item.rating)}
+                        </span>
+                      </span>
+                      <span className="truncate text-[var(--muted)]">
+                        {(item.genres ?? [])[0] ?? (isAnime ? "Anime" : "TV")}
+                      </span>
+                    </div>
+                    <h3 className="mt-1 line-clamp-2 font-display text-sm font-semibold leading-snug text-[var(--text)]">
+                      {item.title}
+                    </h3>
+                  </div>
+
+                  <div
+                    className="mt-3 flex items-center justify-between rounded-xl border px-3 py-2 text-[11px] font-semibold"
+                    style={{
+                      borderColor: `color-mix(in srgb, ${accent} 32%, transparent)`,
+                      backgroundColor: `color-mix(in srgb, ${accent} 10%, transparent)`,
+                      color: accent,
+                    }}
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <Play className="h-3 w-3 fill-current" aria-hidden={true} />
+                      <span>{watchedEp > 0 ? `Watched Ep ${watchedEp}` : "Episode Check-In"}</span>
+                    </span>
+                    <ChevronRight className="h-3.5 w-3.5" aria-hidden={true} />
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 6. Events & Sports Near You (Emerald / Coral Split) */}
+      <section aria-labelledby="nearby-split-heading" className="space-y-4">
+        <div className="flex items-end justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <span
+              className="flex h-9 w-9 items-center justify-center rounded-xl border"
+              style={{
+                borderColor: "color-mix(in srgb, var(--accent-events) 40%, transparent)",
+                backgroundColor: "color-mix(in srgb, var(--accent-events) 14%, transparent)",
+              }}
+            >
+              <MapPin
+                className="h-4 w-4"
+                style={{ color: "var(--accent-events)" }}
+                aria-hidden={true}
+              />
+            </span>
+            <div>
+              <h2
+                id="nearby-split-heading"
+                className="font-display text-xl font-bold tracking-tight text-[var(--text)] sm:text-2xl"
+              >
+                Events &amp; Sports Near You
+              </h2>
+              <p className="text-xs text-[var(--muted)] sm:text-sm">
+                Local gatherings, match screenings, and perks with one-tap navigation.
+              </p>
+            </div>
+          </div>
+
           <button
             type="button"
             onClick={() => onNavigate("explore")}
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--accent)] hover:underline whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold hover:underline whitespace-nowrap shrink-0"
+            style={{ color: "var(--accent-events)" }}
           >
             <Compass className="h-4 w-4" aria-hidden={true} />
             <span>Explore Map</span>
@@ -711,9 +1101,11 @@ export function HomePage({
 
           <div className="flex flex-col gap-3.5 lg:col-span-5">
             {events.slice(0, 3).map((evt) => {
-              const rsvp = rsvpMap[evt.$id];
+              const isSports = evt.category.toLowerCase().includes("sport");
+              const accent = isSports ? "var(--accent-live)" : "var(--accent-events)";
+              const rsvpStatus = rsvpMap[evt.$id]?.status ?? "none";
               const goingCount =
-                (evt.base_going_count ?? 12) + (rsvp?.status === "going" ? 1 : 0);
+                (evt.base_going_count ?? 12) + (rsvpStatus === "going" ? 1 : 0);
               const mapsUrl = buildGoogleMapsDirectionsUrl(
                 evt.address ? `${evt.venue}, ${evt.address}, ${evt.city}` : `${evt.venue}, ${evt.city}`,
                 evt.lat,
@@ -726,15 +1118,19 @@ export function HomePage({
                   tabIndex={0}
                   onClick={() => onOpenDetail({ kind: "event", data: evt })}
                   onKeyDown={(e) => handleCardKeyDown(e, { kind: "event", data: evt })}
-                  className="spotin-card flex flex-1 cursor-pointer flex-col justify-between rounded-2xl p-4 hover:-translate-y-0.5"
+                  className="spotin-card flex flex-1 cursor-pointer flex-col justify-between rounded-2xl p-4"
                 >
                   <div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--accent)]">
+                      <span
+                        className="inline-flex items-center gap-1.5 text-[11px] font-bold"
+                        style={{ color: accent }}
+                      >
                         <span>{evt.category}</span>
                         {evt.is_verified_host && (
                           <BadgeCheck
-                            className="h-3.5 w-3.5 text-emerald-400"
+                            className="h-3.5 w-3.5"
+                            style={{ color: "var(--accent-events)" }}
                             aria-label="Verified Host"
                           />
                         )}
@@ -745,31 +1141,63 @@ export function HomePage({
                       {evt.title}
                     </h3>
                     <p className="mt-1 flex items-center gap-1.5 text-xs text-[var(--muted)]">
-                      <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" aria-hidden={true} />
+                      <MapPin
+                        className="h-3.5 w-3.5 shrink-0"
+                        style={{ color: accent }}
+                        aria-hidden={true}
+                      />
                       <span className="truncate">
-                        {evt.venue} · {evt.city}
+                        {evt.venue} · {evt.city} ·{" "}
+                        {typeof evt.entry_fee === "number"
+                          ? evt.entry_fee === 0
+                            ? "Free"
+                            : formatLocalCurrency(evt.entry_fee, evt.city)
+                          : `${goingCount} going`}
                       </span>
                     </p>
                   </div>
 
-                  <div className="mt-3 flex items-center justify-between gap-2 border-t border-[var(--border)] pt-2.5 text-xs">
-                    <span className="font-mono tabular-nums text-[var(--muted)]">
-                      {goingCount} going ·{" "}
-                      {typeof evt.entry_fee === "number"
-                        ? evt.entry_fee === 0
-                          ? "Free"
-                          : formatLocalCurrency(evt.entry_fee, evt.city)
-                        : formatDateTime(evt.start_date)}
-                    </span>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-2.5 text-xs">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleToggleRsvp(evt.$id, "interested");
+                        }}
+                        className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                          rsvpStatus === "interested"
+                            ? "border-[var(--accent-events)] bg-[var(--accent-events)]/15 text-[var(--text)]"
+                            : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] hover:text-[var(--text)]"
+                        }`}
+                      >
+                        Interested
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleToggleRsvp(evt.$id, "going");
+                        }}
+                        className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                          rsvpStatus === "going"
+                            ? "border-[var(--accent-events)] bg-[var(--accent-events)] text-[#07090f]"
+                            : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] hover:text-[var(--text)]"
+                        }`}
+                      >
+                        {rsvpStatus === "going" ? "Going ✓" : `Going (${goingCount})`}
+                      </button>
+                    </div>
                     <a
                       href={mapsUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={(e) => e.stopPropagation()}
-                      className="inline-flex items-center gap-1 font-semibold text-[var(--accent)] hover:underline whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-1 font-semibold hover:underline whitespace-nowrap shrink-0"
+                      style={{ color: accent }}
                     >
                       <Navigation className="h-3.5 w-3.5" aria-hidden={true} />
-                      <span>Navigate</span>
+                      <span>Get Directions</span>
                     </a>
                   </div>
                 </article>
@@ -779,220 +1207,92 @@ export function HomePage({
         </div>
       </section>
 
-      {/* 5. Trending Movies, Series & Anime */}
-      <section aria-labelledby="trending-heading" className="space-y-5">
-        <div className="flex items-end justify-between gap-4">
-          <div>
-            <h2
-              id="trending-heading"
-              className="font-display text-2xl font-bold tracking-tight text-[var(--text)] sm:text-3xl"
-            >
-              Trending Movies, Series &amp; Anime
-            </h2>
-            <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-[var(--muted)]">
-              <span>Tap any title for community ratings, reviews, and official links.</span>
-              {fallbackFlags.entertainment && (
-                <span className="text-[11px] font-medium text-[var(--accent)]">
-                  · Featured picks for you
-                </span>
-              )}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => scrollCarousel("prev")}
-              aria-label="Scroll trending left"
-              className="hidden h-9 w-9 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] transition-colors hover:border-[var(--accent)]/60 sm:inline-flex"
-            >
-              <ChevronLeft className="h-4 w-4" aria-hidden={true} />
-            </button>
-            <button
-              type="button"
-              onClick={() => scrollCarousel("next")}
-              aria-label="Scroll trending right"
-              className="hidden h-9 w-9 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] transition-colors hover:border-[var(--accent)]/60 sm:inline-flex"
-            >
-              <ChevronRight className="h-4 w-4" aria-hidden={true} />
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate("entertainment")}
-              className="ml-1 inline-flex items-center gap-1 text-sm font-semibold text-[var(--accent)] hover:underline whitespace-nowrap shrink-0"
-            >
-              <span>See all</span>
-              <ArrowRight className="h-4 w-4" aria-hidden={true} />
-            </button>
-          </div>
-        </div>
-
-        <div
-          ref={trendingRef}
-          className="no-scrollbar momentum-scroll flex snap-x snap-mandatory gap-5 overflow-x-auto pb-2"
-        >
-          {entertainment.slice(0, 12).map((item) => {
-            const saved = isSaved(item.$id);
-            const targetType =
-              item.type.toLowerCase() === "movie"
-                ? "movie"
-                : item.type.toLowerCase() === "anime"
-                  ? "anime"
-                  : "series";
-            const summary = getRatingSummary(targetType, item.$id);
-            const detailTarget: DetailModalItem = { kind: "entertainment", data: item };
-            return (
-              <article
-                key={item.$id}
-                role="button"
-                tabIndex={0}
-                onClick={() => onOpenDetail(detailTarget)}
-                onKeyDown={(e) => handleCardKeyDown(e, detailTarget)}
-                className="spotin-card group flex w-[235px] shrink-0 snap-start cursor-pointer flex-col overflow-hidden rounded-2xl shadow-lg hover:-translate-y-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] sm:w-[255px]"
-              >
-                <div className="relative">
-                  <PosterArtwork
-                    title={item.title}
-                    type={item.type}
-                    posterUrl={item.poster_url}
-                    releaseDate={item.release_date}
-                    aspect="portrait"
-                  />
-                  <div className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/65 px-2.5 py-1 font-mono text-xs font-medium tabular-nums text-white backdrop-blur-md">
-                    <Star
-                      className="h-3 w-3 fill-[var(--accent)] text-[var(--accent)]"
-                      aria-hidden={true}
-                    />
-                    <span>
-                      {summary.average ? summary.average.toFixed(1) : formatRating(item.rating)}
-                    </span>
-                    {summary.count > 0 && (
-                      <span className="text-[10px] text-white/75">({summary.count})</span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex flex-1 flex-col justify-between p-4">
-                  <div>
-                    <p className="text-xs text-[var(--muted)]">
-                      <span className="capitalize">{item.type}</span>
-                      <span className="mx-1.5" aria-hidden="true">
-                        ·
-                      </span>
-                      <span>{(item.genres ?? [])[0] ?? "Featured"}</span>
-                    </p>
-                    <h3 className="mt-1 line-clamp-1 font-display text-lg font-semibold text-[var(--text)]">
-                      {item.title}
-                    </h3>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onAddToWatchlist(item.$id);
-                    }}
-                    disabled={saved}
-                    className={`mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
-                      saved
-                        ? "border border-[var(--border)] bg-[var(--surface-elevated)] text-emerald-600 dark:text-emerald-300"
-                        : "bg-[var(--surface-elevated)] text-[var(--text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]"
-                    }`}
-                  >
-                    {saved ? (
-                      <>
-                        <Check className="h-3.5 w-3.5" aria-hidden={true} />
-                        <span>In Watchlist</span>
-                      </>
-                    ) : (
-                      <>
-                        <Bookmark className="h-3.5 w-3.5" aria-hidden={true} />
-                        <span>Add to Watchlist</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* 6. "Organizing an Event?" Spotlight Banner */}
+      {/* 7. Sleek Single-Row Host Public or Private Event Banner */}
       <section
         aria-labelledby="host-banner-heading"
-        className="relative overflow-hidden rounded-3xl border border-[var(--accent)]/30 bg-[var(--surface)] p-6 sm:p-9"
+        className="relative overflow-hidden rounded-3xl border bg-[var(--surface)] p-6 sm:px-8 sm:py-7"
+        style={{ borderColor: "color-mix(in srgb, var(--accent-community) 35%, var(--border))" }}
       >
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-16 -top-16 h-60 w-60 rounded-full opacity-20 blur-3xl"
+          className="pointer-events-none absolute -right-14 -top-14 h-52 w-52 rounded-full opacity-20 blur-3xl"
           style={{ background: "var(--accent-gradient)" }}
         />
-        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="max-w-2xl space-y-2">
-            <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)]">
+        <div className="relative flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div className="space-y-1">
+            <p
+              className="inline-flex items-center gap-1.5 text-xs font-bold"
+              style={{ color: "var(--accent-community)" }}
+            >
               <Sparkles className="h-3.5 w-3.5" aria-hidden={true} />
-              <span>Free for Local Hosts &amp; First-Time Organizers</span>
+              <span>Public &amp; Private Invite-Only Events</span>
             </p>
             <h2
               id="host-banner-heading"
-              className="font-display text-2xl font-bold tracking-tight text-[var(--text)] sm:text-3xl"
+              className="font-display text-xl font-bold tracking-tight text-[var(--text)] sm:text-2xl"
             >
               Hosting an Event or Gathering?
             </h2>
-            <p className="text-sm leading-relaxed text-[var(--muted)]">
-              From terrace movie nights, picnics, and society potlucks to workshops, game nights,
-              and public meetups—host for free with public listings or private invite-only links.
+            <p className="text-xs leading-relaxed text-[var(--muted)] sm:text-sm">
+              Terrace movie nights, picnics, society potlucks, game nights, or open meetups—always free to host.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={onOpenSubmitEvent}
-              className="spotin-btn-primary rounded-xl px-5 py-3 text-sm font-semibold whitespace-nowrap"
+              className="rounded-xl px-5 py-2.5 text-sm font-bold text-[#07090f] shadow-lg transition-transform hover:-translate-y-0.5 whitespace-nowrap"
+              style={{ background: "var(--accent-gradient)" }}
             >
-              List Your Event Free
+              Host an Event
             </button>
             <button
               type="button"
               onClick={() => onNavigate("review")}
-              className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-4 py-3 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]/60 whitespace-nowrap"
+              className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-4 py-2.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent-community)] whitespace-nowrap"
             >
-              View Review Queue
+              Review Queue
             </button>
           </div>
         </div>
       </section>
 
-      {/* 7. Latest News & Updates */}
+      {/* 8. Latest News Feed */}
       {sortedNews.length > 0 && (
-        <section aria-labelledby="news-feed-heading" className="space-y-5">
+        <section aria-labelledby="news-feed-heading" className="space-y-4">
           <div className="flex items-end justify-between gap-4">
-            <div>
-              <h2
-                id="news-feed-heading"
-                className="font-display text-2xl font-bold tracking-tight text-[var(--text)] sm:text-3xl"
+            <div className="flex items-center gap-3">
+              <span
+                className="flex h-9 w-9 items-center justify-center rounded-xl border"
+                style={{
+                  borderColor: "color-mix(in srgb, var(--accent-series) 40%, transparent)",
+                  backgroundColor: "color-mix(in srgb, var(--accent-series) 14%, transparent)",
+                }}
               >
-                Latest News &amp; Updates
-              </h2>
-              <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-[var(--muted)]">
-                <span>Fresh headlines and episode updates from trusted publishers.</span>
-                {fallbackFlags.newsFeed && (
-                  <span className="text-[11px] font-medium text-[var(--accent)]">
-                    · Featured picks for you
-                  </span>
-                )}
-              </p>
+                <Newspaper
+                  className="h-4 w-4"
+                  style={{ color: "var(--accent-series)" }}
+                  aria-hidden={true}
+                />
+              </span>
+              <div>
+                <h2
+                  id="news-feed-heading"
+                  className="font-display text-xl font-bold tracking-tight text-[var(--text)] sm:text-2xl"
+                >
+                  Latest News Feed
+                </h2>
+                <p className="text-xs text-[var(--muted)] sm:text-sm">
+                  Fresh headlines and airing highlights from verified publishers.
+                </p>
+              </div>
             </div>
-            <span className="hidden items-center gap-1.5 text-xs font-medium text-[var(--muted)] sm:inline-flex shrink-0">
-              <Newspaper className="h-4 w-4 text-[var(--accent)]" aria-hidden={true} />
-              <span>Live updates</span>
-            </span>
           </div>
 
           <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
             {sortedNews.map((item) => {
               const safeSourceUrl = sanitizeExternalUrl(item.source_url);
+              const catAccent = getCategoryAccent(item.category);
               const detailTarget: DetailModalItem = { kind: "news", data: item };
               return (
                 <article
@@ -1001,7 +1301,7 @@ export function HomePage({
                   tabIndex={0}
                   onClick={() => onOpenDetail(detailTarget)}
                   onKeyDown={(e) => handleCardKeyDown(e, detailTarget)}
-                  className="spotin-card group flex cursor-pointer flex-col justify-between overflow-hidden rounded-2xl hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                  className="spotin-card group flex cursor-pointer flex-col justify-between overflow-hidden rounded-2xl"
                 >
                   {item.image_url && isSafeImageSrc(item.image_url) ? (
                     <div className="relative h-40 overflow-hidden bg-[var(--surface-elevated)]">
@@ -1021,15 +1321,15 @@ export function HomePage({
 
                   <div className="flex flex-1 flex-col justify-between p-5">
                     <div>
-                      <div className="flex items-center justify-between gap-2 text-xs text-[var(--muted)]">
-                        <span className="font-semibold text-[var(--accent)] truncate">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-bold truncate" style={{ color: catAccent }}>
                           {item.source_name}
                         </span>
-                        <span className="font-mono tabular-nums shrink-0">
+                        <span className="font-mono tabular-nums text-[var(--muted)] shrink-0">
                           {formatRelativeTime(item.published_at)}
                         </span>
                       </div>
-                      <h3 className="mt-2 line-clamp-2 font-display text-lg font-semibold leading-snug text-[var(--text)]">
+                      <h3 className="mt-2 line-clamp-2 font-display text-base font-semibold leading-snug text-[var(--text)]">
                         {item.title}
                       </h3>
                       {item.summary && (
@@ -1040,21 +1340,27 @@ export function HomePage({
                     </div>
 
                     <div className="mt-4 flex items-center justify-between border-t border-[var(--border)] pt-3 text-xs">
-                      <span className="text-[var(--muted)]">{item.category}</span>
+                      <span
+                        className="capitalize font-semibold"
+                        style={{ color: catAccent }}
+                      >
+                        {item.category}
+                      </span>
                       {safeSourceUrl ? (
                         <a
                           href={safeSourceUrl}
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center gap-1.5 font-semibold text-[var(--accent)] hover:underline whitespace-nowrap shrink-0"
+                          className="inline-flex items-center gap-1.5 font-semibold hover:underline whitespace-nowrap shrink-0"
+                          style={{ color: "var(--accent)" }}
                         >
                           <span>Read Source</span>
                           <ExternalLink className="h-3.5 w-3.5" aria-hidden={true} />
                         </a>
                       ) : (
                         <span className="text-[11px] text-[var(--muted)]">
-                          Details from Spotin feed
+                          Spotin editorial feed
                         </span>
                       )}
                     </div>

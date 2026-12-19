@@ -15,19 +15,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 val ObsidianBg = Color(0xFF07090F)
-val ObsidianSurface = Color(0xFF0F1420)
-val ObsidianSurfaceElevated = Color(0xFF161D2E)
+val ObsidianSurface = Color(0xFF0E131F)
+val ObsidianSurfaceElevated = Color(0xFF151C2C)
 val ElectricCyan = Color(0xFF22D3EE)
 val ElectricIndigo = Color(0xFF818CF8)
+val AccentViolet = Color(0xFFA78BFA)
+val AccentLiveCoral = Color(0xFFFB7185)
+val AccentMoviesAmber = Color(0xFFFBBF24)
+val AccentAnimeMagenta = Color(0xFFF472B6)
+val AccentSeriesIndigo = Color(0xFF818CF8)
+val AccentEventsEmerald = Color(0xFF34D399)
+val AccentCommunityViolet = Color(0xFFC084FC)
 val SpotinTextPrimary = Color(0xFFF4F7FB)
 val SpotinTextMuted = Color(0xFF8B9BB4)
-val SpotinBorder = Color(0x2494A3B8)
+val SpotinBorder = Color(0x14FFFFFF)
 val SpotinSuccess = Color(0xFF34D399)
 val SpotinWarning = Color(0xFFFBBF24)
 val SpotinDanger = Color(0xFFFB7185)
 
 val SpotinAccentBrush = Brush.linearGradient(
-    colors = listOf(ElectricCyan, ElectricIndigo)
+    colors = listOf(ElectricCyan, AccentViolet)
 )
 
 private val SpotinDarkColorScheme = darkColorScheme(

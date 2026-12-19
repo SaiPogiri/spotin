@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: sync-feeds
+  cancel-in-progress: false
+
 jobs:
   sync-feeds:
     runs-on: ubuntu-latest
@@ -25,10 +29,11 @@ jobs:
         working-directory: scripts
         run: npm install --no-audit --no-fund
 
-      - name: Sync TVmaze, AniList, and RSS feeds + prune expired rows
+      - name: Sync TVmaze, AniList, Jikan, Kitsu, movie/news feeds, and optional OMDb + prune
         env:
           APPWRITE_ENDPOINT: ${{ vars.VITE_APPWRITE_ENDPOINT }}
           APPWRITE_PROJECT_ID: ${{ vars.VITE_APPWRITE_PROJECT_ID }}
           APPWRITE_DATABASE_ID: ${{ vars.VITE_APPWRITE_DATABASE_ID }}
           APPWRITE_API_KEY: ${{ secrets.APPWRITE_API_KEY }}
+          OMDB_API_KEY: ${{ secrets.OMDB_API_KEY }}
         run: node scripts/sync-feeds.mjs

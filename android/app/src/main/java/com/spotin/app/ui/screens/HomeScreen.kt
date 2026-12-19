@@ -62,6 +62,12 @@ import com.spotin.app.model.SpotinUiState
 import com.spotin.app.ui.components.LivePulseDot
 import com.spotin.app.ui.components.PosterCard
 import com.spotin.app.ui.components.SpotinTopWordmark
+import com.spotin.app.ui.theme.AccentAnimeMagenta
+import com.spotin.app.ui.theme.AccentCommunityViolet
+import com.spotin.app.ui.theme.AccentEventsEmerald
+import com.spotin.app.ui.theme.AccentLiveCoral
+import com.spotin.app.ui.theme.AccentMoviesAmber
+import com.spotin.app.ui.theme.AccentSeriesIndigo
 import com.spotin.app.ui.theme.ElectricCyan
 import com.spotin.app.ui.theme.ElectricIndigo
 import com.spotin.app.ui.theme.ObsidianBg
@@ -167,7 +173,7 @@ fun HomeScreen(
                         Text(
                             text = "Sports",
                             style = MaterialTheme.typography.labelLarge,
-                            color = ElectricCyan,
+                            color = AccentLiveCoral,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable(onClick = onOpenSports)
@@ -200,7 +206,7 @@ fun HomeScreen(
                                         Text(
                                             text = highlight.badge,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = ElectricCyan,
+                                            color = if (highlight.isLive) AccentLiveCoral else AccentEventsEmerald,
                                             fontWeight = FontWeight.SemiBold,
                                         )
                                     }
@@ -505,7 +511,7 @@ fun HomeScreen(
                 modifier = Modifier
                     .padding(horizontal = 16.dp)
                     .fillMaxWidth()
-                    .border(1.dp, ElectricCyan.copy(alpha = 0.35f), RoundedCornerShape(22.dp)),
+                    .border(1.dp, AccentCommunityViolet.copy(alpha = 0.4f), RoundedCornerShape(22.dp)),
                 color = ObsidianSurface,
                 shape = RoundedCornerShape(22.dp),
             ) {
@@ -514,9 +520,9 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = "Free for Local Organizers",
+                        text = "Public & Private Invite-Only Events",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ElectricCyan,
+                        color = AccentCommunityViolet,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
@@ -532,7 +538,7 @@ fun HomeScreen(
                     Button(
                         onClick = onOpenNearby,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = ElectricCyan,
+                            containerColor = AccentEventsEmerald,
                             contentColor = ObsidianBg,
                         ),
                         shape = RoundedCornerShape(12.dp),
@@ -593,10 +599,18 @@ fun HomeScreen(
                     }
 
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val newsAccent = when {
+                            update.category.contains("movie", ignoreCase = true) -> AccentMoviesAmber
+                            update.category.contains("anime", ignoreCase = true) -> AccentAnimeMagenta
+                            update.category.contains("sport", ignoreCase = true) -> AccentLiveCoral
+                            update.category.contains("event", ignoreCase = true) -> AccentEventsEmerald
+                            else -> AccentSeriesIndigo
+                        }
                         Text(
                             text = "${update.sourceName} · ${Formatting.formatShortDate(update.publishedAt)}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = ElectricCyan,
+                            color = newsAccent,
+                            fontWeight = FontWeight.SemiBold,
                         )
                         Text(
                             text = update.title,
