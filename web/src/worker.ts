@@ -1,12 +1,13 @@
 /**
- * Minimal Cloudflare Worker entry point for Spotin.
+ * Production Cloudflare Worker entry point for Spotin.
  *
+ * - Adds security headers (CSP, nosniff, DENY framing, Referrer-Policy, Permissions-Policy)
+ *   to every response served by the Worker.
  * - Routes `POST /api/chat` through Cloudflare Workers AI (`env.AI`) using
- *   `@cf/meta/llama-3.1-8b-instruct` grounded in the request context.
- * - If `env.AI` is unavailable or returns an error/limit, returns a clean
- *   `{ answer: "", fallback: true }` JSON response so Ask Spotin seamlessly
- *   switches to its built-in local keyword matcher.
- * - Passes all other requests directly to static assets via `env.ASSETS.fetch`.
+ *   `@cf/meta/llama-3.1-8b-instruct` with payload caps and per-IP in-memory rate limiting.
+ * - Returns `{ answer: "", fallback: true }` when AI is unavailable, rate-limited,
+ *   or errors so Ask Spotin seamlessly switches to its built-in local matcher.
+ * - Passes all other requests to static assets via `env.ASSETS.fetch`.
  */
 
 interface WorkersAiBinding {
@@ -46,23 +47,91 @@ interface ChatRequestPayload {
 
 const MAX_BODY_BYTES = 8192;
 const MAX_QUERY_LEN = 260;
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX_REQUESTS = 20;
+const MAX_RATE_LIMIT_ENTRIES = 2000;
+
+const rateLimitStore = new Map<string, { count: number; resetAt: number }>();
+
+const SECURITY_HEADERS: Record<string, string> = {
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Permissions-Policy": "geolocation=(self), camera=(), microphone=()",
+  "Content-Security-Policy": [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com data:",
+    "img-src 'self' data: https:",
+    "connect-src 'self' https:",
+    "worker-src 'self' blob:",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join("; "),
+};
+
+function applySecurityHeaders(response: Response): Response {
+  const headers = new Headers(response.headers);
+  for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
+    if (!headers.has(key)) {
+      headers.set(key, value);
+    }
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
 
 function jsonResponse(payload: Record<string, unknown>, status = 200): Response {
-  return new Response(JSON.stringify(payload), {
+  const response = new Response(JSON.stringify(payload), {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
     },
   });
+  return applySecurityHeaders(response);
+}
+
+function isRateLimited(clientKey: string): boolean {
+  const now = Date.now();
+  if (rateLimitStore.size > MAX_RATE_LIMIT_ENTRIES) {
+    for (const [k, entry] of rateLimitStore.entries()) {
+      if (entry.resetAt <= now) {
+        rateLimitStore.delete(k);
+      }
+    }
+  }
+  const existing = rateLimitStore.get(clientKey);
+  if (!existing || existing.resetAt <= now) {
+    rateLimitStore.set(clientKey, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    return false;
+  }
+  if (existing.count >= RATE_LIMIT_MAX_REQUESTS) {
+    return true;
+  }
+  existing.count += 1;
+  return false;
 }
 
 async function handleChat(request: Request, env: SpotinWorkerEnv): Promise<Response> {
   if (request.method === "OPTIONS") {
-    return new Response(null, { status: 204 });
+    return applySecurityHeaders(new Response(null, { status: 204 }));
   }
   if (request.method !== "POST") {
     return jsonResponse({ error: "Method not allowed", fallback: true }, 405);
+  }
+
+  const clientIp =
+    request.headers.get("CF-Connecting-IP") ||
+    request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim() ||
+    "unknown";
+  if (isRateLimited(clientIp)) {
+    return jsonResponse({ answer: "", fallback: true, error: "Too many requests" }, 429);
   }
 
   let body: ChatRequestPayload;
@@ -135,6 +204,7 @@ export default {
     if (url.pathname === "/api/chat") {
       return handleChat(request, env);
     }
-    return env.ASSETS.fetch(request);
+    const assetResponse = await env.ASSETS.fetch(request);
+    return applySecurityHeaders(assetResponse);
   },
 };

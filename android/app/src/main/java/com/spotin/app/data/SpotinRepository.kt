@@ -26,11 +26,20 @@ data class CatalogPayload(
 )
 
 /**
+ * Swappable data provider contract for Android.
+ * Replace SpotinRepository with Supabase, Firebase, DynamoDB, or REST/GraphQL
+ * implementations without touching Compose screens.
+ */
+interface SpotinDataProvider {
+    suspend fun loadCatalog(): CatalogPayload
+}
+
+/**
  * Public read-only repository.
  * Reads strictly public catalog rows using BuildConfig public identifiers only (zero admin keys).
  * Also pulls real keyless live Cricket, Football, and F1 scoreboards.
  */
-class SpotinRepository {
+class SpotinRepository : SpotinDataProvider {
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
@@ -43,7 +52,7 @@ class SpotinRepository {
     private val isConfigured: Boolean
         get() = endpoint.startsWith("https://") && projectId.isNotEmpty()
 
-    suspend fun loadCatalog(): CatalogPayload = withContext(Dispatchers.IO) {
+    override suspend fun loadCatalog(): CatalogPayload = withContext(Dispatchers.IO) {
         coroutineScope {
             val entDeferred = async { fetchEntertainmentRows() }
             val newsDeferred = async { fetchNewsRows() }

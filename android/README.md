@@ -14,8 +14,8 @@ It shares the same **Obsidian `#07090F` + Electric Cyan `#22D3EE` / Indigo `#818
   1. **Home** — Live & Happening Now strip (real Cricket & Football scores + today's releases + nearby picks), 5s auto-sliding `HorizontalPager` Featured Spotlight, Mood / Vibe Picker, Trending carousel, inclusive **"Hosting an Event or Gathering?"** banner, and Latest Updates.
   2. **Watch (Entertainment)** — `All`, `Movies`, `Series`, and `Anime` filters with poster grid and native detail bottom sheet (`Official Source` opens safe `https://` links in Chrome Custom Tabs, plus Episode Check-In, **Remind Me**, **Share**, ratings, reviews, and comments).
   3. **Sports** — **Live & Online** (live/scheduled Cricket & Football) and **Nearby Sports Events** (local tournaments, runs, screenings, RSVP, and `geo:` Maps directions).
-  4. **Nearby** — City selector (`All`, `Visakhapatnam`, `Hyderabad`, `Bengaluru`), radius slider, local currency formatting (`₹` / `$` / `€` / `£` via `NumberFormat`), verification badges, **Host Event** (`SubmitEventSheet` for Public or Private / Invite-Only gatherings with organizer types, expanded categories, max guests/spots left, **"What to Bring"**, and `Intent.ACTION_SEND` invite link sharing), and **Invite Code** lookup dialog.
-  5. **Profile** — Guest Mode notice, local Watchlist, Calendar route shortcut, Terms & Privacy link, and app version.
+  4. **Nearby** — City selector (`All`, `Visakhapatnam`, `Hyderabad`, `Bengaluru`), radius slider, click-only **Use My Location** button with rationale dialog (background GPS strictly off), local currency formatting, verification badges, **Host Event** (`SubmitEventSheet` for Public or Private / Invite-Only gatherings), and **Invite Code** lookup dialog.
+  5. **Profile** — Guest Mode notice, **Sign In on Spotin Web** (`/?auth=signin`), local Watchlist, **Terms & Conditions / Privacy Policy / Sources & Acknowledgements** (`LegalScreen.kt`), and app version.
 
 ## Project Structure
 
@@ -37,14 +37,19 @@ android/
 │       │   └── values/            # strings.xml, themes.xml
 │       └── java/com/spotin/app/
 │           ├── MainActivity.kt
+│           ├── config/AppConfig.kt
 │           ├── model/SpotinModels.kt
 │           ├── data/
-│           │   ├── SpotinRepository.kt
+│           │   ├── SpotinRepository.kt   # implements SpotinDataProvider
+│           │   ├── AuthProvider.kt       # swappable auth + roles
+│           │   ├── AnalyticsProvider.kt  # no-op analytics stub
+│           │   ├── SpotinAssistantAdapter.kt
 │           │   ├── SpotinPreviewData.kt
 │           │   └── Formatting.kt
 │           └── ui/
 │               ├── theme/Theme.kt
 │               ├── components/
+│               │   ├── SpotinAssistantSheet.kt
 │               │   ├── SpotinComponents.kt
 │               │   └── SubmitEventSheet.kt
 │               ├── SpotinApp.kt
@@ -54,6 +59,7 @@ android/
 │                   ├── SportsScreen.kt
 │                   ├── NearbyScreen.kt
 │                   ├── CalendarScreen.kt
+│                   ├── LegalScreen.kt
 │                   └── ProfileScreen.kt
 └── README.md
 ```
@@ -90,5 +96,5 @@ When no signing secrets exist yet, the workflow builds an installable **Debug Pr
    - `KEYSTORE_PASSWORD` — keystore password
    - `KEY_ALIAS` — key alias (e.g., `spotin`)
    - `KEY_PASSWORD` — key password
-5. *(Optional)* Ensure your existing public **Repository Variables** (`VITE_APPWRITE_ENDPOINT`, `VITE_APPWRITE_PROJECT_ID`, `VITE_APPWRITE_DATABASE_ID`) are set so the APK reads live catalog data automatically. If unset, the app gracefully displays rich curated featured picks.
+5. *(Optional)* Configure public **Repository Variables** or local `gradle.properties` values (`SPOTIN_APP_NAME`, `SPOTIN_APP_TAGLINE`, `SPOTIN_COMPANY_LEGAL_NAME`, `SPOTIN_PUBLIC_APP_URL`, `SPOTIN_DATA_PROVIDER`, `SPOTIN_AUTH_PROVIDER`, `SPOTIN_AI_PROVIDER`, `SPOTIN_MAP_PROVIDER`, `SPOTIN_ENABLE_*`, and `VITE_APPWRITE_*`). See [`../HANDOVER.md`](../HANDOVER.md) for the complete list.
 6. Re-run **Build & Release Android APK** — the workflow automatically switches to `assembleRelease`, signs `spotin.apk`, deletes the temporary keystore file after building, and publishes the signed release.

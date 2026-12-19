@@ -16,6 +16,14 @@ val backendDatabaseId = (System.getenv("SPOTIN_BACKEND_DATABASE_ID")
     ?: project.findProperty("SPOTIN_BACKEND_DATABASE_ID") as? String
     ?: "6b2560ea0007d621f443").trim()
 
+fun readPublicProp(key: String, default: String): String =
+    (System.getenv(key) ?: project.findProperty(key) as? String ?: default).trim()
+
+fun readBoolProp(key: String, default: Boolean): Boolean {
+    val raw = readPublicProp(key, if (default) "true" else "false").lowercase()
+    return raw == "true" || raw == "1" || raw == "yes"
+}
+
 val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")?.trim().orEmpty()
 val releaseKeystorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")?.trim().orEmpty()
 val releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")?.trim().orEmpty()
@@ -61,6 +69,22 @@ android {
             "BACKEND_DATABASE_ID",
             "\"${backendDatabaseId.escapeForBuildConfig()}\""
         )
+        buildConfigField("String", "APP_NAME", "\"${readPublicProp("SPOTIN_APP_NAME", "Spotin").escapeForBuildConfig()}\"")
+        buildConfigField("String", "APP_TAGLINE", "\"${readPublicProp("SPOTIN_APP_TAGLINE", "Discover. Rate. Gather.").escapeForBuildConfig()}\"")
+        buildConfigField("String", "COMPANY_LEGAL_NAME", "\"${readPublicProp("SPOTIN_COMPANY_LEGAL_NAME", "Spotin").escapeForBuildConfig()}\"")
+        buildConfigField("String", "SUPPORT_EMAIL", "\"${readPublicProp("SPOTIN_SUPPORT_EMAIL", "").escapeForBuildConfig()}\"")
+        buildConfigField("String", "PUBLIC_APP_URL", "\"${readPublicProp("SPOTIN_PUBLIC_APP_URL", "https://spotin.spotinmyapps.workers.dev").escapeForBuildConfig()}\"")
+        buildConfigField("String", "PRIVACY_URL", "\"${readPublicProp("SPOTIN_PRIVACY_URL", "").escapeForBuildConfig()}\"")
+        buildConfigField("String", "TERMS_URL", "\"${readPublicProp("SPOTIN_TERMS_URL", "").escapeForBuildConfig()}\"")
+        buildConfigField("String", "DATA_PROVIDER", "\"${readPublicProp("SPOTIN_DATA_PROVIDER", "appwrite").escapeForBuildConfig()}\"")
+        buildConfigField("String", "AUTH_PROVIDER", "\"${readPublicProp("SPOTIN_AUTH_PROVIDER", "web-handoff").escapeForBuildConfig()}\"")
+        buildConfigField("String", "AI_PROVIDER", "\"${readPublicProp("SPOTIN_AI_PROVIDER", "local-only").escapeForBuildConfig()}\"")
+        buildConfigField("String", "MAP_PROVIDER", "\"${readPublicProp("SPOTIN_MAP_PROVIDER", "google-maps-intent").escapeForBuildConfig()}\"")
+        buildConfigField("String", "AI_ENDPOINT", "\"${readPublicProp("SPOTIN_AI_ENDPOINT", "").escapeForBuildConfig()}\"")
+        buildConfigField("Boolean", "ENABLE_AI_CHAT", readBoolProp("SPOTIN_ENABLE_AI_CHAT", true).toString())
+        buildConfigField("Boolean", "ENABLE_PRIVATE_EVENTS", readBoolProp("SPOTIN_ENABLE_PRIVATE_EVENTS", true).toString())
+        buildConfigField("Boolean", "ENABLE_PROMOTED_BADGES", readBoolProp("SPOTIN_ENABLE_PROMOTED_BADGES", true).toString())
+        buildConfigField("Boolean", "ENABLE_ANALYTICS", readBoolProp("SPOTIN_ENABLE_ANALYTICS", false).toString())
     }
 
     signingConfigs {

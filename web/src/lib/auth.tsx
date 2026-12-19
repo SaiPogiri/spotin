@@ -3,22 +3,19 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
   type ReactNode,
 } from "react";
-import { isAppwriteConfigured } from "./appwrite";
-import {
-  getCurrentUser,
-  signInWithEmail,
-  signOutCurrentUser,
-  signUpWithEmail,
-} from "../services/spotinService";
+import { analytics } from "./analytics/AnalyticsProvider";
+import { createAuthProvider, type UserRole } from "./auth/AuthProvider";
 import type { AuthUser } from "../types/spotin";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 interface AuthContextValue {
   user: AuthUser | null;
+  role: UserRole;
   loading: boolean;
   isConfigured: boolean;
   signIn: (email: string, password: string) => Promise<AuthUser>;
@@ -66,12 +63,14 @@ function toFriendlyAuthError(err: unknown): Error {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const provider = useMemo(() => createAuthProvider(), []);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
-    getCurrentUser()
+    provider
+      .getSession()
       .then((accountUser) => {
         if (active) setUser(accountUser);
       })
@@ -81,19 +80,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [provider]);
 
-  const signIn = useCallback(async (email: string, password: string) => {
-    const cleanEmail = validateEmail(email);
-    const cleanPassword = validatePassword(password);
-    try {
-      const signedIn = await signInWithEmail(cleanEmail, cleanPassword);
-      setUser(signedIn);
-      return signedIn;
-    } catch (error) {
-      throw toFriendlyAuthError(error);
-    }
-  }, []);
+  const signIn = useCallback(
+    async (email: string, password: string) => {
+      const cleanEmail = validateEmail(email);
+      const cleanPassword = validatePassword(password);
+      try {
+        const signedIn = await provider.signIn(cleanEmail, cleanPassword);
+        setUser(signedIn);
+        analytics.identify(signedIn.$id);
+        analytics.track("auth_sign_in");
+        return signedIn;
+      } catch (error) {
+        throw toFriendlyAuthError(error);
+      }
+    },
+    [provider]
+  );
 
   const signUp = useCallback(
     async (name: string, email: string, password: string) => {
@@ -104,27 +108,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const cleanEmail = validateEmail(email);
       const cleanPassword = validatePassword(password);
       try {
-        const created = await signUpWithEmail(cleanName, cleanEmail, cleanPassword);
+        const created = await provider.signUp(cleanName, cleanEmail, cleanPassword);
         setUser(created);
+        analytics.identify(created.$id);
+        analytics.track("auth_sign_up");
         return created;
       } catch (error) {
         throw toFriendlyAuthError(error);
       }
     },
-    []
+    [provider]
   );
 
   const signOut = useCallback(async () => {
-    await signOutCurrentUser();
+    await provider.signOut();
     setUser(null);
-  }, []);
+    analytics.reset();
+  }, [provider]);
+
+  const role = useMemo(() => provider.getRole(user), [provider, user]);
 
   return (
     <AuthContext.Provider
       value={{
         user,
+        role,
         loading,
-        isConfigured: isAppwriteConfigured,
+        isConfigured: provider.isConfigured,
         signIn,
         signUp,
         signOut,

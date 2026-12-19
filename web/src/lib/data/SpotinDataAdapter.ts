@@ -1,3 +1,4 @@
+import { PROVIDER_CONFIG } from "../../config/appConfig";
 import {
   type CatalogBundle,
   type SubmitDiscoveryResult,
@@ -61,6 +62,8 @@ export interface ISpotinDataAdapter {
   ): Promise<{ savedTo: "appwrite" | "session-local"; lastCheckedAt: string }>;
 }
 
+export type DataProvider = ISpotinDataAdapter;
+
 export const SpotinDataAdapter: ISpotinDataAdapter = {
   fetchCatalog: fetchDiscoveryCatalog,
   fetchWatchlist: fetchUserWatchlist,
@@ -70,6 +73,19 @@ export const SpotinDataAdapter: ISpotinDataAdapter = {
   submitDiscovery: submitDiscoveryItem,
   updateVerification: updateDiscoveryVerification,
 };
+
+export function createDataProvider(): DataProvider {
+  switch (PROVIDER_CONFIG.DATA_PROVIDER) {
+    case "supabase":
+    case "firebase":
+    case "rest":
+      // Buyer plug-in point: return your replacement DataProvider implementation here.
+      return SpotinDataAdapter;
+    case "appwrite":
+    default:
+      return SpotinDataAdapter;
+  }
+}
 
 // Lightweight local social & community persistence keys (strictly public/non-sensitive data).
 const REVIEWS_KEY = "spotin-reviews-v1";

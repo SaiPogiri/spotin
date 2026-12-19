@@ -7,7 +7,7 @@ import {
   isAppwriteConfigured,
   tablesDB,
 } from "../lib/appwrite";
-import { sanitizeSearchQuery } from "../lib/url";
+import { sanitizeExternalUrl, sanitizeSearchQuery } from "../lib/url";
 import {
   PREVIEW_ENTERTAINMENT,
   PREVIEW_EVENTS,
@@ -366,7 +366,7 @@ export async function submitDiscoveryItem(
   const cleanCity = input.city.trim().slice(0, 120);
   const cleanVenue = input.venue.trim().slice(0, 200);
   const cleanAddress = (input.address ?? "").trim().slice(0, 240) || null;
-  const cleanSourceUrl = (input.sourceUrl ?? "").trim() || null;
+  const cleanSourceUrl = sanitizeExternalUrl((input.sourceUrl ?? "").trim());
 
   if (isPromo) {
     const endDateIso = input.endDate ? toIsoStartOrDefault(input.endDate) : null;

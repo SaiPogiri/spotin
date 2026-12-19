@@ -1,3 +1,4 @@
+import { AI_ENDPOINT, FEATURE_FLAGS, PROVIDER_CONFIG } from "../../config/appConfig";
 import type { DetailModalItem } from "../../components/DetailModal";
 import { formatLocalCurrency } from "../currency";
 import { getAllComments } from "../data/SpotinDataAdapter";
@@ -7,7 +8,6 @@ import {
   cleanDisplayText,
   formatDateTime,
   formatRating,
-  isSafeHttpsUrl,
 } from "../url";
 import type {
   EntertainmentItemRow,
@@ -486,9 +486,17 @@ class RemoteEndpointAssistantAdapter implements ISpotinAssistantAdapter {
 }
 
 export function createSpotinAssistantAdapter(): ISpotinAssistantAdapter {
-  const configured = String(import.meta.env.VITE_AI_ASSISTANT_ENDPOINT ?? "").trim();
-  if (configured && (configured.startsWith("/api/") || isSafeHttpsUrl(configured))) {
-    return new RemoteEndpointAssistantAdapter(configured);
+  if (!FEATURE_FLAGS.ENABLE_AI_CHAT || PROVIDER_CONFIG.AI_PROVIDER === "local-only") {
+    return new LocalSpotinAssistantAdapter();
+  }
+  if (PROVIDER_CONFIG.AI_PROVIDER === "openai-compatible") {
+    return AI_ENDPOINT
+      ? new RemoteEndpointAssistantAdapter(AI_ENDPOINT)
+      : new LocalSpotinAssistantAdapter();
+  }
+  // Default: workers-ai (uses explicit VITE_AI_ENDPOINT if set, else /api/chat in production).
+  if (AI_ENDPOINT) {
+    return new RemoteEndpointAssistantAdapter(AI_ENDPOINT);
   }
   if (import.meta.env.PROD) {
     return new RemoteEndpointAssistantAdapter("/api/chat");
