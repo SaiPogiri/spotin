@@ -1,5 +1,5 @@
-const SHELL_CACHE = "spotin-shell-v1";
-const RUNTIME_CACHE = "spotin-runtime-v1";
+const SHELL_CACHE = "spotin-shell-v2";
+const RUNTIME_CACHE = "spotin-runtime-v2";
 
 const PRECACHE_URLS = [
   "/",
@@ -21,6 +21,21 @@ const FONT_HOSTS = new Set([
   "fonts.googleapis.com",
   "fonts.gstatic.com",
 ]);
+
+function isDevOrViteRequest(url) {
+  const path = url.pathname;
+  return (
+    path.startsWith("/node_modules/") ||
+    path.startsWith("/@vite/") ||
+    path.startsWith("/@react-refresh") ||
+    path.startsWith("/@fs/") ||
+    path.startsWith("/@id/") ||
+    path.startsWith("/src/") ||
+    url.searchParams.has("v") ||
+    url.searchParams.has("t") ||
+    url.searchParams.has("import")
+  );
+}
 
 function isPrivateOrAuthRequest(url) {
   const path = url.pathname.toLowerCase();
@@ -118,7 +133,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (url.protocol !== "https:" && url.protocol !== "http:") return;
-  if (isPrivateOrAuthRequest(url)) return;
+  if (isDevOrViteRequest(url) || isPrivateOrAuthRequest(url)) return;
 
   // SPA navigation requests: network-first with cached app shell fallback
   if (request.mode === "navigate" && url.origin === self.location.origin) {

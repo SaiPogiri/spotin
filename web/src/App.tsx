@@ -1,13 +1,30 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Download, WifiOff } from "lucide-react";
 import { AuthModal } from "./components/AuthModal";
 import { DetailModal, type DetailModalItem } from "./components/DetailModal";
 import { GlobalSearchModal } from "./components/GlobalSearchModal";
 import { InstallAppModal } from "./components/InstallAppModal";
 import { SpotinLogo } from "./components/SpotinLogo";
+import {
+  SubmitDiscoveryModal,
+  type SubmitDiscoveryOutcome,
+} from "./components/SubmitDiscoveryModal";
 import { TopNav } from "./components/TopNav";
+import { LOCAL_SPORTS_EVENTS } from "./data/localSportsEvents";
 import { SITE_METADATA } from "./lib/appConfig";
 import { useAuth } from "./lib/auth";
+import {
+  SpotinDataAdapter,
+  generateInviteCode,
+  getPendingSubmissions,
+  getPrivateEventByInviteCode,
+  getPublicLists,
+  getSmartRemindersEnabled,
+  recordPendingSubmission,
+  savePrivateEvent,
+  setSmartRemindersEnabled,
+  updateSubmissionQueueStatus,
+} from "./lib/data/SpotinDataAdapter";
 import { useOnlineStatus } from "./lib/pwa";
 import { useWatchlist } from "./lib/watchlist";
 import { CalendarPage } from "./pages/CalendarPage";
@@ -17,19 +34,18 @@ import { ExploreNearbyPage } from "./pages/ExploreNearbyPage";
 import { HomePage } from "./pages/HomePage";
 import { LegalPage } from "./pages/Legal";
 import { ProfilePage } from "./pages/ProfilePage";
+import { ReviewQueuePage } from "./pages/ReviewQueuePage";
 import { SportsPage } from "./pages/Sports";
 import { WatchlistPage } from "./pages/WatchlistPage";
-import {
-  type CatalogFallbackFlags,
-  fetchDiscoveryCatalog,
-  submitDiscoveryItem,
-  updateDiscoveryVerification,
-} from "./services/spotinService";
+import type { CatalogFallbackFlags } from "./services/spotinService";
 import type {
+  DiscoveryCategory,
   EntertainmentItemRow,
   LocalEventRow,
   NewsFeedRow,
+  PendingSubmission,
   PromotionRow,
+  ReviewQueueStatus,
   SpotinRoute,
   SubmitDiscoveryInput,
   ThemeMode,
@@ -46,6 +62,7 @@ const ROUTE_PATHS: Record<SpotinRoute, string> = {
   communities: "/communities",
   watchlist: "/watchlist",
   profile: "/profile",
+  review: "/review",
   legal: "/legal",
 };
 
@@ -58,6 +75,7 @@ function parseInitialRoute(): SpotinRoute {
   if (path.startsWith("/communities")) return "communities";
   if (path.startsWith("/watchlist")) return "watchlist";
   if (path.startsWith("/profile")) return "profile";
+  if (path.startsWith("/review")) return "review";
   if (path.startsWith("/legal") || path.startsWith("/privacy") || path.startsWith("/terms")) {
     return "legal";
   }
@@ -81,6 +99,17 @@ function getInitialTheme(): ThemeMode {
   return "dark";
 }
 
+function mergeEventsWithLocalSports(incoming: LocalEventRow[]): LocalEventRow[] {
+  const seen = new Set<string>();
+  const merged: LocalEventRow[] = [];
+  for (const row of [...incoming, ...LOCAL_SPORTS_EVENTS]) {
+    if (seen.has(row.$id)) continue;
+    seen.add(row.$id);
+    merged.push(row);
+  }
+  return merged;
+}
+
 export function App() {
   const { user, signIn, signUp, signOut } = useAuth();
   const isOnline = useOnlineStatus();
@@ -91,10 +120,22 @@ export function App() {
   const [installModalOpen, setInstallModalOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [searchModalOpen, setSearchModalOpen] = useState(false);
+  const [submitModalOpen, setSubmitModalOpen] = useState(false);
+  const [submitDefaultCategory, setSubmitDefaultCategory] =
+    useState<DiscoveryCategory>("Events");
   const [selectedDetail, setSelectedDetail] = useState<DetailModalItem | null>(null);
+  const [smartRemindersEnabled, setSmartRemindersState] = useState<boolean>(() =>
+    getSmartRemindersEnabled()
+  );
+  const [submissions, setSubmissions] = useState<PendingSubmission[]>(() =>
+    getPendingSubmissions()
+  );
+  const [deepLinkHandled, setDeepLinkHandled] = useState(false);
 
   const [entertainment, setEntertainment] = useState<EntertainmentItemRow[]>([]);
-  const [events, setEvents] = useState<LocalEventRow[]>([]);
+  const [events, setEvents] = useState<LocalEventRow[]>(() =>
+    mergeEventsWithLocalSports([])
+  );
   const [promotions, setPromotions] = useState<PromotionRow[]>([]);
   const [newsFeed, setNewsFeed] = useState<NewsFeedRow[]>([]);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
@@ -106,6 +147,11 @@ export function App() {
   });
   const [catalogNotice, setCatalogNotice] = useState<string | null>(null);
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
+
+  const pendingReviewCount = useMemo(
+    () => submissions.filter((s) => s.status === "pending_review").length,
+    [submissions]
+  );
 
   useEffect(() => {
     const root = document.documentElement;
@@ -134,6 +180,43 @@ export function App() {
     setTheme((current) => (current === "dark" ? "light" : "dark"));
   }, []);
 
+  const showToast = useCallback((message: string) => {
+    setActionFeedback(message);
+    window.setTimeout(() => {
+      setActionFeedback((current) => (current === message ? null : current));
+    }, 3200);
+  }, []);
+
+  const handleToggleSmartReminders = useCallback(() => {
+    const next = !smartRemindersEnabled;
+    setSmartRemindersState(next);
+    setSmartRemindersEnabled(next);
+
+    if (next && typeof window !== "undefined" && "Notification" in window) {
+      if (Notification.permission === "default") {
+        void Notification.requestPermission().then((perm) => {
+          showToast(
+            perm === "granted"
+              ? "Smart Reminders enabled with browser alerts."
+              : "Smart Reminders saved in Spotin."
+          );
+        });
+        return;
+      }
+    }
+
+    showToast(
+      next
+        ? "Smart Reminders enabled for saved titles and events."
+        : "Smart Reminders paused."
+    );
+  }, [smartRemindersEnabled, showToast]);
+
+  const openSubmitModal = useCallback((category: DiscoveryCategory = "Events") => {
+    setSubmitDefaultCategory(category);
+    setSubmitModalOpen(true);
+  }, []);
+
   const navigate = useCallback((route: SpotinRoute) => {
     setActiveRoute(route);
     const targetPath = ROUTE_PATHS[route];
@@ -156,10 +239,22 @@ export function App() {
         setSearchModalOpen((prev) => !prev);
         return;
       }
-      if (event.key === "/" && !searchModalOpen && !authModalOpen && !installModalOpen && !selectedDetail) {
+      if (
+        event.key === "/" &&
+        !searchModalOpen &&
+        !authModalOpen &&
+        !installModalOpen &&
+        !submitModalOpen &&
+        !selectedDetail
+      ) {
         const target = event.target as HTMLElement | null;
         const tag = target?.tagName?.toLowerCase();
-        if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) {
+        if (
+          tag === "input" ||
+          tag === "textarea" ||
+          tag === "select" ||
+          target?.isContentEditable
+        ) {
           return;
         }
         event.preventDefault();
@@ -168,14 +263,14 @@ export function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [searchModalOpen, authModalOpen, installModalOpen, selectedDetail]);
+  }, [searchModalOpen, authModalOpen, installModalOpen, submitModalOpen, selectedDetail]);
 
   const loadCatalog = useCallback(async (searchQuery?: string) => {
     setLoadingCatalog(true);
     try {
-      const bundle = await fetchDiscoveryCatalog(searchQuery);
+      const bundle = await SpotinDataAdapter.fetchCatalog(searchQuery);
       setEntertainment(bundle.entertainment);
-      setEvents(bundle.events);
+      setEvents(mergeEventsWithLocalSports(bundle.events));
       setPromotions(bundle.promotions);
       setNewsFeed(bundle.newsFeed);
       setFallbackFlags(bundle.fallbackFlags);
@@ -189,12 +284,70 @@ export function App() {
     void loadCatalog();
   }, [loadCatalog]);
 
-  const showToast = useCallback((message: string) => {
-    setActionFeedback(message);
-    window.setTimeout(() => {
-      setActionFeedback((current) => (current === message ? null : current));
-    }, 3200);
-  }, []);
+  // Deep-link support for /?invite=<code> private gatherings and /?item=<id> public share links
+  useEffect(() => {
+    if (deepLinkHandled) return;
+    const params = new URLSearchParams(window.location.search);
+    const inviteCode = params.get("invite");
+    if (inviteCode) {
+      const privateEvent = getPrivateEventByInviteCode(inviteCode);
+      if (privateEvent) {
+        setSelectedDetail({ kind: "event", data: privateEvent });
+        showToast(`Opened private invite: ${privateEvent.title}`);
+      } else {
+        showToast("Invite not found on this device. Check the code with your host.");
+      }
+      setDeepLinkHandled(true);
+      return;
+    }
+
+    if (loadingCatalog) return;
+    const sharedId = params.get("item");
+    if (!sharedId) {
+      setDeepLinkHandled(true);
+      return;
+    }
+
+    const foundEnt = entertainment.find((i) => i.$id === sharedId);
+    if (foundEnt) {
+      setSelectedDetail({ kind: "entertainment", data: foundEnt });
+      setDeepLinkHandled(true);
+      return;
+    }
+    const foundEvt = events.find((e) => e.$id === sharedId);
+    if (foundEvt) {
+      setSelectedDetail({ kind: "event", data: foundEvt });
+      setDeepLinkHandled(true);
+      return;
+    }
+    const foundPromo = promotions.find((p) => p.$id === sharedId);
+    if (foundPromo) {
+      setSelectedDetail({ kind: "promotion", data: foundPromo });
+      setDeepLinkHandled(true);
+      return;
+    }
+    const foundNews = newsFeed.find((n) => n.$id === sharedId);
+    if (foundNews) {
+      setSelectedDetail({ kind: "news", data: foundNews });
+      setDeepLinkHandled(true);
+      return;
+    }
+    const foundList = getPublicLists().find((l) => l.id === sharedId);
+    if (foundList) {
+      navigate("watchlist");
+      showToast(`Opened shared list: ${foundList.title}`);
+    }
+    setDeepLinkHandled(true);
+  }, [
+    deepLinkHandled,
+    loadingCatalog,
+    entertainment,
+    events,
+    promotions,
+    newsFeed,
+    navigate,
+    showToast,
+  ]);
 
   const handleAddToWatchlist = async (itemId: string) => {
     try {
@@ -253,17 +406,142 @@ export function App() {
     showToast("Signed out to Guest Mode.");
   };
 
-  const handleSubmitDiscovery = async (input: SubmitDiscoveryInput) => {
-    const result = await submitDiscoveryItem(user?.$id ?? null, input);
-    if (result.kind === "event") {
-      setEvents((prev) => [result.row as LocalEventRow, ...prev]);
-    } else {
-      setPromotions((prev) => [result.row as PromotionRow, ...prev]);
+  const handleSubmitDiscovery = async (
+    input: SubmitDiscoveryInput
+  ): Promise<SubmitDiscoveryOutcome> => {
+    const isPromoCategory =
+      input.category === "Restaurant Offers" || input.category === "Goodies";
+
+    // Private invite-only events stay strictly separated from public feeds, maps & search.
+    if (!isPromoCategory && input.visibility === "private") {
+      const nowIso = new Date().toISOString();
+      const startIso = input.startDate
+        ? new Date(input.startDate).toISOString()
+        : nowIso;
+      const endIso = input.endDate ? new Date(input.endDate).toISOString() : null;
+      const privateRow: LocalEventRow = {
+        $id: `priv_evt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        $sequence: "0",
+        $tableId: "private_events",
+        $databaseId: "local",
+        $createdAt: nowIso,
+        $updatedAt: nowIso,
+        $permissions: [],
+        title: input.title.trim().slice(0, 200),
+        category: input.category,
+        city: input.city.trim().slice(0, 120),
+        venue: input.venue.trim().slice(0, 200),
+        address: input.address?.trim() || null,
+        start_date: Number.isNaN(new Date(startIso).getTime()) ? nowIso : startIso,
+        end_date: endIso && !Number.isNaN(new Date(endIso).getTime()) ? endIso : null,
+        source_url: input.sourceUrl?.trim() || null,
+        verification_status: "community_confirmed",
+        last_checked_at: nowIso,
+        entry_fee: input.isFreeEvent ? 0 : input.entryFee ?? 0,
+        organizer_name: input.organizerName?.trim() || input.venue.trim(),
+        organizer_type: input.organizerType || "Friend Group",
+        visibility: "private",
+        invite_code: generateInviteCode(),
+        max_guests: input.maxGuests ?? null,
+        what_to_bring: input.whatToBring?.trim() || null,
+        base_going_count: 1,
+      };
+
+      const savedPrivate = savePrivateEvent(privateRow);
+      showToast("Private invite-only event created.");
+      return {
+        kind: "event",
+        visibility: "private",
+        eventRow: savedPrivate,
+        inviteCode: savedPrivate.invite_code ?? undefined,
+      };
     }
+
+    const result = await SpotinDataAdapter.submitDiscovery(user?.$id ?? null, input);
+    const enrichedRow =
+      result.kind === "event"
+        ? ({
+            ...(result.row as LocalEventRow),
+            entry_fee: input.isFreeEvent ? 0 : input.entryFee ?? 0,
+            organizer_name: input.organizerName || undefined,
+            organizer_type: input.organizerType || undefined,
+            visibility: "public",
+            max_guests: input.maxGuests ?? null,
+            what_to_bring: input.whatToBring?.trim() || null,
+            review_status: "pending_review",
+            base_going_count: 1,
+          } as LocalEventRow)
+        : (result.row as PromotionRow);
+
+    if (result.kind === "event") {
+      setEvents((prev) => [enrichedRow as LocalEventRow, ...prev]);
+    } else {
+      setPromotions((prev) => [enrichedRow as PromotionRow, ...prev]);
+    }
+
+    recordPendingSubmission(result.kind, enrichedRow);
+    setSubmissions(getPendingSubmissions());
+
     showToast(
       result.savedTo === "appwrite"
-        ? "Thanks! Your discovery was shared as Community Reported."
-        : "Saved for this session as Community Reported."
+        ? "Submitted for Review! Thank you for sharing."
+        : "Submitted for Review on this device."
+    );
+    return {
+      kind: result.kind,
+      visibility: "public",
+      eventRow: result.kind === "event" ? (enrichedRow as LocalEventRow) : undefined,
+    };
+  };
+
+  const handleModerateSubmission = (
+    submissionId: string,
+    queueStatus: ReviewQueueStatus,
+    verificationStatus: VerificationStatus
+  ) => {
+    const updatedQueue = updateSubmissionQueueStatus(
+      submissionId,
+      queueStatus,
+      verificationStatus
+    );
+    setSubmissions(updatedQueue);
+
+    const target = updatedQueue.find((s) => s.id === submissionId);
+    if (target?.kind === "event") {
+      setEvents((prev) =>
+        prev.map((row) =>
+          row.$id === submissionId
+            ? {
+                ...row,
+                verification_status: verificationStatus,
+                review_status: queueStatus,
+                is_verified_host:
+                  queueStatus === "officially_confirmed" ? true : row.is_verified_host,
+                last_checked_at: new Date().toISOString(),
+              }
+            : row
+        )
+      );
+    } else if (target?.kind === "promotion") {
+      setPromotions((prev) =>
+        prev.map((row) =>
+          row.$id === submissionId
+            ? {
+                ...row,
+                verification_status: verificationStatus,
+                last_checked_at: new Date().toISOString(),
+              }
+            : row
+        )
+      );
+    }
+
+    showToast(
+      queueStatus === "officially_confirmed"
+        ? "Marked as Officially Confirmed."
+        : queueStatus === "approved"
+          ? "Submission approved."
+          : "Submission declined."
     );
   };
 
@@ -272,7 +550,7 @@ export function App() {
     rowId: string,
     status: VerificationStatus
   ) => {
-    const { savedTo, lastCheckedAt } = await updateDiscoveryVerification(
+    const { savedTo, lastCheckedAt } = await SpotinDataAdapter.updateVerification(
       user?.$id ?? null,
       kind,
       rowId,
@@ -338,10 +616,14 @@ export function App() {
         user={user}
         watchlistCount={watchlistState.items.length}
         theme={theme}
+        smartRemindersEnabled={smartRemindersEnabled}
+        pendingReviewCount={pendingReviewCount}
         onToggleTheme={toggleTheme}
+        onToggleSmartReminders={handleToggleSmartReminders}
         onOpenInstall={() => setInstallModalOpen(true)}
         onOpenAuth={() => setAuthModalOpen(true)}
         onOpenSearch={() => setSearchModalOpen(true)}
+        onOpenSubmitEvent={() => openSubmitModal("Events")}
         onSignOut={handleSignOut}
       />
 
@@ -375,7 +657,9 @@ export function App() {
             onNavigate={navigate}
             onAddToWatchlist={handleAddToWatchlist}
             onOpenInstall={() => setInstallModalOpen(true)}
+            onOpenSubmitEvent={() => openSubmitModal("Events")}
             onOpenDetail={setSelectedDetail}
+            onNotify={showToast}
           />
         )}
 
@@ -416,7 +700,13 @@ export function App() {
         )}
 
         {activeRoute === "sports" && (
-          <SportsPage user={user} onNotify={showToast} />
+          <SportsPage
+            user={user}
+            events={events}
+            onOpenDetail={setSelectedDetail}
+            onHostSportsEvent={() => openSubmitModal("Sports Events")}
+            onNotify={showToast}
+          />
         )}
 
         {activeRoute === "communities" && (
@@ -439,6 +729,7 @@ export function App() {
             onSyncLocalToAccount={handleSyncLocalWatchlist}
             onOpenAuth={() => setAuthModalOpen(true)}
             onNavigate={navigate}
+            onNotify={showToast}
           />
         )}
 
@@ -451,6 +742,18 @@ export function App() {
             onSignOut={handleSignOut}
             onOpenInstall={() => setInstallModalOpen(true)}
             onOpenLegal={() => navigate("legal")}
+          />
+        )}
+
+        {activeRoute === "review" && (
+          <ReviewQueuePage
+            events={events}
+            promotions={promotions}
+            entertainmentCount={entertainment.length}
+            submissions={submissions}
+            onModerate={handleModerateSubmission}
+            onOpenSubmitEvent={() => openSubmitModal("Events")}
+            onBack={() => navigate("home")}
           />
         )}
 
@@ -468,6 +771,8 @@ export function App() {
 
       <DetailModal
         item={selectedDetail}
+        currentUserId={user?.$id ?? "guest"}
+        currentUserName={user?.name || user?.email?.split("@")[0] || "Guest"}
         onClose={() => setSelectedDetail(null)}
         isSaved={
           selectedDetail?.kind === "entertainment"
@@ -478,6 +783,17 @@ export function App() {
         onUpdateVerification={(kind, rowId, status) =>
           void handleUpdateVerification(kind, rowId, status)
         }
+        onNotify={showToast}
+      />
+
+      <SubmitDiscoveryModal
+        open={submitModalOpen}
+        defaultCity="Visakhapatnam"
+        defaultCategory={submitDefaultCategory}
+        isSignedIn={Boolean(user)}
+        onClose={() => setSubmitModalOpen(false)}
+        onSubmit={handleSubmitDiscovery}
+        onOpenEventDetail={(row) => setSelectedDetail({ kind: "event", data: row })}
       />
 
       <GlobalSearchModal
@@ -554,6 +870,13 @@ export function App() {
               </button>
               <button
                 type="button"
+                onClick={() => navigate("review")}
+                className="transition-colors hover:text-[var(--text)]"
+              >
+                Review Queue
+              </button>
+              <button
+                type="button"
                 onClick={() => navigate("watchlist")}
                 className="transition-colors hover:text-[var(--text)]"
               >
@@ -597,10 +920,19 @@ export function App() {
               >
                 AniList
               </a>
-              , and official entertainment publishers (Variety, Deadline, The Hollywood Reporter, IndieWire, FirstShowing, Collider, Screen Rant, MyAnimeList, Crunchyroll News, Anime News Network, and more).
+              ,{" "}
+              <a
+                href="https://www.openstreetmap.org/copyright"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-[var(--text)] underline-offset-2 hover:text-[var(--accent)] hover:underline"
+              >
+                OpenStreetMap
+              </a>
+              , and official entertainment publishers.
             </p>
             <p>
-              Updated regularly. No unauthorized streams.{" "}
+              Updated regularly. Discovery only — no unauthorized streams.{" "}
               <button
                 type="button"
                 onClick={() => navigate("legal")}

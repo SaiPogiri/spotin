@@ -1,18 +1,33 @@
 import { useMemo, useState } from "react";
 import {
+  BadgeCheck,
   Calendar,
   Clock,
   ExternalLink,
+  List,
   LocateFixed,
+  Lock,
+  Map as MapIcon,
   MapPin,
+  Navigation,
   Plus,
   Search,
   Tag,
+  Users,
   X,
 } from "lucide-react";
 import type { DetailModalItem } from "../components/DetailModal";
-import { SubmitDiscoveryModal } from "../components/SubmitDiscoveryModal";
+import { EventMap } from "../components/EventMap";
+import {
+  SubmitDiscoveryModal,
+  type SubmitDiscoveryOutcome,
+} from "../components/SubmitDiscoveryModal";
 import { VerificationBadge } from "../components/VerificationBadge";
+import { formatLocalCurrency } from "../lib/currency";
+import {
+  getAllRsvps,
+  getPrivateEventByInviteCode,
+} from "../lib/data/SpotinDataAdapter";
 import {
   type Coordinates,
   clearSessionLocation,
@@ -22,12 +37,12 @@ import {
   resolveItemCoordinates,
   saveSessionLocation,
 } from "../lib/geo";
-import { formatLocalCurrency } from "../lib/currency";
 import {
+  buildGoogleMapsDirectionsUrl,
   formatDateTime,
   formatRelativeTime,
   formatShortDate,
-  isSafeHttpsUrl,
+  sanitizeExternalUrl,
 } from "../lib/url";
 import type {
   LocalEventRow,
@@ -42,7 +57,9 @@ interface ExploreNearbyPageProps {
   isEventsFallback?: boolean;
   isPromotionsFallback?: boolean;
   onOpenDetail: (item: DetailModalItem) => void;
-  onSubmitDiscovery: (input: SubmitDiscoveryInput) => Promise<void>;
+  onSubmitDiscovery: (
+    input: SubmitDiscoveryInput
+  ) => Promise<SubmitDiscoveryOutcome | void>;
 }
 
 const CITY_PILLS = [
@@ -57,6 +74,7 @@ const RADIUS_OPTIONS = [1, 5, 10, 25, 50] as const;
 const CATEGORY_PILLS = [
   { id: "all", label: "All" },
   { id: "Events", label: "Events" },
+  { id: "Sports Events", label: "Sports Events" },
   { id: "Restaurant Offers", label: "Restaurant Offers" },
   { id: "Goodies", label: "Goodies" },
   { id: "Places", label: "Places" },
@@ -71,7 +89,12 @@ interface UnifiedDiscoveryCard {
   city: string;
   venueOrBrand: string;
   address: string | null;
+  lat: number | null;
+  lng: number | null;
   minBill: number | null;
+  entryFee: number | null;
+  isVerifiedHost: boolean;
+  goingCount: number | null;
   summary: string | null;
   primaryDateIso: string | null;
   expiryDateIso: string | null;
@@ -83,6 +106,7 @@ interface UnifiedDiscoveryCard {
 
 function normalizeDiscoveryCategory(raw: string, isPromo: boolean): string {
   const lower = raw.trim().toLowerCase();
+  if (lower.includes("sport")) return "Sports Events";
   if (lower === "restaurant offers" || lower === "dining" || lower === "food") {
     return "Restaurant Offers";
   }
@@ -95,7 +119,19 @@ function normalizeDiscoveryCategory(raw: string, isPromo: boolean): string {
   if (lower === "community" || lower === "theater" || lower === "meetup") {
     return "Community";
   }
-  if (lower === "events" || lower === "cinema" || lower === "music") {
+  if (
+    lower === "events" ||
+    lower === "cinema" ||
+    lower === "music" ||
+    lower.includes("movie") ||
+    lower.includes("picnic") ||
+    lower.includes("potluck") ||
+    lower.includes("game") ||
+    lower.includes("jam") ||
+    lower.includes("workshop") ||
+    lower.includes("festival") ||
+    lower === "other"
+  ) {
     return isPromo ? "Restaurant Offers" : "Events";
   }
   return raw;
@@ -114,6 +150,7 @@ export function ExploreNearbyPage({
   const [selectedCity, setSelectedCity] = useState<string>("all");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [selectedRadiusKm, setSelectedRadiusKm] = useState<number>(25);
+  const [viewMode, setViewMode] = useState<"list" | "map">("list");
   // Restore only tab-scoped sessionStorage coords; never triggers geolocation on load.
   const [userLocation, setUserLocation] = useState<Coordinates | null>(() =>
     loadSessionLocation()
@@ -121,10 +158,26 @@ export function ExploreNearbyPage({
   const [locationNote, setLocationNote] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
   const [submitOpen, setSubmitOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteCodeInput, setInviteCodeInput] = useState("");
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const rsvpMap = useMemo(() => getAllRsvps(), [submitOpen]);
+
+  const handleOpenInvite = (event: React.FormEvent) => {
+    event.preventDefault();
+    setInviteError(null);
+    const found = getPrivateEventByInviteCode(inviteCodeInput);
+    if (!found) {
+      setInviteError("No private invite matches that code on this device.");
+      return;
+    }
+    setInviteOpen(false);
+    setInviteCodeInput("");
+    onOpenDetail({ kind: "event", data: found });
+  };
 
   const showPreviewBadge = isEventsFallback || isPromotionsFallback;
 
-  // Explicit opt-in location action (never invoked automatically on mount).
   const handleRequestLocation = () => {
     if (!("geolocation" in navigator)) {
       setLocationNote(
@@ -173,6 +226,7 @@ export function ExploreNearbyPage({
       const coords = resolveItemCoordinates(evt.city, evt.lat, evt.lng);
       const distanceKm =
         userLocation && coords ? haversineDistanceKm(userLocation, coords) : null;
+      const rsvp = rsvpMap[evt.$id];
       return {
         id: evt.$id,
         target: { kind: "event", data: evt },
@@ -181,7 +235,12 @@ export function ExploreNearbyPage({
         city: evt.city,
         venueOrBrand: evt.venue,
         address: evt.address ?? null,
+        lat: coords?.lat ?? null,
+        lng: coords?.lng ?? null,
         minBill: null,
+        entryFee: typeof evt.entry_fee === "number" ? evt.entry_fee : null,
+        isVerifiedHost: Boolean(evt.is_verified_host),
+        goingCount: (evt.base_going_count ?? 12) + (rsvp?.status === "going" ? 1 : 0),
         summary: null,
         primaryDateIso: evt.start_date,
         expiryDateIso: evt.end_date ?? evt.start_date,
@@ -204,7 +263,12 @@ export function ExploreNearbyPage({
         city: promo.city,
         venueOrBrand: promo.brand,
         address: promo.address ?? null,
+        lat: coords?.lat ?? null,
+        lng: coords?.lng ?? null,
         minBill: typeof promo.min_bill === "number" ? promo.min_bill : null,
+        entryFee: null,
+        isVerifiedHost: false,
+        goingCount: null,
         summary: promo.benefit_details,
         primaryDateIso: null,
         expiryDateIso: promo.end_date ?? null,
@@ -219,37 +283,37 @@ export function ExploreNearbyPage({
       const matchesCity =
         selectedCity === "all" ||
         card.city.toLowerCase() === selectedCity.toLowerCase();
-
       const matchesCategory =
         selectedCategory === "all" ||
         card.category.toLowerCase() === selectedCategory.toLowerCase();
-
       const matchesSearch =
         !query ||
         card.city.toLowerCase().includes(query) ||
         card.title.toLowerCase().includes(query) ||
         card.venueOrBrand.toLowerCase().includes(query) ||
         (card.address ?? "").toLowerCase().includes(query);
-
       const matchesRadius =
         !userLocation ||
         card.distanceKm === null ||
         card.distanceKm <= selectedRadiusKm;
-
       return matchesCity && matchesCategory && matchesSearch && matchesRadius;
     });
 
     if (userLocation) {
-      return merged.sort((a, b) => {
-        const dA = a.distanceKm ?? Number.MAX_SAFE_INTEGER;
-        const dB = b.distanceKm ?? Number.MAX_SAFE_INTEGER;
-        return dA - dB;
-      });
+      return merged.sort(
+        (a, b) =>
+          (a.distanceKm ?? Number.MAX_SAFE_INTEGER) -
+          (b.distanceKm ?? Number.MAX_SAFE_INTEGER)
+      );
     }
 
     return merged.sort((a, b) => {
-      const tA = a.expiryDateIso ? new Date(a.expiryDateIso).getTime() : Number.MAX_SAFE_INTEGER;
-      const tB = b.expiryDateIso ? new Date(b.expiryDateIso).getTime() : Number.MAX_SAFE_INTEGER;
+      const tA = a.expiryDateIso
+        ? new Date(a.expiryDateIso).getTime()
+        : Number.MAX_SAFE_INTEGER;
+      const tB = b.expiryDateIso
+        ? new Date(b.expiryDateIso).getTime()
+        : Number.MAX_SAFE_INTEGER;
       return tA - tB;
     });
   }, [
@@ -260,7 +324,23 @@ export function ExploreNearbyPage({
     areaSearch,
     userLocation,
     selectedRadiusKm,
+    rsvpMap,
   ]);
+
+  const mapItems = useMemo(() => {
+    const pins: Array<
+      | { kind: "event"; data: LocalEventRow }
+      | { kind: "promotion"; data: PromotionRow }
+    > = [];
+    for (const card of visibleItems) {
+      if (card.target.kind === "event") {
+        pins.push({ kind: "event", data: card.target.data });
+      } else if (card.target.kind === "promotion") {
+        pins.push({ kind: "promotion", data: card.target.data });
+      }
+    }
+    return pins;
+  }, [visibleItems]);
 
   return (
     <div className="space-y-8">
@@ -275,8 +355,8 @@ export function ExploreNearbyPage({
           </h1>
           <p className="mt-2 flex flex-wrap items-center gap-2 max-w-2xl text-sm text-[var(--muted)]">
             <span>
-              Browse events, dining offers, goodies, places, and community circles.
-              Location stays strictly in your browser session when opted in.
+              Browse events, local sports, dining offers, goodies, places, and community
+              gatherings. Location stays strictly in your session when opted in.
             </span>
             {showPreviewBadge && (
               <span className="text-[11px] font-medium text-[var(--accent)]">
@@ -326,11 +406,23 @@ export function ExploreNearbyPage({
 
           <button
             type="button"
+            onClick={() => {
+              setInviteError(null);
+              setInviteOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-xs font-semibold text-[var(--text)] transition-colors hover:border-[var(--accent-secondary)]/60 whitespace-nowrap shrink-0"
+          >
+            <Lock className="h-3.5 w-3.5 text-[var(--accent-secondary)]" aria-hidden={true} />
+            <span>Have an Invite?</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setSubmitOpen(true)}
             className="spotin-btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-semibold whitespace-nowrap shrink-0"
           >
             <Plus className="h-4 w-4" aria-hidden={true} />
-            <span>Submit Discovery</span>
+            <span>Host or Submit an Event</span>
           </button>
         </div>
       </div>
@@ -346,11 +438,8 @@ export function ExploreNearbyPage({
 
       {/* Controls Grid: City, Radius, Category */}
       <div className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
-        {/* Manual City Selector */}
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <span className="text-xs font-semibold text-[var(--muted)] shrink-0">
-            City
-          </span>
+          <span className="text-xs font-semibold text-[var(--muted)] shrink-0">City</span>
           <div
             role="group"
             aria-label="Quick select city"
@@ -376,7 +465,6 @@ export function ExploreNearbyPage({
           </div>
         </div>
 
-        {/* Radius Filter */}
         <div className="flex flex-col gap-2 border-t border-[var(--border)] pt-4 sm:flex-row sm:items-center sm:justify-between">
           <span className="text-xs font-semibold text-[var(--muted)] shrink-0">
             Radius {userLocation ? "(active)" : "(enable location)"}
@@ -406,7 +494,6 @@ export function ExploreNearbyPage({
           </div>
         </div>
 
-        {/* Category Filter */}
         <div className="flex flex-col gap-2 border-t border-[var(--border)] pt-4 sm:flex-row sm:items-center sm:justify-between">
           <span className="text-xs font-semibold text-[var(--muted)] shrink-0">
             Category
@@ -439,21 +526,56 @@ export function ExploreNearbyPage({
 
       {/* Results Section */}
       <section aria-labelledby="nearby-results-heading" className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2
-            id="nearby-results-heading"
-            className="font-display text-2xl font-bold text-[var(--text)]"
-          >
-            Nearby Discoveries ({visibleItems.length})
-          </h2>
-          <span className="text-xs text-[var(--muted)]">
-            {userLocation
-              ? `Sorted nearest first within ${selectedRadiusKm} km`
-              : "Sorted soonest / upcoming first"}
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2
+              id="nearby-results-heading"
+              className="font-display text-2xl font-bold text-[var(--text)]"
+            >
+              Nearby Discoveries ({visibleItems.length})
+            </h2>
+            <p className="text-xs text-[var(--muted)]">
+              {userLocation
+                ? `Sorted nearest first within ${selectedRadiusKm} km`
+                : "Sorted soonest / upcoming first"}
+            </p>
+          </div>
+
+          <div className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1">
+            <button
+              type="button"
+              onClick={() => setViewMode("list")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                viewMode === "list"
+                  ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+                  : "text-[var(--muted)] hover:text-[var(--text)]"
+              }`}
+            >
+              <List className="h-3.5 w-3.5" aria-hidden={true} />
+              <span>List</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("map")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                viewMode === "map"
+                  ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+                  : "text-[var(--muted)] hover:text-[var(--text)]"
+              }`}
+            >
+              <MapIcon className="h-3.5 w-3.5" aria-hidden={true} />
+              <span>Map</span>
+            </button>
+          </div>
         </div>
 
-        {visibleItems.length === 0 ? (
+        {viewMode === "map" ? (
+          <EventMap
+            items={mapItems}
+            heightClass="h-[480px]"
+            onSelectItem={(pin) => onOpenDetail(pin)}
+          />
+        ) : visibleItems.length === 0 ? (
           <div className="spotin-card rounded-2xl p-10 text-center space-y-3">
             <p className="font-display text-xl font-semibold text-[var(--text)]">
               No listings match these filters
@@ -481,14 +603,21 @@ export function ExploreNearbyPage({
                 onClick={() => setSubmitOpen(true)}
                 className="spotin-btn-primary rounded-xl px-4 py-2 text-xs font-semibold"
               >
-                + Submit Discovery
+                + Host or Submit an Event
               </button>
             </div>
           </div>
         ) : (
           <div className="grid gap-5 md:grid-cols-2">
             {visibleItems.map((card) => {
-              const safeUrl = isSafeHttpsUrl(card.sourceUrl) ? card.sourceUrl : null;
+              const safeUrl = sanitizeExternalUrl(card.sourceUrl);
+              const mapsUrl = buildGoogleMapsDirectionsUrl(
+                card.address
+                  ? `${card.venueOrBrand}, ${card.address}, ${card.city}`
+                  : `${card.venueOrBrand}, ${card.city}`,
+                card.lat,
+                card.lng
+              );
               return (
                 <article
                   key={`${card.target.kind}_${card.id}`}
@@ -505,10 +634,18 @@ export function ExploreNearbyPage({
                 >
                   <div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent)]">
-                        <Tag className="h-3 w-3" aria-hidden={true} />
-                        <span>{card.category}</span>
-                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent)]">
+                          <Tag className="h-3 w-3" aria-hidden={true} />
+                          <span>{card.category}</span>
+                        </span>
+                        {card.isVerifiedHost && (
+                          <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-emerald-500">
+                            <BadgeCheck className="h-3.5 w-3.5" aria-hidden={true} />
+                            <span>Verified Host</span>
+                          </span>
+                        )}
+                      </div>
                       <VerificationBadge status={card.verificationStatus} />
                     </div>
 
@@ -552,11 +689,24 @@ export function ExploreNearbyPage({
                             </span>
                           </span>
                         )}
+                        {card.entryFee !== null && (
+                          <span className="font-semibold text-[var(--text)]">
+                            {card.entryFee === 0
+                              ? "Free entry"
+                              : formatLocalCurrency(card.entryFee, card.city)}
+                          </span>
+                        )}
                         {card.minBill !== null && (
                           <span>
                             {card.minBill === 0
                               ? "Free"
                               : `Min ${formatLocalCurrency(card.minBill, card.city)}`}
+                          </span>
+                        )}
+                        {card.goingCount !== null && (
+                          <span className="inline-flex items-center gap-1 text-[var(--muted)]">
+                            <Users className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
+                            <span>{card.goingCount} going</span>
                           </span>
                         )}
                       </div>
@@ -574,18 +724,34 @@ export function ExploreNearbyPage({
                       </span>
                     </span>
 
-                    {safeUrl ? (
+                    <div className="flex items-center gap-3">
                       <a
-                        href={safeUrl}
+                        href={mapsUrl}
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={(e) => e.stopPropagation()}
-                        className="inline-flex items-center gap-1.5 font-semibold text-[var(--accent)] hover:underline whitespace-nowrap shrink-0"
+                        className="inline-flex items-center gap-1 font-semibold text-[var(--text)] hover:text-[var(--accent)] whitespace-nowrap"
                       >
-                        <span>Source Details</span>
-                        <ExternalLink className="h-3.5 w-3.5" aria-hidden={true} />
+                        <Navigation className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
+                        <span>Get Directions</span>
                       </a>
-                    ) : null}
+                      {safeUrl ? (
+                        <a
+                          href={safeUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="inline-flex items-center gap-1 font-semibold text-[var(--accent)] hover:underline whitespace-nowrap shrink-0"
+                        >
+                          <span>Source</span>
+                          <ExternalLink className="h-3.5 w-3.5" aria-hidden={true} />
+                        </a>
+                      ) : (
+                        <span className="text-[11px] text-[var(--muted)]">
+                          Details from Spotin feed
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </article>
               );
@@ -600,7 +766,81 @@ export function ExploreNearbyPage({
         isSignedIn={isSignedIn}
         onClose={() => setSubmitOpen(false)}
         onSubmit={onSubmitDiscovery}
+        onOpenEventDetail={(row) => onOpenDetail({ kind: "event", data: row })}
       />
+
+      {inviteOpen && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="invite-lookup-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setInviteOpen(false);
+          }}
+        >
+          <form
+            onSubmit={handleOpenInvite}
+            className="w-full max-w-sm space-y-4 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold text-[var(--accent-secondary)]">
+                  Private Gathering
+                </p>
+                <h2
+                  id="invite-lookup-title"
+                  className="mt-0.5 font-display text-xl font-bold text-[var(--text)]"
+                >
+                  Enter Invite Code
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInviteOpen(false)}
+                aria-label="Close invite dialog"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)]"
+              >
+                <X className="h-4 w-4" aria-hidden={true} />
+              </button>
+            </div>
+            <p className="text-xs text-[var(--muted)]">
+              Paste the short code shared by your apartment, friend group, or organizer to view
+              details and RSVP.
+            </p>
+            <input
+              type="text"
+              required
+              autoFocus
+              maxLength={20}
+              value={inviteCodeInput}
+              onChange={(e) => setInviteCodeInput(e.target.value.toUpperCase())}
+              placeholder="e.g., ABCD-2345"
+              className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-center font-mono text-base font-bold tracking-widest text-[var(--text)] placeholder:font-normal placeholder:tracking-normal placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none"
+            />
+            {inviteError && (
+              <p role="alert" className="text-xs font-medium text-rose-500">
+                {inviteError}
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setInviteOpen(false)}
+                className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-4 py-2 text-xs font-semibold text-[var(--text)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="spotin-btn-primary rounded-xl px-4 py-2 text-xs font-semibold"
+              >
+                Open Invite
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

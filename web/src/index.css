@@ -201,6 +201,19 @@
   animation: spotin-live-pulse 1.8s ease-in-out infinite;
 }
 
+.dark .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(88%);
+}
+
+.dark .leaflet-control-attribution {
+  background: rgba(7, 9, 15, 0.78);
+  color: #94a3b8;
+}
+
+.dark .leaflet-control-attribution a {
+  color: #22d3ee;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

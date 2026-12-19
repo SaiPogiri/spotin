@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
+import java.net.URLEncoder
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -21,6 +22,12 @@ object Formatting {
     private val euroCities = setOf(
         "paris", "berlin", "madrid", "rome", "amsterdam", "barcelona",
         "munich", "dublin", "vienna", "europe"
+    )
+    private val trackingParams = setOf(
+        "fbclid", "gclid", "dclid", "mc_cid", "mc_eid", "igshid", "ref_src", "ref_url", "spm"
+    )
+    private val badRedirectHosts = setOf(
+        "l.facebook.com", "lm.facebook.com", "l.instagram.com", "t.co", "bit.ly", "tinyurl.com"
     )
 
     fun formatLocalCurrency(amount: Double?, city: String): String {
@@ -40,19 +47,52 @@ object Formatting {
         return formatter.format(amount)
     }
 
-    fun isSafeHttpsUrl(rawUrl: String?): Boolean {
-        if (rawUrl.isNullOrBlank()) return false
+    fun sanitizeExternalUrl(rawUrl: String?): String? {
+        if (rawUrl.isNullOrBlank()) return null
+        var trimmed = rawUrl.trim()
+        val lower = trimmed.lowercase(Locale.ROOT)
+        if (
+            lower.startsWith("javascript:") ||
+            lower.startsWith("data:") ||
+            lower.startsWith("vbscript:") ||
+            lower.startsWith("file:") ||
+            lower.startsWith("blob:")
+        ) {
+            return null
+        }
+        if (trimmed.startsWith("//")) {
+            trimmed = "https:$trimmed"
+        } else if (lower.startsWith("http://")) {
+            trimmed = "https://" + trimmed.substring(7)
+        }
         return try {
-            val uri = Uri.parse(rawUrl.trim())
-            uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank()
+            val uri = Uri.parse(trimmed)
+            if (!uri.scheme.equals("https", ignoreCase = true)) return null
+            val host = uri.host?.lowercase(Locale.ROOT) ?: return null
+            if (!host.contains(".")) return null
+            if (badRedirectHosts.contains(host)) return null
+            if (host.contains("google.") && uri.path == "/url") return null
+
+            val builder = uri.buildUpon().clearQuery()
+            for (param in uri.queryParameterNames) {
+                val pLower = param.lowercase(Locale.ROOT)
+                if (!pLower.startsWith("utm_") && !trackingParams.contains(pLower)) {
+                    for (value in uri.getQueryParameters(param)) {
+                        builder.appendQueryParameter(param, value)
+                    }
+                }
+            }
+            builder.build().toString()
         } catch (_: Exception) {
-            false
+            null
         }
     }
 
+    fun isSafeHttpsUrl(rawUrl: String?): Boolean = sanitizeExternalUrl(rawUrl) != null
+
     fun openSafeHttpsUrl(context: Context, rawUrl: String?) {
-        if (!isSafeHttpsUrl(rawUrl)) return
-        val uri = Uri.parse(rawUrl!!.trim())
+        val cleanUrl = sanitizeExternalUrl(rawUrl) ?: return
+        val uri = Uri.parse(cleanUrl)
         try {
             val customTabs = CustomTabsIntent.Builder()
                 .setShowTitle(true)
@@ -67,6 +107,118 @@ object Formatting {
             } catch (_: Exception) {
                 // Ignore if no browser handler is installed.
             }
+        }
+    }
+
+    fun openMapsDirections(context: Context, destinationQuery: String) {
+        val cleanQuery = destinationQuery.trim()
+        if (cleanQuery.isEmpty()) return
+        val encoded = try {
+            URLEncoder.encode(cleanQuery, "UTF-8")
+        } catch (_: Exception) {
+            cleanQuery
+        }
+        val geoUri = Uri.parse("geo:0,0?q=$encoded")
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, geoUri).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            openSafeHttpsUrl(
+                context,
+                "https://www.google.com/maps/dir/?api=1&destination=$encoded"
+            )
+        }
+    }
+
+    fun shareSpotinItem(context: Context, id: String, title: String, subtitle: String? = null) {
+        val encodedId = try {
+            URLEncoder.encode(id, "UTF-8")
+        } catch (_: Exception) {
+            id
+        }
+        val shareUrl = "https://spotin.spotinmyapps.workers.dev/?item=$encodedId"
+        val body = buildString {
+            append(title)
+            if (!subtitle.isNullOrBlank()) {
+                append(" — ")
+                append(subtitle)
+            }
+            append("\n")
+            append(shareUrl)
+        }
+        try {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, title)
+                putExtra(Intent.EXTRA_TEXT, body)
+            }
+            val chooser = Intent.createChooser(intent, "Share via")
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(chooser)
+        } catch (_: Exception) {
+            // Ignore if no share target is available.
+        }
+    }
+
+    fun generateInviteCode(): String {
+        val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        val partA = buildString {
+            for (i in 0 until 4) {
+                append(alphabet[(Math.random() * alphabet.length).toInt().coerceIn(0, alphabet.lastIndex)])
+            }
+        }
+        val partB = buildString {
+            for (i in 0 until 4) {
+                append(alphabet[(Math.random() * alphabet.length).toInt().coerceIn(0, alphabet.lastIndex)])
+            }
+        }
+        return "$partA-$partB"
+    }
+
+    fun buildInviteUrl(inviteCode: String): String {
+        val clean = inviteCode.trim().uppercase(Locale.ROOT)
+        val encoded = try {
+            URLEncoder.encode(clean, "UTF-8")
+        } catch (_: Exception) {
+            clean
+        }
+        return "https://spotin.spotinmyapps.workers.dev/?invite=$encoded"
+    }
+
+    fun shareInviteLink(
+        context: Context,
+        inviteCode: String,
+        title: String,
+        subtitle: String? = null,
+    ) {
+        val cleanCode = inviteCode.trim().uppercase(Locale.ROOT)
+        val inviteUrl = buildInviteUrl(cleanCode)
+        val body = buildString {
+            append("You're invited to ")
+            append(title)
+            if (!subtitle.isNullOrBlank()) {
+                append(" (")
+                append(subtitle)
+                append(")")
+            }
+            append("\nInvite code: ")
+            append(cleanCode)
+            append("\n")
+            append(inviteUrl)
+        }
+        try {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, "Spotin Invite: $title")
+                putExtra(Intent.EXTRA_TEXT, body)
+            }
+            val chooser = Intent.createChooser(intent, "Share Invite Link")
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(chooser)
+        } catch (_: Exception) {
+            // Ignore if no share target is available.
         }
     }
 

@@ -1,31 +1,55 @@
 import { useEffect, useState } from "react";
 import {
+  BadgeCheck,
+  Bell,
+  BellRing,
   Bookmark,
   Calendar,
   Check,
   CheckCircle2,
   Clock,
+  Copy,
   ExternalLink,
   Flag,
+  Lock,
   MapPin,
+  Navigation,
+  Share2,
   Star,
+  Ticket,
+  Users,
   X,
 } from "lucide-react";
+import { DigitalEventPassModal } from "./DigitalEventPassModal";
+import { ReviewsAndComments } from "./ReviewsAndComments";
 import { VerificationBadge } from "./VerificationBadge";
 import { formatLocalCurrency } from "../lib/currency";
 import {
+  getEventRsvp,
+  getReminderIds,
+  setEventRsvp,
+  toggleReminderId,
+} from "../lib/data/SpotinDataAdapter";
+import {
+  buildGoogleMapsDirectionsUrl,
+  buildSpotinInviteUrl,
   formatDateTime,
   formatRating,
   formatRelativeTime,
   formatShortDate,
-  isSafeHttpsUrl,
   isSafeImageSrc,
+  sanitizeExternalUrl,
+  shareSpotinInvite,
+  shareSpotinItem,
 } from "../lib/url";
 import type {
   EntertainmentItemRow,
+  EventRsvpRecord,
   LocalEventRow,
   NewsFeedRow,
   PromotionRow,
+  RsvpStatus,
+  SocialTargetType,
   SportsFixture,
   VerificationStatus,
 } from "../types/spotin";
@@ -39,6 +63,8 @@ export type DetailModalItem =
 
 interface DetailModalProps {
   item: DetailModalItem | null;
+  currentUserId?: string;
+  currentUserName?: string;
   onClose: () => void;
   isSaved?: boolean;
   onAddToWatchlist?: (itemId: string) => void;
@@ -47,6 +73,26 @@ interface DetailModalProps {
     rowId: string,
     status: VerificationStatus
   ) => void;
+  onNotify?: (message: string) => void;
+}
+
+function getTargetId(item: DetailModalItem): string {
+  return item.kind === "sport" ? item.data.id : item.data.$id;
+}
+
+function getSocialTargetType(item: DetailModalItem): SocialTargetType {
+  if (item.kind === "entertainment") {
+    const t = item.data.type.toLowerCase();
+    if (t === "movie") return "movie";
+    if (t === "anime") return "anime";
+    return "series";
+  }
+  if (item.kind === "event") {
+    return item.data.category.toLowerCase().includes("sport") ? "sports_event" : "event";
+  }
+  if (item.kind === "promotion") return "promotion";
+  if (item.kind === "sport") return "sport";
+  return "post";
 }
 
 function getCategoryLabel(item: DetailModalItem): string {
@@ -66,7 +112,10 @@ function getCategoryLabel(item: DetailModalItem): string {
     if (cat === "schedule") return "Airing Soon";
     return "Headline";
   }
-  if (item.kind === "event") return "Event";
+  if (item.kind === "event") {
+    const rawCat = item.data.category || "Event";
+    return rawCat.toLowerCase().includes("sport") ? "Sports Event" : rawCat;
+  }
   if (item.kind === "sport") return item.data.sport;
   return "Offer";
 }
@@ -124,7 +173,7 @@ function getExternalUrl(item: DetailModalItem): string | null {
       : item.kind === "sport"
         ? item.data.sourceUrl
         : item.data.source_url;
-  return isSafeHttpsUrl(candidate) && candidate ? candidate : null;
+  return sanitizeExternalUrl(candidate);
 }
 
 function getImageUrl(item: DetailModalItem): string | null {
@@ -139,28 +188,45 @@ function getImageUrl(item: DetailModalItem): string | null {
 
 export function DetailModal({
   item,
+  currentUserId = "guest-local",
+  currentUserName = "Guest Member",
   onClose,
   isSaved = false,
   onAddToWatchlist,
   onUpdateVerification,
+  onNotify,
 }: DetailModalProps) {
   const [imageFailed, setImageFailed] = useState(false);
+  const [rsvp, setRsvp] = useState<EventRsvpRecord | null>(null);
+  const [passModalOpen, setPassModalOpen] = useState(false);
+  const [reminderActive, setReminderActive] = useState(false);
 
   useEffect(() => {
     setImageFailed(false);
+    setPassModalOpen(false);
+    if (!item) return;
+    const targetId = getTargetId(item);
+    setReminderActive(getReminderIds().includes(targetId));
+    if (item.kind === "event") {
+      setRsvp(getEventRsvp(item.data.$id));
+    } else {
+      setRsvp(null);
+    }
   }, [item]);
 
   useEffect(() => {
     if (!item) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape" && !passModalOpen) onClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [item, onClose]);
+  }, [item, passModalOpen, onClose]);
 
   if (!item) return null;
 
+  const targetId = getTargetId(item);
+  const socialType = getSocialTargetType(item);
   const title =
     item.kind === "sport"
       ? `${item.data.homeTeam} vs ${item.data.awayTeam}`
@@ -170,261 +236,552 @@ export function DetailModal({
   const externalUrl = getExternalUrl(item);
   const rawImageUrl = getImageUrl(item);
   const showImage = Boolean(rawImageUrl && !imageFailed);
-
   const statusLabel = getStatusLabel(item);
   const lastUpdated = getLastUpdated(item);
 
-  return (
-    <div
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="detail-modal-title"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <div className="relative max-h-[92dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-t-3xl border border-[var(--border)] bg-[var(--surface)] pb-[env(safe-area-inset-bottom)] shadow-2xl sm:max-h-[90vh] sm:rounded-3xl sm:pb-0">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute left-1/2 top-2.5 z-30 h-1 w-10 -translate-x-1/2 rounded-full bg-white/40 sm:hidden"
-        />
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close details dialog"
-          className="absolute right-3.5 top-3.5 z-20 inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-black/55 text-white backdrop-blur-md transition-colors hover:bg-black/80 active:scale-[0.96] sm:right-4 sm:top-4 sm:h-10 sm:w-10"
-        >
-          <X className="h-4 w-4" aria-hidden={true} />
-        </button>
+  const directionsUrl =
+    item.kind === "event"
+      ? buildGoogleMapsDirectionsUrl(
+          `${item.data.venue}, ${item.data.city}`,
+          item.data.lat,
+          item.data.lng
+        )
+      : item.kind === "promotion"
+        ? buildGoogleMapsDirectionsUrl(
+            `${item.data.brand}, ${item.data.city}`,
+            item.data.lat,
+            item.data.lng
+          )
+        : null;
 
-        {/* Visual Header */}
-        <div className="relative h-56 w-full overflow-hidden bg-gradient-to-br from-[#161d2e] via-[#0f1420] to-[#07090f] sm:h-64">
-          {showImage && rawImageUrl ? (
-            <img
-              src={rawImageUrl}
-              alt={`${title} artwork`}
-              referrerPolicy="no-referrer"
-              onError={() => setImageFailed(true)}
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <div
-              aria-hidden="true"
-              className="absolute -right-12 -top-12 h-56 w-56 rounded-full opacity-40 blur-3xl"
-              style={{ background: "var(--accent-glow)" }}
-            />
-          )}
+  const isFreeEvent =
+    item.kind === "event" &&
+    (item.data.entry_fee === undefined ||
+      item.data.entry_fee === null ||
+      item.data.entry_fee === 0);
+
+  const isPrivateEvent =
+    item.kind === "event" && item.data.visibility === "private";
+
+  const goingCount =
+    item.kind === "event"
+      ? (isPrivateEvent ? item.data.base_going_count ?? 1 : item.data.base_going_count ?? 12) +
+        (rsvp?.status === "going" ? 1 : 0)
+      : 0;
+
+  const maxGuests =
+    item.kind === "event" && typeof item.data.max_guests === "number" && item.data.max_guests > 0
+      ? item.data.max_guests
+      : null;
+
+  const spotsRemaining =
+    maxGuests !== null ? Math.max(0, maxGuests - goingCount) : null;
+
+  const handleRsvp = (nextStatus: RsvpStatus) => {
+    if (item.kind !== "event") return;
+    const resolved: RsvpStatus = rsvp?.status === nextStatus ? "none" : nextStatus;
+    const updated = setEventRsvp(item.data.$id, resolved);
+    setRsvp(updated);
+    if (resolved === "going") {
+      onNotify?.(
+        isFreeEvent
+          ? "You're going! Digital Event Pass unlocked."
+          : "Marked as Going and added to your plans."
+      );
+      if (isFreeEvent) setPassModalOpen(true);
+    } else if (resolved === "interested") {
+      onNotify?.("Marked as Interested.");
+    } else {
+      onNotify?.("RSVP cleared.");
+    }
+  };
+
+  const handleShare = async () => {
+    if (item.kind === "event" && item.data.visibility === "private" && item.data.invite_code) {
+      const result = await shareSpotinInvite({
+        code: item.data.invite_code,
+        title,
+        subtitle: `${item.data.venue}, ${item.data.city}`,
+      });
+      if (result === "copied") onNotify?.("Invite link copied!");
+      return;
+    }
+    const result = await shareSpotinItem({
+      id: targetId,
+      title,
+      text: `${category} on Spotin`,
+    });
+    if (result === "copied") onNotify?.("Link copied!");
+  };
+
+  const handleCopyInviteLink = async () => {
+    if (item.kind !== "event" || !item.data.invite_code) return;
+    try {
+      await navigator.clipboard.writeText(buildSpotinInviteUrl(item.data.invite_code));
+      onNotify?.("Invite link copied!");
+    } catch {
+      onNotify?.("Could not copy invite link.");
+    }
+  };
+
+  const handleToggleReminder = async () => {
+    const next = toggleReminderId(targetId);
+    setReminderActive(next.enabled);
+    if (
+      next.enabled &&
+      typeof Notification !== "undefined" &&
+      Notification.permission === "default"
+    ) {
+      try {
+        await Notification.requestPermission();
+      } catch {
+        // Ignore permission dialog issues in embedded frames
+      }
+    }
+    onNotify?.(next.enabled ? "Reminder saved for this item." : "Reminder removed.");
+  };
+
+  return (
+    <>
+      <div
+        className="fixed inset-0 z-[60] flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="detail-modal-title"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) onClose();
+        }}
+      >
+        <div className="relative max-h-[92dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-t-3xl border border-[var(--border)] bg-[var(--surface)] pb-[env(safe-area-inset-bottom)] shadow-2xl sm:max-h-[90vh] sm:rounded-3xl sm:pb-0">
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-t from-[var(--surface)] via-black/35 to-black/25"
+            className="pointer-events-none absolute left-1/2 top-2.5 z-30 h-1 w-10 -translate-x-1/2 rounded-full bg-white/40 sm:hidden"
           />
 
-          <div className="absolute bottom-4 left-6 right-6 flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-[var(--accent-fg)]">
-              {category}
-            </span>
-
-            {item.kind === "entertainment" && typeof item.data.rating === "number" && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/60 px-3 py-1 font-mono text-xs font-medium tabular-nums text-white backdrop-blur-md">
-                <Star
-                  className="h-3.5 w-3.5 fill-[var(--accent)] text-[var(--accent)]"
-                  aria-hidden={true}
-                />
-                <span>{formatRating(item.data.rating)} / 10</span>
-              </span>
-            )}
-
-            {statusLabel && (
-              <span className="rounded-full border border-white/15 bg-black/60 px-3 py-1 text-xs font-medium text-white backdrop-blur-md">
-                {statusLabel}
-              </span>
-            )}
-
-            {(item.kind === "event" || item.kind === "promotion") && (
-              <VerificationBadge status={item.data.verification_status} />
-            )}
-          </div>
-        </div>
-
-        {/* Body Content */}
-        <div className="space-y-5 p-6 sm:p-7">
-          <div>
-            <p className="text-xs font-semibold text-[var(--muted)]">{sourceLabel}</p>
-            <h2
-              id="detail-modal-title"
-              className="mt-1 font-display text-2xl font-bold leading-snug text-[var(--text)] sm:text-3xl"
+          <div className="absolute right-3.5 top-3.5 z-20 flex items-center gap-2 sm:right-4 sm:top-4">
+            <button
+              type="button"
+              onClick={() => void handleShare()}
+              aria-label="Share link"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/55 text-white backdrop-blur-md transition-colors hover:bg-black/80 active:scale-[0.96]"
             >
-              {title}
-            </h2>
+              <Share2 className="h-4 w-4" aria-hidden={true} />
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close details dialog"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/55 text-white backdrop-blur-md transition-colors hover:bg-black/80 active:scale-[0.96]"
+            >
+              <X className="h-4 w-4" aria-hidden={true} />
+            </button>
           </div>
 
-          {/* Schedule / Metadata Strip */}
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] px-4 py-3 text-xs text-[var(--muted)]">
-            {item.kind === "entertainment" && (
-              <>
-                <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-[var(--text)]">
-                  <Calendar className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
-                  <span>{formatShortDate(item.data.release_date)}</span>
-                </span>
-                {item.data.genres && item.data.genres.length > 0 && (
-                  <span>{item.data.genres.join(" · ")}</span>
-                )}
-              </>
+          {/* Visual Header */}
+          <div className="relative h-52 w-full overflow-hidden bg-gradient-to-br from-[#161d2e] via-[#0f1420] to-[#07090f] sm:h-60">
+            {showImage && rawImageUrl ? (
+              <img
+                src={rawImageUrl}
+                alt={`${title} artwork`}
+                referrerPolicy="no-referrer"
+                onError={() => setImageFailed(true)}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <div
+                aria-hidden="true"
+                className="absolute -right-12 -top-12 h-56 w-56 rounded-full opacity-40 blur-3xl"
+                style={{ background: "var(--accent-glow)" }}
+              />
             )}
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-gradient-to-t from-[var(--surface)] via-black/35 to-black/25"
+            />
 
-            {item.kind === "news" && (
-              <>
-                <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-[var(--text)]">
-                  <Calendar className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
-                  <span>
-                    {formatShortDate(item.data.published_at)} ·{" "}
-                    {formatRelativeTime(item.data.published_at)}
-                  </span>
-                </span>
-                <span>From {item.data.source_name}</span>
-              </>
-            )}
-
-            {item.kind === "sport" && (
-              <>
-                <span className="inline-flex items-center gap-1.5 text-[var(--text)]">
-                  <MapPin className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
-                  <span>{item.data.venue}</span>
-                </span>
-                <span className="font-mono tabular-nums">
-                  {formatDateTime(item.data.startTimeIso)}
-                </span>
-                {item.data.scoreLabel && (
-                  <span className="font-mono font-semibold tabular-nums text-[var(--accent)]">
-                    {item.data.scoreLabel}
-                  </span>
-                )}
-              </>
-            )}
-
-            {item.kind === "event" && (
-              <>
-                <span className="inline-flex items-center gap-1.5 text-[var(--text)]">
-                  <MapPin className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
-                  <span>
-                    {item.data.venue}
-                    {item.data.address ? ` · ${item.data.address}` : `, ${item.data.city}`}
-                  </span>
-                </span>
-                <span className="font-mono tabular-nums">
-                  {formatDateTime(item.data.start_date)}
-                  {item.data.end_date ? ` – ${formatDateTime(item.data.end_date)}` : ""}
-                </span>
-              </>
-            )}
-
-            {item.kind === "promotion" && (
-              <>
-                <span className="text-[var(--text)]">
-                  {item.data.brand}
-                  {item.data.address ? ` · ${item.data.address}` : ` · ${item.data.city}`}
-                </span>
-                <span className="font-mono tabular-nums">
-                  {item.data.min_bill === 0
-                    ? "Free / No minimum"
-                    : `Min spend ${formatLocalCurrency(item.data.min_bill, item.data.city)}`}
-                </span>
-                <span className="font-mono tabular-nums">
-                  Valid until {formatShortDate(item.data.end_date)}
-                </span>
-              </>
-            )}
-
-            <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
-              <Clock className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
-              <span>
-                {item.kind === "sport"
-                  ? item.data.competition
-                  : `Updated ${formatRelativeTime(lastUpdated)}`}
+            <div className="absolute bottom-4 left-5 right-5 flex flex-wrap items-center gap-2 sm:left-6 sm:right-6">
+              <span className="rounded-full bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-[var(--accent-fg)]">
+                {category}
               </span>
-            </span>
+
+              {item.kind === "entertainment" && typeof item.data.rating === "number" && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/60 px-3 py-1 font-mono text-xs font-medium tabular-nums text-white backdrop-blur-md">
+                  <Star
+                    className="h-3.5 w-3.5 fill-[var(--accent)] text-[var(--accent)]"
+                    aria-hidden={true}
+                  />
+                  <span>{formatRating(item.data.rating)} / 10</span>
+                </span>
+              )}
+
+              {statusLabel && (
+                <span className="rounded-full border border-white/15 bg-black/60 px-3 py-1 text-xs font-medium text-white backdrop-blur-md">
+                  {statusLabel}
+                </span>
+              )}
+
+              {item.kind === "event" && item.data.visibility === "private" && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-indigo-400/40 bg-indigo-500/25 px-2.5 py-1 text-[11px] font-semibold text-indigo-100 backdrop-blur-md">
+                  <Lock className="h-3 w-3" aria-hidden={true} />
+                  <span>Invite-Only</span>
+                </span>
+              )}
+
+              {(item.kind === "event" || item.kind === "promotion") &&
+                !(item.kind === "event" && item.data.visibility === "private") && (
+                  <VerificationBadge status={item.data.verification_status} />
+                )}
+
+              {item.kind === "event" && item.data.is_verified_host && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 backdrop-blur-md">
+                  <BadgeCheck className="h-3.5 w-3.5" aria-hidden={true} />
+                  <span>Verified Host</span>
+                </span>
+              )}
+            </div>
           </div>
 
-          {/* Summary / Description */}
-          <p className="text-sm leading-relaxed text-[var(--muted)] sm:text-[15px]">
-            {item.kind === "entertainment"
-              ? item.data.synopsis || "Featured entertainment pick on Spotin."
-              : item.kind === "news"
-                ? item.data.summary || "Headline summary from the original publisher."
-                : item.kind === "sport"
-                  ? `${item.data.competition} at ${item.data.venue}. Open the official match center below for live updates and full stats.`
-                  : item.kind === "promotion"
-                    ? item.data.benefit_details
-                    : `${item.data.category} gathering hosted at ${item.data.venue} in ${item.data.city}. Please verify timing and pricing with the venue before visiting.`}
-          </p>
+          {/* Body Content */}
+          <div className="space-y-5 p-5 sm:p-7">
+            <div>
+              <p className="text-xs font-semibold text-[var(--muted)]">{sourceLabel}</p>
+              <h2
+                id="detail-modal-title"
+                className="mt-1 font-display text-2xl font-bold leading-snug text-[var(--text)] sm:text-3xl"
+              >
+                {title}
+              </h2>
+            </div>
 
-          {/* Actions */}
-          <div className="flex flex-wrap items-center gap-3 border-t border-[var(--border)] pt-5">
-            {item.kind === "entertainment" && onAddToWatchlist && (
+            {/* Metadata Strip */}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] px-4 py-3 text-xs text-[var(--muted)]">
+              {item.kind === "entertainment" && (
+                <>
+                  <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-[var(--text)]">
+                    <Calendar className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
+                    <span>{formatShortDate(item.data.release_date)}</span>
+                  </span>
+                  {item.data.genres && item.data.genres.length > 0 && (
+                    <span>{item.data.genres.join(" · ")}</span>
+                  )}
+                </>
+              )}
+
+              {item.kind === "news" && (
+                <>
+                  <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-[var(--text)]">
+                    <Calendar className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
+                    <span>
+                      {formatShortDate(item.data.published_at)} ·{" "}
+                      {formatRelativeTime(item.data.published_at)}
+                    </span>
+                  </span>
+                  <span>From {item.data.source_name}</span>
+                </>
+              )}
+
+              {item.kind === "sport" && (
+                <>
+                  <span className="inline-flex items-center gap-1.5 text-[var(--text)]">
+                    <MapPin className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
+                    <span>{item.data.venue}</span>
+                  </span>
+                  <span className="font-mono tabular-nums">
+                    {formatDateTime(item.data.startTimeIso)}
+                  </span>
+                  {item.data.scoreLabel && (
+                    <span className="font-mono font-semibold tabular-nums text-[var(--accent)]">
+                      {item.data.scoreLabel}
+                    </span>
+                  )}
+                </>
+              )}
+
+              {item.kind === "event" && (
+                <>
+                  <span className="inline-flex items-center gap-1.5 text-[var(--text)]">
+                    <MapPin className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
+                    <span>
+                      {item.data.venue}
+                      {item.data.address ? ` · ${item.data.address}` : `, ${item.data.city}`}
+                    </span>
+                  </span>
+                  <span className="font-mono tabular-nums">
+                    {formatDateTime(item.data.start_date)}
+                  </span>
+                  <span className="font-mono font-semibold tabular-nums text-[var(--accent)]">
+                    {isFreeEvent
+                      ? "Free"
+                      : formatLocalCurrency(item.data.entry_fee, item.data.city)}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[var(--text)] tabular-nums">
+                    <Users className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
+                    <span>
+                      {goingCount} going
+                      {spotsRemaining !== null
+                        ? spotsRemaining === 0
+                          ? " · Full"
+                          : ` · ${spotsRemaining} spot${spotsRemaining === 1 ? "" : "s"} left`
+                        : ""}
+                    </span>
+                  </span>
+                </>
+              )}
+
+              {item.kind === "promotion" && (
+                <>
+                  <span className="text-[var(--text)]">
+                    {item.data.brand}
+                    {item.data.address ? ` · ${item.data.address}` : ` · ${item.data.city}`}
+                  </span>
+                  <span className="font-mono tabular-nums">
+                    {item.data.min_bill === 0
+                      ? "Free / No minimum"
+                      : `Min spend ${formatLocalCurrency(item.data.min_bill, item.data.city)}`}
+                  </span>
+                  <span className="font-mono tabular-nums">
+                    Valid until {formatShortDate(item.data.end_date)}
+                  </span>
+                </>
+              )}
+
+              <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
+                <Clock className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
+                <span>
+                  {item.kind === "sport"
+                    ? item.data.competition
+                    : `Updated ${formatRelativeTime(lastUpdated)}`}
+                </span>
+              </span>
+            </div>
+
+            {/* Summary */}
+            <p className="text-sm leading-relaxed text-[var(--muted)] sm:text-[15px]">
+              {item.kind === "entertainment"
+                ? item.data.synopsis || "Featured entertainment pick on Spotin."
+                : item.kind === "news"
+                  ? item.data.summary || "Headline summary from the original publisher."
+                  : item.kind === "sport"
+                    ? `${item.data.competition} at ${item.data.venue}. Open the official match center below for live updates and full stats.`
+                    : item.kind === "promotion"
+                      ? item.data.benefit_details
+                      : `${item.data.category} hosted by ${item.data.organizer_name || item.data.venue}${
+                          item.data.organizer_type ? ` (${item.data.organizer_type})` : ""
+                        } at ${item.data.venue} in ${item.data.city}. ${
+                          isPrivateEvent
+                            ? "Private group gathering — visible only to people with this invite link or code."
+                            : "Please verify timing and pricing with the venue before visiting."
+                        }`}
+            </p>
+
+            {/* Lightweight Group Notes: What to Bring & Private Invite Code */}
+            {item.kind === "event" &&
+              (item.data.what_to_bring || (isPrivateEvent && item.data.invite_code)) && (
+                <div className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-4">
+                  {item.data.what_to_bring && (
+                    <div>
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--accent)]">
+                        What to Bring
+                      </p>
+                      <p className="mt-1 text-xs leading-relaxed text-[var(--text)]">
+                        {item.data.what_to_bring}
+                      </p>
+                    </div>
+                  )}
+
+                  {isPrivateEvent && item.data.invite_code && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-3 first:border-t-0 first:pt-0">
+                      <div>
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--accent-secondary)]">
+                          Private Invite Code
+                        </p>
+                        <p className="mt-0.5 font-mono text-base font-bold tracking-widest text-[var(--text)]">
+                          {item.data.invite_code}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyInviteLink()}
+                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]/60"
+                        >
+                          <Copy className="h-3.5 w-3.5" aria-hidden={true} />
+                          <span>Copy Link</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleShare()}
+                          className="spotin-btn-primary inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold"
+                        >
+                          <Share2 className="h-3.5 w-3.5" aria-hidden={true} />
+                          <span>Share Invite</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+            {/* Primary Actions */}
+            <div className="flex flex-wrap items-center gap-2.5 border-t border-[var(--border)] pt-4">
+              {item.kind === "entertainment" && onAddToWatchlist && (
+                <button
+                  type="button"
+                  onClick={() => onAddToWatchlist(item.data.$id)}
+                  disabled={isSaved}
+                  className={`inline-flex min-h-[42px] items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-all active:scale-[0.98] whitespace-nowrap shrink-0 ${
+                    isSaved
+                      ? "border border-[var(--border)] bg-[var(--surface-elevated)] text-emerald-600 dark:text-emerald-300"
+                      : "spotin-btn-primary"
+                  }`}
+                >
+                  {isSaved ? (
+                    <>
+                      <Check className="h-4 w-4" aria-hidden={true} />
+                      <span>Saved</span>
+                    </>
+                  ) : (
+                    <>
+                      <Bookmark className="h-4 w-4" aria-hidden={true} />
+                      <span>Save to Watchlist</span>
+                    </>
+                  )}
+                </button>
+              )}
+
+              {item.kind === "event" && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleRsvp("interested")}
+                    className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      rsvp?.status === "interested"
+                        ? "border-[var(--accent-secondary)] bg-[var(--accent-secondary)]/18 text-[var(--text)]"
+                        : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--text)] hover:border-[var(--accent)]/60"
+                    }`}
+                  >
+                    <Star className="h-3.5 w-3.5" aria-hidden={true} />
+                    <span>{rsvp?.status === "interested" ? "Interested ✓" : "Interested"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRsvp("going")}
+                    className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      rsvp?.status === "going"
+                        ? "border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                        : "spotin-btn-primary"
+                    }`}
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden={true} />
+                    <span>{rsvp?.status === "going" ? "Going ✓" : "Going"}</span>
+                  </button>
+                  {rsvp?.status === "going" && isFreeEvent && rsvp.passCode && (
+                    <button
+                      type="button"
+                      onClick={() => setPassModalOpen(true)}
+                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--accent)]/40 bg-[var(--accent)]/12 px-4 py-2 text-xs font-semibold text-[var(--accent)] whitespace-nowrap shrink-0"
+                    >
+                      <Ticket className="h-3.5 w-3.5" aria-hidden={true} />
+                      <span>View Pass</span>
+                    </button>
+                  )}
+                </>
+              )}
+
               <button
                 type="button"
-                onClick={() => onAddToWatchlist(item.data.$id)}
-                disabled={isSaved}
-                className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition-all active:scale-[0.98] whitespace-nowrap shrink-0 ${
-                  isSaved
-                    ? "border border-[var(--border)] bg-[var(--surface-elevated)] text-emerald-600 dark:text-emerald-300"
-                    : "spotin-btn-primary"
+                onClick={() => void handleToggleReminder()}
+                className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  reminderActive
+                    ? "border-[var(--accent)] bg-[var(--accent)]/12 text-[var(--accent)]"
+                    : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--text)] hover:border-[var(--accent)]/60"
                 }`}
               >
-                {isSaved ? (
-                  <>
-                    <Check className="h-4 w-4" aria-hidden={true} />
-                    <span>Saved to Watchlist</span>
-                  </>
+                {reminderActive ? (
+                  <BellRing className="h-3.5 w-3.5" aria-hidden={true} />
                 ) : (
+                  <Bell className="h-3.5 w-3.5" aria-hidden={true} />
+                )}
+                <span>{reminderActive ? "Reminding" : "Remind Me"}</span>
+              </button>
+
+              {directionsUrl && (
+                <a
+                  href={directionsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]/60 whitespace-nowrap shrink-0"
+                >
+                  <Navigation className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
+                  <span>Get Directions</span>
+                </a>
+              )}
+
+              {(item.kind === "event" || item.kind === "promotion") &&
+                !isPrivateEvent &&
+                onUpdateVerification && (
                   <>
-                    <Bookmark className="h-4 w-4" aria-hidden={true} />
-                    <span>Save to Watchlist</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateVerification(item.kind, item.data.$id, "community_confirmed")
+                      }
+                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300 whitespace-nowrap shrink-0"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden={true} />
+                      <span>Confirm Active</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateVerification(item.kind, item.data.$id, "expired")
+                      }
+                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-500/20 dark:text-rose-300 whitespace-nowrap shrink-0"
+                    >
+                      <Flag className="h-3.5 w-3.5" aria-hidden={true} />
+                      <span>Report Expired</span>
+                    </button>
                   </>
                 )}
-              </button>
-            )}
 
-            {(item.kind === "event" || item.kind === "promotion") && onUpdateVerification && (
-              <>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onUpdateVerification(item.kind, item.data.$id, "community_confirmed")
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/20 active:scale-[0.98] dark:text-emerald-300 whitespace-nowrap shrink-0"
+              {externalUrl ? (
+                <a
+                  href={externalUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-4 py-2 text-xs font-semibold text-[var(--text)] transition-colors hover:border-[var(--accent)]/60 hover:text-[var(--accent)] whitespace-nowrap shrink-0"
                 >
-                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden={true} />
-                  <span>Confirm Active</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onUpdateVerification(item.kind, item.data.$id, "expired")
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-500/20 active:scale-[0.98] dark:text-rose-300 whitespace-nowrap shrink-0"
-                >
-                  <Flag className="h-3.5 w-3.5" aria-hidden={true} />
-                  <span>Report Expired</span>
-                </button>
-              </>
-            )}
+                  <span>Open on {sourceLabel}</span>
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden={true} />
+                </a>
+              ) : (
+                <span className="text-xs text-[var(--muted)]">
+                  Details from Spotin feed
+                </span>
+              )}
+            </div>
 
-            {externalUrl ? (
-              <a
-                href={externalUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-5 py-2.5 text-sm font-semibold text-[var(--text)] transition-colors hover:border-[var(--accent)]/60 hover:text-[var(--accent)] active:scale-[0.98] whitespace-nowrap shrink-0"
-              >
-                <span>Open on {sourceLabel}</span>
-                <ExternalLink className="h-4 w-4" aria-hidden={true} />
-              </a>
-            ) : null}
+            {/* Universal Ratings, Reviews, Threaded Comments & Episode Check-In */}
+            <ReviewsAndComments
+              targetType={socialType}
+              targetId={targetId}
+              currentUserId={currentUserId}
+              currentUserName={currentUserName}
+              onNotify={onNotify}
+            />
           </div>
         </div>
       </div>
-    </div>
+
+      {item.kind === "event" && rsvp?.passCode && (
+        <DigitalEventPassModal
+          open={passModalOpen}
+          event={item.data}
+          passCode={rsvp.passCode}
+          guestName={currentUserName}
+          onClose={() => setPassModalOpen(false)}
+        />
+      )}
+    </>
   );
 }

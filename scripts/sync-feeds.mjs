@@ -300,7 +300,7 @@ async function fetchTVmazeData() {
           source_type: "tvmaze",
           category: "schedule",
           title: headline.slice(0, 250),
-          summary: `${networkName} · Airs ${airdate} · ${summaryText}`.slice(0, 420),
+          summary: `${networkName} · Airs ${airdate} · ${summaryText}`.slice(0, 360),
           image_url: posterUrl,
           source_url: officialUrl,
           published_at: airDateTime,
@@ -462,7 +462,7 @@ async function fetchAniListData() {
           source_type: "anilist",
           category: "schedule",
           title: `${title} — Ep ${sched.episode}`.slice(0, 250),
-          summary: `Upcoming airing on ${airDate}. ${synopsis}`.slice(0, 400),
+          summary: `Upcoming airing on ${airDate}. ${synopsis}`.slice(0, 360),
           image_url: posterUrl,
           source_url: officialUrl,
           published_at: airIso ?? new Date().toISOString(),
@@ -616,7 +616,7 @@ async function fetchRssFeeds() {
             ).slice(0, 128);
             const summary = sanitizeText(
               item.description ?? item.summary ?? item["content:encoded"] ?? "",
-              400
+              360
             );
             const imageUrl = extractRssImage(item);
 

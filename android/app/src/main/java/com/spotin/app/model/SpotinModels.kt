@@ -38,6 +38,49 @@ data class NearbyItem(
     val sourceUrl: String? = null,
     val details: String = "",
     val isOffer: Boolean = false,
+    val isVerifiedHost: Boolean = false,
+    val baseGoingCount: Int = 18,
+    val visibility: String = "public",
+    val inviteCode: String? = null,
+    val organizerType: String? = null,
+    val organizerName: String? = null,
+    val maxGuests: Int? = null,
+    val whatToBring: String? = null,
+)
+
+data class LocalSportsEvent(
+    val id: String,
+    val title: String,
+    val sportType: String,
+    val city: String,
+    val venue: String,
+    val address: String,
+    val dateLabel: String,
+    val entryFee: Double,
+    val distanceKm: Double,
+    val verificationStatus: String,
+    val isVerifiedHost: Boolean = false,
+    val organizerName: String = "Local Host",
+    val baseGoingCount: Int = 20,
+    val sourceUrl: String? = null,
+)
+
+data class CommunityReview(
+    val id: String,
+    val authorName: String,
+    val rating: Int,
+    val body: String,
+    val isSpoiler: Boolean = false,
+    val createdLabel: String = "Just now",
+)
+
+data class EpisodeComment(
+    val id: String,
+    val authorName: String,
+    val body: String,
+    val episodeNumber: Int? = null,
+    val isSpoiler: Boolean = false,
+    val createdLabel: String = "Just now",
 )
 
 data class LiveHighlight(
@@ -71,7 +114,14 @@ data class SpotinUiState(
     val entertainment: List<EntertainmentItem> = emptyList(),
     val newsUpdates: List<NewsUpdateItem> = emptyList(),
     val nearbyItems: List<NearbyItem> = emptyList(),
+    val privateEvents: List<NearbyItem> = emptyList(),
+    val localSportsEvents: List<LocalSportsEvent> = emptyList(),
     val liveHighlights: List<LiveHighlight> = emptyList(),
     val savedIds: Set<String> = emptySet(),
+    val rsvpEventIds: Set<String> = emptySet(),
+    val reminderIds: Set<String> = emptySet(),
+    val watchedEpisodes: Map<String, Int> = emptyMap(),
+    val reviewsByTarget: Map<String, List<CommunityReview>> = emptyMap(),
+    val commentsByTarget: Map<String, List<EpisodeComment>> = emptyMap(),
     val statusBanner: String? = null,
 )

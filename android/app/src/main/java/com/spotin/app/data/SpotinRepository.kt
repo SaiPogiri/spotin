@@ -446,4 +446,66 @@ class SpotinRepository {
 
         return highlights
     }
+
+    private val privateEventStore = mutableListOf<NearbyItem>()
+
+    fun createEvent(
+        title: String,
+        category: String,
+        city: String,
+        venue: String,
+        dateLabel: String,
+        organizerType: String,
+        organizerName: String,
+        isPrivate: Boolean,
+        isFree: Boolean,
+        entryFee: Double,
+        maxGuests: Int?,
+        whatToBring: String?,
+    ): NearbyItem {
+        val cleanTitle = title.trim().take(200)
+        val cleanCity = city.trim().ifEmpty { "Visakhapatnam" }
+        val cleanVenue = venue.trim().ifEmpty { "Local Venue" }
+        val cleanOrg = organizerName.trim().ifEmpty { "$organizerType · $cleanVenue" }
+        val inviteCode = if (isPrivate) Formatting.generateInviteCode() else null
+        val created = NearbyItem(
+            id = if (isPrivate) "priv_evt_${System.currentTimeMillis()}" else "local_evt_${System.currentTimeMillis()}",
+            title = cleanTitle,
+            subtitle = "$cleanVenue · $cleanOrg",
+            category = category,
+            city = cleanCity,
+            venueOrBrand = cleanVenue,
+            dateLabel = dateLabel.trim().ifEmpty { "Upcoming" },
+            minBill = if (isFree) 0.0 else entryFee.coerceAtLeast(0.0),
+            distanceKm = 0.5,
+            verificationStatus = if (isPrivate) "community_confirmed" else "community_reported",
+            sourceUrl = null,
+            details = if (isPrivate) {
+                "Private gathering hosted by $cleanOrg ($organizerType). Visible only to invitees."
+            } else {
+                "$category hosted by $cleanOrg ($organizerType). Verify timing directly with the host."
+            },
+            isOffer = false,
+            isVerifiedHost = false,
+            baseGoingCount = 1,
+            visibility = if (isPrivate) "private" else "public",
+            inviteCode = inviteCode,
+            organizerType = organizerType,
+            organizerName = cleanOrg,
+            maxGuests = maxGuests,
+            whatToBring = whatToBring?.trim()?.takeIf { it.isNotEmpty() },
+        )
+        if (isPrivate) {
+            privateEventStore.add(0, created)
+        }
+        return created
+    }
+
+    fun findPrivateEventByInviteCode(code: String): NearbyItem? {
+        val normalized = code.trim().uppercase()
+        if (normalized.isEmpty()) return null
+        return privateEventStore.firstOrNull {
+            it.inviteCode?.trim()?.uppercase() == normalized
+        }
+    }
 }

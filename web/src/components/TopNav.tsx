@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  Bell,
   Bookmark,
   Calendar,
-  ChevronDown,
   Compass,
   Download,
   Film,
   Home,
   LogOut,
-  Menu,
+  Moon,
+  PlusCircle,
   Search,
+  ShieldCheck,
+  Sun,
   Trophy,
   User,
   Users,
@@ -18,7 +21,6 @@ import {
 import type { ComponentType } from "react";
 import type { AuthUser, SpotinRoute, ThemeMode } from "../types/spotin";
 import { SpotinLogo } from "./SpotinLogo";
-import { ThemeToggle } from "./ThemeToggle";
 
 interface TopNavProps {
   activeRoute: SpotinRoute;
@@ -26,10 +28,14 @@ interface TopNavProps {
   user: AuthUser | null;
   watchlistCount: number;
   theme: ThemeMode;
+  smartRemindersEnabled: boolean;
+  pendingReviewCount: number;
   onToggleTheme: () => void;
+  onToggleSmartReminders: () => void;
   onOpenInstall: () => void;
   onOpenAuth: () => void;
   onOpenSearch: () => void;
+  onOpenSubmitEvent: () => void;
   onSignOut: () => Promise<void>;
 }
 
@@ -44,7 +50,7 @@ const PRIMARY_TABS: ReadonlyArray<NavItem> = [
   { id: "home", label: "Home", shortLabel: "Home", Icon: Home },
   { id: "entertainment", label: "Entertainment", shortLabel: "Watch", Icon: Film },
   { id: "explore", label: "Explore Nearby", shortLabel: "Nearby", Icon: Compass },
-  { id: "calendar", label: "Calendar", shortLabel: "Dates", Icon: Calendar },
+  { id: "calendar", label: "Calendar", shortLabel: "Calendar", Icon: Calendar },
   { id: "sports", label: "Sports", shortLabel: "Sports", Icon: Trophy },
   { id: "communities", label: "Communities", shortLabel: "Clubs", Icon: Users },
   { id: "watchlist", label: "Watchlist", shortLabel: "Saved", Icon: Bookmark },
@@ -53,8 +59,8 @@ const PRIMARY_TABS: ReadonlyArray<NavItem> = [
 const MOBILE_BOTTOM_TABS: ReadonlyArray<NavItem> = [
   { id: "home", label: "Home", shortLabel: "Home", Icon: Home },
   { id: "entertainment", label: "Entertainment", shortLabel: "Watch", Icon: Film },
+  { id: "sports", label: "Sports", shortLabel: "Sports", Icon: Trophy },
   { id: "explore", label: "Explore Nearby", shortLabel: "Nearby", Icon: Compass },
-  { id: "calendar", label: "Calendar", shortLabel: "Calendar", Icon: Calendar },
 ];
 
 export function TopNav({
@@ -63,64 +69,62 @@ export function TopNav({
   user,
   watchlistCount,
   theme,
+  smartRemindersEnabled,
+  pendingReviewCount,
   onToggleTheme,
+  onToggleSmartReminders,
   onOpenInstall,
   onOpenAuth,
   onOpenSearch,
+  onOpenSubmitEvent,
   onSignOut,
 }: TopNavProps) {
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!drawerOpen) return;
+    if (!menuOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setDrawerOpen(false);
+      if (event.key === "Escape") setMenuOpen(false);
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [drawerOpen]);
-
-  useEffect(() => {
-    if (!accountMenuOpen) return;
     const onPointerDown = (event: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setAccountMenuOpen(false);
+      if (
+        menuContainerRef.current &&
+        !menuContainerRef.current.contains(event.target as Node)
+      ) {
+        setMenuOpen(false);
       }
     };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setAccountMenuOpen(false);
-    };
-    window.addEventListener("mousedown", onPointerDown);
     window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("mousedown", onPointerDown);
     return () => {
-      window.removeEventListener("mousedown", onPointerDown);
       window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("mousedown", onPointerDown);
     };
-  }, [accountMenuOpen]);
+  }, [menuOpen]);
 
   const handleSelectRoute = (route: SpotinRoute) => {
     onNavigate(route);
-    setDrawerOpen(false);
-    setAccountMenuOpen(false);
+    setMenuOpen(false);
   };
 
-  const displayName = user?.name?.trim() || user?.email?.split("@")[0] || "Member";
+  const displayName = user?.name?.trim() || user?.email?.split("@")[0] || "Guest";
   const userInitial = displayName.charAt(0).toUpperCase();
 
   return (
     <>
       <header className="spotin-glass sticky top-0 z-50 border-b border-[var(--border)] pt-[env(safe-area-inset-top)]">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-3.5 py-2.5 sm:gap-4 sm:px-6 sm:py-3 lg:gap-8">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-3.5 py-2.5 sm:px-6 sm:py-3 lg:gap-8">
+          {/* Left: Brand Logo */}
           <button
             type="button"
             onClick={() => handleSelectRoute("home")}
-            className="inline-flex items-center whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent)]"
+            className="inline-flex shrink-0 items-center whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent)]"
           >
             <SpotinLogo size="md" />
           </button>
 
+          {/* Center: Primary Navigation Tabs */}
           <nav
             aria-label="Primary navigation"
             className="hidden xl:flex items-center gap-6"
@@ -156,215 +160,250 @@ export function TopNav({
             })}
           </nav>
 
-          <div className="flex items-center gap-2 shrink-0 sm:gap-2.5">
+          {/* Right: Crisp Search Icon + Sleek Two-Line Menu (=) */}
+          <div ref={menuContainerRef} className="relative flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={onOpenSearch}
               aria-label="Search Spotin"
               title="Search (Ctrl+K)"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] transition-colors hover:border-[var(--accent)]/50 active:scale-[0.97] sm:h-9 sm:w-auto sm:gap-2 sm:px-3"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] transition-colors hover:border-[var(--accent)]/60 active:scale-[0.96] sm:h-10 sm:w-10"
             >
-              <Search className="h-4 w-4 text-[var(--accent)]" aria-hidden={true} />
-              <span className="hidden text-xs font-medium text-[var(--muted)] 2xl:inline whitespace-nowrap">
-                Search
-              </span>
+              <Search className="h-[18px] w-[18px] text-[var(--accent)]" aria-hidden={true} />
             </button>
 
             <button
               type="button"
-              onClick={onOpenInstall}
-              className="spotin-btn-primary hidden sm:inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold whitespace-nowrap shrink-0"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              aria-label={menuOpen ? "Close menu" : "Open menu"}
+              aria-expanded={menuOpen}
+              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] transition-colors hover:border-[var(--accent)]/60 active:scale-[0.96] sm:h-10 sm:w-10"
             >
-              <Download className="h-3.5 w-3.5" aria-hidden={true} />
-              <span>Install App</span>
+              {menuOpen ? (
+                <X className="h-[18px] w-[18px]" aria-hidden={true} />
+              ) : (
+                <span aria-hidden="true" className="flex w-[18px] flex-col gap-[5px]">
+                  <span className="h-[2px] w-full rounded-full bg-[var(--text)]" />
+                  <span className="h-[2px] w-full rounded-full bg-[var(--accent)]" />
+                </span>
+              )}
             </button>
 
-            <ThemeToggle theme={theme} onToggle={onToggleTheme} />
-
-            {user ? (
-              <div ref={menuRef} className="relative hidden md:block">
-                <button
-                  type="button"
-                  onClick={() => setAccountMenuOpen((prev) => !prev)}
-                  aria-haspopup="menu"
-                  aria-expanded={accountMenuOpen}
-                  className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--accent)]/50 whitespace-nowrap shrink-0"
+            {/* Glassmorphic Two-Line Menu Drawer / Dropdown */}
+            {menuOpen && (
+              <>
+                <div
+                  aria-hidden="true"
+                  onClick={() => setMenuOpen(false)}
+                  className="fixed inset-0 z-40 bg-black/35 backdrop-blur-[1px] sm:hidden"
+                />
+                <div
+                  role="menu"
+                  aria-label="Spotin menu"
+                  className="spotin-glass fixed inset-x-3 bottom-[max(1rem,env(safe-area-inset-bottom))] z-50 max-h-[82dvh] overflow-y-auto rounded-3xl border border-[var(--border)] p-4 shadow-2xl sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-12 sm:w-80 sm:rounded-2xl"
                 >
-                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[var(--accent)] text-[11px] font-bold text-[var(--accent-fg)]">
-                    {userInitial}
-                  </span>
-                  <span className="max-w-[110px] truncate">{displayName}</span>
-                  <ChevronDown className="h-3.5 w-3.5 text-[var(--muted)]" aria-hidden={true} />
-                </button>
-
-                {accountMenuOpen && (
-                  <div
-                    role="menu"
-                    className="absolute right-0 mt-2 w-52 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1.5 shadow-2xl"
-                  >
-                    <div className="border-b border-[var(--border)] px-3 py-2">
-                      <p className="truncate text-xs font-semibold text-[var(--text)]">
-                        {displayName}
-                      </p>
-                      <p className="truncate text-[11px] text-[var(--muted)]">
-                        {user.email}
-                      </p>
+                  {/* Profile / Guest Header */}
+                  <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3.5">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-sm font-bold text-[var(--accent-fg)]">
+                        {user ? userInitial : <User className="h-4 w-4" aria-hidden={true} />}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-[var(--text)]">
+                          {user ? displayName : "Guest Mode"}
+                        </p>
+                        <p className="truncate text-xs text-[var(--muted)]">
+                          {user ? user.email : "Browsing privately on this device"}
+                        </p>
+                      </div>
                     </div>
+                  </div>
+
+                  {/* Mobile / Tablet Quick Tabs */}
+                  <div className="mt-3 grid grid-cols-2 gap-1.5 xl:hidden">
+                    {PRIMARY_TABS.map((tab) => {
+                      const isActive = activeRoute === tab.id;
+                      const { Icon } = tab;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => handleSelectRoute(tab.id)}
+                          className={`flex min-h-[42px] items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
+                            isActive
+                              ? "bg-[var(--accent)]/14 text-[var(--accent)]"
+                              : "text-[var(--text)] hover:bg-[var(--surface-elevated)]"
+                          }`}
+                        >
+                          <Icon className="h-4 w-4 shrink-0" aria-hidden={true} />
+                          <span className="truncate">{tab.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="mt-3 space-y-1 border-t border-[var(--border)] pt-3">
+                    {user ? (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => handleSelectRoute("profile")}
+                        className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-elevated)]"
+                      >
+                        <User className="h-4 w-4 text-[var(--accent)]" aria-hidden={true} />
+                        <span>Profile &amp; Account</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onOpenAuth();
+                        }}
+                        className="spotin-btn-primary flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold"
+                      >
+                        <User className="h-4 w-4" aria-hidden={true} />
+                        <span>Sign In / Sign Up</span>
+                      </button>
+                    )}
+
+                    {/* Dark / Light Mode Toggle */}
                     <button
                       type="button"
                       role="menuitem"
-                      onClick={() => handleSelectRoute("profile")}
-                      className="mt-1 flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-[var(--text)] hover:bg-[var(--surface-elevated)]"
+                      onClick={onToggleTheme}
+                      className="flex min-h-[44px] w-full items-center justify-between rounded-xl px-3 py-2 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-elevated)]"
                     >
-                      <User className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
-                      <span>Profile</span>
+                      <span className="inline-flex items-center gap-3">
+                        {theme === "dark" ? (
+                          <Moon className="h-4 w-4 text-[var(--accent)]" aria-hidden={true} />
+                        ) : (
+                          <Sun className="h-4 w-4 text-[var(--accent)]" aria-hidden={true} />
+                        )}
+                        <span>{theme === "dark" ? "Dark Mode" : "Light Mode"}</span>
+                      </span>
+                      <span
+                        className={`inline-flex h-6 w-11 items-center rounded-full p-0.5 transition-colors ${
+                          theme === "dark" ? "bg-[var(--accent)] justify-end" : "bg-[var(--border)] justify-start"
+                        }`}
+                      >
+                        <span className="h-5 w-5 rounded-full bg-white shadow-sm" />
+                      </span>
                     </button>
+
+                    {/* Smart Reminders Toggle */}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={onToggleSmartReminders}
+                      className="flex min-h-[44px] w-full items-center justify-between rounded-xl px-3 py-2 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-elevated)]"
+                    >
+                      <span className="inline-flex items-center gap-3">
+                        <Bell className="h-4 w-4 text-[var(--accent)]" aria-hidden={true} />
+                        <span>Smart Reminders</span>
+                      </span>
+                      <span
+                        className={`inline-flex h-6 w-11 items-center rounded-full p-0.5 transition-colors ${
+                          smartRemindersEnabled
+                            ? "bg-[var(--accent)] justify-end"
+                            : "bg-[var(--border)] justify-start"
+                        }`}
+                      >
+                        <span className="h-5 w-5 rounded-full bg-white shadow-sm" />
+                      </span>
+                    </button>
+
                     <button
                       type="button"
                       role="menuitem"
                       onClick={() => handleSelectRoute("watchlist")}
-                      className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-medium text-[var(--text)] hover:bg-[var(--surface-elevated)]"
+                      className="flex min-h-[44px] w-full items-center justify-between rounded-xl px-3 py-2 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-elevated)]"
                     >
-                      <span className="inline-flex items-center gap-2.5">
-                        <Bookmark className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
-                        <span>Watchlist</span>
+                      <span className="inline-flex items-center gap-3">
+                        <Bookmark className="h-4 w-4 text-[var(--accent)]" aria-hidden={true} />
+                        <span>Watchlist &amp; Saved Lists</span>
                       </span>
-                      <span className="font-mono text-[11px] tabular-nums text-[var(--muted)]">
+                      <span className="font-mono text-xs tabular-nums text-[var(--muted)]">
                         {watchlistCount}
                       </span>
                     </button>
+
                     <button
                       type="button"
                       role="menuitem"
                       onClick={() => {
-                        setAccountMenuOpen(false);
-                        void onSignOut();
+                        setMenuOpen(false);
+                        onOpenSubmitEvent();
                       }}
-                      className="mt-1 flex w-full items-center gap-2.5 rounded-xl border-t border-[var(--border)] px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-500/10 dark:text-rose-300"
+                      className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-elevated)]"
                     >
-                      <LogOut className="h-3.5 w-3.5" aria-hidden={true} />
-                      <span>Sign Out</span>
+                      <PlusCircle className="h-4 w-4 text-[var(--accent)]" aria-hidden={true} />
+                      <span>Submit an Event</span>
                     </button>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={onOpenAuth}
-                className="hidden md:inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-xs font-medium text-[var(--text)] transition-colors duration-150 hover:border-[var(--accent)]/50 whitespace-nowrap shrink-0"
-              >
-                <User className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
-                <span>Guest</span>
-              </button>
-            )}
 
-            <button
-              type="button"
-              onClick={() => setDrawerOpen((prev) => !prev)}
-              aria-label={drawerOpen ? "Close menu" : "Open menu"}
-              aria-expanded={drawerOpen}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] active:scale-[0.97] xl:hidden shrink-0"
-            >
-              {drawerOpen ? (
-                <X className="h-[18px] w-[18px]" aria-hidden={true} />
-              ) : (
-                <Menu className="h-[18px] w-[18px]" aria-hidden={true} />
-              )}
-            </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => handleSelectRoute("review")}
+                      className="flex min-h-[44px] w-full items-center justify-between rounded-xl px-3 py-2 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-elevated)]"
+                    >
+                      <span className="inline-flex items-center gap-3">
+                        <ShieldCheck className="h-4 w-4 text-[var(--accent)]" aria-hidden={true} />
+                        <span>Review Queue</span>
+                      </span>
+                      {pendingReviewCount > 0 && (
+                        <span className="font-mono text-xs font-semibold tabular-nums text-[var(--accent)]">
+                          {pendingReviewCount}
+                        </span>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onOpenInstall();
+                      }}
+                      className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-elevated)]"
+                    >
+                      <Download className="h-4 w-4 text-[var(--accent)]" aria-hidden={true} />
+                      <span>Install App (Android APK)</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => handleSelectRoute("legal")}
+                      className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)]"
+                    >
+                      <span>Terms &amp; Privacy</span>
+                    </button>
+
+                    {user && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          void onSignOut();
+                        }}
+                        className="mt-1 flex min-h-[44px] w-full items-center gap-3 rounded-xl border-t border-[var(--border)] px-3 py-2 text-sm font-medium text-rose-600 hover:bg-rose-500/10 dark:text-rose-300"
+                      >
+                        <LogOut className="h-4 w-4" aria-hidden={true} />
+                        <span>Sign Out</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         </div>
-
-        {drawerOpen && (
-          <>
-            <div
-              aria-hidden="true"
-              onClick={() => setDrawerOpen(false)}
-              className="fixed inset-x-0 bottom-0 top-[64px] z-40 bg-black/45 backdrop-blur-[2px] xl:hidden"
-            />
-            <div className="relative z-50 max-h-[calc(100dvh-68px-env(safe-area-inset-top))] overflow-y-auto border-t border-[var(--border)] bg-[var(--surface)] px-4 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl xl:hidden">
-            <nav aria-label="Mobile drawer navigation" className="grid gap-1">
-              {PRIMARY_TABS.map((tab) => {
-                const isActive = activeRoute === tab.id;
-                const { Icon } = tab;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => handleSelectRoute(tab.id)}
-                    aria-current={isActive ? "page" : undefined}
-                    className={`flex min-h-[44px] items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors active:scale-[0.99] ${
-                      isActive
-                        ? "bg-[var(--accent)]/12 text-[var(--accent)]"
-                        : "text-[var(--text)] hover:bg-[var(--surface-elevated)]"
-                    }`}
-                  >
-                    <span className="inline-flex items-center gap-3">
-                      <Icon className="h-4 w-4" aria-hidden={true} />
-                      <span>{tab.label}</span>
-                    </span>
-                    {tab.id === "watchlist" && watchlistCount > 0 && (
-                      <span className="font-mono text-xs tabular-nums">
-                        {watchlistCount}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-
-              {user ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => handleSelectRoute("profile")}
-                    className="flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-elevated)]"
-                  >
-                    <User className="h-4 w-4" aria-hidden={true} />
-                    <span>{displayName} (Profile)</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDrawerOpen(false);
-                      void onSignOut();
-                    }}
-                    className="flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-rose-600 hover:bg-rose-500/10 dark:text-rose-300"
-                  >
-                    <LogOut className="h-4 w-4" aria-hidden={true} />
-                    <span>Sign Out</span>
-                  </button>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDrawerOpen(false);
-                    onOpenAuth();
-                  }}
-                  className="flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-elevated)]"
-                >
-                  <User className="h-4 w-4 text-[var(--accent)]" aria-hidden={true} />
-                  <span>Sign in to save across devices</span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => {
-                  setDrawerOpen(false);
-                  onOpenInstall();
-                }}
-                className="spotin-btn-primary mt-2 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold active:scale-[0.98]"
-              >
-                <Download className="h-4 w-4" aria-hidden={true} />
-                <span>Install Mobile App</span>
-              </button>
-            </nav>
-            </div>
-          </>
-        )}
       </header>
 
+      {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile quick navigation"
         className="spotin-glass fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-[var(--border)] px-1 pb-[max(0.4rem,env(safe-area-inset-bottom))] md:hidden"
@@ -396,22 +435,22 @@ export function TopNav({
 
         <button
           type="button"
-          onClick={() => (user ? handleSelectRoute("profile") : onOpenAuth())}
-          aria-current={activeRoute === "profile" ? "page" : undefined}
+          onClick={() => handleSelectRoute("calendar")}
+          aria-current={activeRoute === "calendar" ? "page" : undefined}
           className={`relative flex min-h-[54px] flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium transition-all active:scale-[0.96] ${
-            activeRoute === "profile"
+            activeRoute === "calendar"
               ? "text-[var(--accent)]"
               : "text-[var(--muted)]"
           }`}
         >
-          {activeRoute === "profile" && (
+          {activeRoute === "calendar" && (
             <span
               aria-hidden="true"
               className="spotin-accent-bar absolute top-0 h-[2px] w-7 rounded-full"
             />
           )}
-          <User className="h-[19px] w-[19px]" aria-hidden={true} />
-          <span className="truncate">Profile</span>
+          <Calendar className="h-[19px] w-[19px]" aria-hidden={true} />
+          <span className="truncate">Calendar</span>
         </button>
       </nav>
     </>

@@ -176,14 +176,22 @@ export function GlobalSearchModal({
     }
 
     for (const ev of events) {
-      const parts = ["Event", ev.city];
+      const isSportsEv = ev.category.toLowerCase().includes("sport");
+      const feeText =
+        typeof ev.entry_fee === "number"
+          ? ev.entry_fee === 0
+            ? "Free"
+            : formatLocalCurrency(ev.entry_fee, ev.city)
+          : null;
+      const parts = [isSportsEv ? "Sports Event" : "Event", ev.city];
       if (ev.start_date) parts.push(formatShortDate(ev.start_date));
+      if (feeText) parts.push(feeText);
       entries.push({
         id: `ev-${ev.$id}`,
-        scope: "nearby",
+        scope: isSportsEv ? "sports" : "nearby",
         title: ev.title,
         meta: parts.join(" · "),
-        subtitle: `${ev.venue} ${ev.category} ${ev.address ?? ""}`.trim(),
+        subtitle: `${ev.venue} ${ev.category} ${ev.address ?? ""} ${ev.organizer_name ?? ""}`.trim(),
         detail: { kind: "event", data: ev },
       });
     }

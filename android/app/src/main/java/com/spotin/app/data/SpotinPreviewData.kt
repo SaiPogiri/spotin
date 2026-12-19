@@ -1,6 +1,7 @@
 package com.spotin.app.data
 
 import com.spotin.app.model.EntertainmentItem
+import com.spotin.app.model.LocalSportsEvent
 import com.spotin.app.model.NearbyItem
 import com.spotin.app.model.NewsUpdateItem
 import java.text.SimpleDateFormat
@@ -127,6 +128,8 @@ object SpotinPreviewData {
             sourceUrl = "https://www.aptourism.gov.in/",
             details = "Open-air local musicians performing sunset acoustic sets. Free entry for early arrivals.",
             isOffer = false,
+            isVerifiedHost = true,
+            baseGoingCount = 46,
         ),
         NearbyItem(
             id = "near_vizag_2",
@@ -155,6 +158,8 @@ object SpotinPreviewData {
             verificationStatus = "officially_confirmed",
             details = "Weekend market featuring independent record sellers and specialty coffee tastings.",
             isOffer = false,
+            isVerifiedHost = true,
+            baseGoingCount = 38,
         ),
         NearbyItem(
             id = "near_hyd_2",
@@ -183,6 +188,7 @@ object SpotinPreviewData {
             verificationStatus = "community_confirmed",
             details = "Curated evening of regional short films with open audience discussion.",
             isOffer = false,
+            baseGoingCount = 29,
         ),
         NearbyItem(
             id = "near_blr_2",
@@ -197,6 +203,73 @@ object SpotinPreviewData {
             verificationStatus = "officially_confirmed",
             details = "Valid on takeaway and dine-in cold brew orders during morning hours.",
             isOffer = true,
+        ),
+    )
+
+    val featuredLocalSports: List<LocalSportsEvent> = listOf(
+        LocalSportsEvent(
+            id = "sp_evt_vizag_box_cricket",
+            title = "Vizag Floodlight Box Cricket Cup",
+            sportType = "Box Cricket",
+            city = "Visakhapatnam",
+            venue = "MVP Turf Arena",
+            address = "MVP Colony Sector 4, Visakhapatnam",
+            dateLabel = "Tomorrow · 6:00 PM",
+            entryFee = 499.0,
+            distanceKm = 3.1,
+            verificationStatus = "officially_confirmed",
+            isVerifiedHost = true,
+            organizerName = "Coastal Turf League",
+            baseGoingCount = 34,
+            sourceUrl = "https://spotin.spotinmyapps.workers.dev/sports",
+        ),
+        LocalSportsEvent(
+            id = "sp_evt_vizag_beach_5k",
+            title = "Sunrise Beach Road 5K Run & Walk",
+            sportType = "Running",
+            city = "Visakhapatnam",
+            venue = "RK Beach Promenade",
+            address = "Opposite Kali Temple, Beach Road",
+            dateLabel = "Sunday · 6:00 AM",
+            entryFee = 0.0,
+            distanceKm = 2.0,
+            verificationStatus = "community_confirmed",
+            isVerifiedHost = true,
+            organizerName = "Vizag Runners Club",
+            baseGoingCount = 68,
+            sourceUrl = "https://spotin.spotinmyapps.workers.dev/sports",
+        ),
+        LocalSportsEvent(
+            id = "sp_evt_hyd_football",
+            title = "Gachibowli 7-a-Side Football League",
+            sportType = "Football",
+            city = "Hyderabad",
+            venue = "Deccan Kickoff Turf",
+            address = "Financial District, Gachibowli",
+            dateLabel = "Saturday · 5:00 PM",
+            entryFee = 650.0,
+            distanceKm = 7.4,
+            verificationStatus = "officially_confirmed",
+            isVerifiedHost = true,
+            organizerName = "Hyderabad Street Football",
+            baseGoingCount = 42,
+            sourceUrl = "https://spotin.spotinmyapps.workers.dev/sports",
+        ),
+        LocalSportsEvent(
+            id = "sp_evt_blr_cycling",
+            title = "Cubbon Park Morning Cycling Ride (20 km)",
+            sportType = "Cycling",
+            city = "Bengaluru",
+            venue = "Cubbon Park Bandstand",
+            address = "Kasturba Road Entrance, Bengaluru",
+            dateLabel = "Sunday · 6:00 AM",
+            entryFee = 0.0,
+            distanceKm = 4.6,
+            verificationStatus = "officially_confirmed",
+            isVerifiedHost = true,
+            organizerName = "Namma Pedal Collective",
+            baseGoingCount = 57,
+            sourceUrl = "https://spotin.spotinmyapps.workers.dev/sports",
         ),
     )
 }

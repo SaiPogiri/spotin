@@ -11,11 +11,11 @@ It shares the same **Obsidian `#07090F` + Electric Cyan `#22D3EE` / Indigo `#818
 - **Version:** `1.0.0` (`versionCode = 1`)
 - **SDK Targets:** `minSdk = 24`, `targetSdk = 35`, `compileSdk = 35`
 - **Bottom Navigation (5 Tabs):**
-  1. **Home** — Live & Happening Now strip (real Cricket & Football scores + today's releases + nearby picks), Featured hero, Trending carousel, and Latest Updates.
-  2. **Watch (Entertainment)** — `All`, `Movies`, `Series`, and `Anime` filters with poster grid and native detail bottom sheet (`View Full Details` opens safe `https://` links in Chrome Custom Tabs).
-  3. **Nearby** — City selector (`All`, `Visakhapatnam`, `Hyderabad`, `Bengaluru`), radius slider, local currency formatting (`₹` / `$` / `€` / `£` via `NumberFormat`), and verification badges.
-  4. **Calendar** — Upcoming releases grouped by **Today**, **This Week**, and **Upcoming**.
-  5. **Profile** — Guest Mode notice, local Watchlist, Terms & Privacy link, and app version.
+  1. **Home** — Live & Happening Now strip (real Cricket & Football scores + today's releases + nearby picks), 5s auto-sliding `HorizontalPager` Featured Spotlight, Mood / Vibe Picker, Trending carousel, inclusive **"Hosting an Event or Gathering?"** banner, and Latest Updates.
+  2. **Watch (Entertainment)** — `All`, `Movies`, `Series`, and `Anime` filters with poster grid and native detail bottom sheet (`Official Source` opens safe `https://` links in Chrome Custom Tabs, plus Episode Check-In, **Remind Me**, **Share**, ratings, reviews, and comments).
+  3. **Sports** — **Live & Online** (live/scheduled Cricket & Football) and **Nearby Sports Events** (local tournaments, runs, screenings, RSVP, and `geo:` Maps directions).
+  4. **Nearby** — City selector (`All`, `Visakhapatnam`, `Hyderabad`, `Bengaluru`), radius slider, local currency formatting (`₹` / `$` / `€` / `£` via `NumberFormat`), verification badges, **Host Event** (`SubmitEventSheet` for Public or Private / Invite-Only gatherings with organizer types, expanded categories, max guests/spots left, **"What to Bring"**, and `Intent.ACTION_SEND` invite link sharing), and **Invite Code** lookup dialog.
+  5. **Profile** — Guest Mode notice, local Watchlist, Calendar route shortcut, Terms & Privacy link, and app version.
 
 ## Project Structure
 
@@ -44,11 +44,14 @@ android/
 │           │   └── Formatting.kt
 │           └── ui/
 │               ├── theme/Theme.kt
-│               ├── components/SpotinComponents.kt
+│               ├── components/
+│               │   ├── SpotinComponents.kt
+│               │   └── SubmitEventSheet.kt
 │               ├── SpotinApp.kt
 │               └── screens/
 │                   ├── HomeScreen.kt
 │                   ├── EntertainmentScreen.kt
+│                   ├── SportsScreen.kt
 │                   ├── NearbyScreen.kt
 │                   ├── CalendarScreen.kt
 │                   └── ProfileScreen.kt

@@ -18,27 +18,40 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,6 +70,7 @@ import com.spotin.app.ui.theme.ObsidianSurfaceElevated
 import com.spotin.app.ui.theme.SpotinBorder
 import com.spotin.app.ui.theme.SpotinTextMuted
 import com.spotin.app.ui.theme.SpotinTextPrimary
+import kotlinx.coroutines.delay
 
 @Composable
 fun HomeScreen(
@@ -64,7 +78,27 @@ fun HomeScreen(
     onRefresh: () -> Unit,
     onOpenDetail: (DetailContent) -> Unit,
     onExploreEntertainment: () -> Unit,
+    onOpenSports: () -> Unit,
+    onOpenCalendar: () -> Unit,
+    onOpenNearby: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val spotlightItems = remember(state.entertainment) { state.entertainment.take(5) }
+    val pagerState = rememberPagerState(pageCount = { maxOf(1, spotlightItems.size) })
+    var selectedMood by remember { mutableStateOf("Weekend Plans") }
+    val moods = listOf("Need a Laugh", "Late Night Binge", "Weekend Plans", "Free Tonight")
+
+    LaunchedEffect(spotlightItems.size, pagerState.isScrollInProgress) {
+        if (spotlightItems.size <= 1 || pagerState.isScrollInProgress) return@LaunchedEffect
+        while (true) {
+            delay(5000L)
+            if (!pagerState.isScrollInProgress) {
+                val nextPage = (pagerState.currentPage + 1) % spotlightItems.size
+                pagerState.animateScrollToPage(nextPage)
+            }
+        }
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -81,25 +115,34 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SpotinTopWordmark()
-                IconButton(onClick = onRefresh, enabled = !state.isRefreshing) {
-                    if (state.isRefreshing) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            color = ElectricCyan,
-                            strokeWidth = 2.dp,
-                        )
-                    } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onOpenCalendar) {
                         Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Refresh updates",
+                            imageVector = Icons.Rounded.CalendarMonth,
+                            contentDescription = "Release Calendar",
                             tint = SpotinTextMuted,
                         )
+                    }
+                    IconButton(onClick = onRefresh, enabled = !state.isRefreshing) {
+                        if (state.isRefreshing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = ElectricCyan,
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "Refresh updates",
+                                tint = SpotinTextMuted,
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Live & Happening Now Strip
+        // 1. Live & Happening Now Strip
         if (state.liveHighlights.isNotEmpty()) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -108,13 +151,27 @@ fun HomeScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        LivePulseDot()
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            LivePulseDot()
+                            Text(
+                                text = "Live & Happening Now",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = SpotinTextPrimary,
+                            )
+                        }
                         Text(
-                            text = "Live & Happening Now",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = SpotinTextPrimary,
+                            text = "Sports",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = ElectricCyan,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onOpenSports)
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
                         )
                     }
 
@@ -169,104 +226,239 @@ fun HomeScreen(
             }
         }
 
-        // Featured Hero Card
-        state.entertainment.firstOrNull()?.let { hero ->
+        // 2. Auto-Sliding Featured Spotlight Carousel
+        if (spotlightItems.isNotEmpty()) {
             item {
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp)
-                        .fillMaxWidth()
-                        .height(250.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .border(1.dp, SpotinBorder, RoundedCornerShape(24.dp))
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(Color(0xFF161D2E), Color(0xFF0E3A47), Color(0xFF0F1420))
-                            )
-                        )
-                        .clickable { onOpenDetail(DetailContent.TitleDetail(hero)) }
-                ) {
-                    if (!hero.posterUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = hero.posterUrl,
-                            contentDescription = hero.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(Color(0x3307090F), Color(0xE807090F))
-                                )
-                            )
-                    )
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HorizontalPager(
+                        state = pagerState,
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        pageSpacing = 12.dp,
+                    ) { page ->
+                        val hero = spotlightItems[page]
+                        Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(ElectricCyan)
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                                .fillMaxWidth()
+                                .height(255.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .border(1.dp, SpotinBorder, RoundedCornerShape(24.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        colors = listOf(Color(0xFF161D2E), Color(0xFF0E3A47), Color(0xFF0F1420))
+                                    )
+                                )
+                                .clickable { onOpenDetail(DetailContent.TitleDetail(hero)) }
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                tint = ObsidianBg,
-                                modifier = Modifier.size(13.dp),
+                            if (!hero.posterUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = hero.posterUrl,
+                                    contentDescription = hero.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colors = listOf(Color(0x3307090F), Color(0xEC07090F))
+                                        )
+                                    )
                             )
-                            Text(
-                                text = "Featured Pick",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = ObsidianBg,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
+                            Column(
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(ElectricCyan)
+                                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = ObsidianBg,
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                    Text(
+                                        text = "Featured Spotlight",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ObsidianBg,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
 
-                        Text(
-                            text = hero.title,
-                            style = MaterialTheme.typography.displaySmall,
-                            color = Color.White,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (hero.synopsis.isNotBlank()) {
-                            Text(
-                                text = hero.synopsis,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFFD5E1F0),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                                Text(
+                                    text = hero.title,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = Color.White,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (hero.synopsis.isNotBlank()) {
+                                    Text(
+                                        text = hero.synopsis,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFFD5E1F0),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Button(
+                                        onClick = { onOpenDetail(DetailContent.TitleDetail(hero)) },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = ElectricCyan,
+                                            contentColor = ObsidianBg,
+                                        ),
+                                        shape = RoundedCornerShape(12.dp),
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                    ) {
+                                        Text("Explore", fontWeight = FontWeight.SemiBold)
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Icon(Icons.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            Formatting.shareSpotinItem(
+                                                context = context,
+                                                id = hero.id,
+                                                title = hero.title,
+                                                subtitle = hero.synopsis,
+                                            )
+                                        },
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0x8807090F)),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Share,
+                                            contentDescription = "Share ${hero.title}",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
                         }
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Button(
-                            onClick = { onOpenDetail(DetailContent.TitleDetail(hero)) },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = ElectricCyan,
-                                contentColor = ObsidianBg,
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    }
+
+                    if (spotlightItems.size > 1) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("Explore", fontWeight = FontWeight.SemiBold)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Icon(Icons.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
+                            for (index in spotlightItems.indices) {
+                                val active = pagerState.currentPage == index
+                                Box(
+                                    modifier = Modifier
+                                        .padding(start = 6.dp)
+                                        .height(7.dp)
+                                        .width(if (active) 24.dp else 7.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(if (active) ElectricCyan else SpotinBorder)
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Trending Carousel
+        // 3. Mood / Vibe Picker
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Pick Your Vibe",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = SpotinTextPrimary,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(moods) { mood ->
+                        val active = selectedMood == mood
+                        FilterChip(
+                            selected = active,
+                            onClick = { selectedMood = mood },
+                            label = { Text(mood) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = ElectricCyan,
+                                selectedLabelColor = ObsidianBg,
+                                containerColor = ObsidianSurface,
+                                labelColor = SpotinTextMuted,
+                            ),
+                        )
+                    }
+                }
+                val moodCard = remember(selectedMood, state.entertainment, state.nearbyItems) {
+                    when (selectedMood) {
+                        "Need a Laugh" -> state.entertainment.firstOrNull {
+                            it.genres.any { g -> g.contains("Comedy", ignoreCase = true) || g.contains("Slice", ignoreCase = true) }
+                        } ?: state.entertainment.firstOrNull()
+                        "Late Night Binge" -> state.entertainment.firstOrNull {
+                            it.type.equals("series", ignoreCase = true) || it.type.equals("anime", ignoreCase = true)
+                        } ?: state.entertainment.firstOrNull()
+                        else -> null
+                    }
+                }
+                if (moodCard != null) {
+                    Surface(
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp)
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .border(1.dp, SpotinBorder, RoundedCornerShape(16.dp))
+                            .clickable { onOpenDetail(DetailContent.TitleDetail(moodCard)) },
+                        color = ObsidianSurface,
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text("Matched for $selectedMood", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
+                            Text(moodCard.title, style = MaterialTheme.typography.titleMedium, color = SpotinTextPrimary)
+                            Text(moodCard.synopsis, style = MaterialTheme.typography.bodySmall, color = SpotinTextMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                } else {
+                    val nearbyMatch = state.nearbyItems.firstOrNull {
+                        if (selectedMood == "Free Tonight") (it.minBill ?: 1.0) <= 0.0 else !it.isOffer
+                    } ?: state.nearbyItems.firstOrNull()
+                    if (nearbyMatch != null) {
+                        Surface(
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp)
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .border(1.dp, SpotinBorder, RoundedCornerShape(16.dp))
+                                .clickable { onOpenDetail(DetailContent.NearbyDetail(nearbyMatch)) },
+                            color = ObsidianSurface,
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                Text("Matched for $selectedMood", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
+                                Text(nearbyMatch.title, style = MaterialTheme.typography.titleMedium, color = SpotinTextPrimary)
+                                Text("${nearbyMatch.venueOrBrand} · ${nearbyMatch.city}", style = MaterialTheme.typography.bodySmall, color = SpotinTextMuted)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Trending Movies, Series & Anime Carousel
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
@@ -307,10 +499,54 @@ fun HomeScreen(
             }
         }
 
-        // Latest Updates
+        // 5. Organizing an Event? Banner
+        item {
+            Surface(
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .fillMaxWidth()
+                    .border(1.dp, ElectricCyan.copy(alpha = 0.35f), RoundedCornerShape(22.dp)),
+                color = ObsidianSurface,
+                shape = RoundedCornerShape(22.dp),
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "Free for Local Organizers",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ElectricCyan,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "Hosting an Event or Gathering?",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = SpotinTextPrimary,
+                    )
+                    Text(
+                        text = "Plan a movie night, picnic, potluck, workshop, or public meetup—share openly or via a private invite link.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SpotinTextMuted,
+                    )
+                    Button(
+                        onClick = onOpenNearby,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ElectricCyan,
+                            contentColor = ObsidianBg,
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text("Explore Nearby", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+
+        // 6. Latest Updates
         item {
             Text(
-                text = "Latest Updates",
+                text = "Latest News & Updates",
                 style = MaterialTheme.typography.titleLarge,
                 color = SpotinTextPrimary,
                 modifier = Modifier.padding(horizontal = 16.dp),

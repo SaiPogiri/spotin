@@ -15,16 +15,26 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -48,15 +58,22 @@ import com.spotin.app.ui.theme.SpotinBorder
 import com.spotin.app.ui.theme.SpotinTextMuted
 import com.spotin.app.ui.theme.SpotinTextPrimary
 
+import com.spotin.app.model.NearbyItem
+
 private val Cities = listOf("All", "Visakhapatnam", "Hyderabad", "Bengaluru")
 
 @Composable
 fun NearbyScreen(
     state: SpotinUiState,
     onOpenDetail: (DetailContent) -> Unit,
+    onOpenHostEvent: () -> Unit = {},
+    onLookupInviteCode: (String) -> NearbyItem? = { null },
 ) {
     var selectedCity by remember { mutableStateOf("All") }
     var radiusKm by remember { mutableFloatStateOf(25f) }
+    var showInviteDialog by remember { mutableStateOf(false) }
+    var inviteInput by remember { mutableStateOf("") }
+    var inviteError by remember { mutableStateOf<String?>(null) }
 
     val filtered = remember(state.nearbyItems, selectedCity, radiusKm) {
         state.nearbyItems.filter { item ->
@@ -87,6 +104,35 @@ fun NearbyScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = SpotinTextMuted,
                 )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = onOpenHostEvent,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Host Event", fontWeight = FontWeight.SemiBold)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            inviteError = null
+                            showInviteDialog = true
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = ElectricIndigo, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Invite Code", color = SpotinTextPrimary)
+                    }
+                }
             }
         }
 
@@ -251,5 +297,55 @@ fun NearbyScreen(
                 }
             }
         }
+    }
+
+    if (showInviteDialog) {
+        AlertDialog(
+            onDismissRequest = { showInviteDialog = false },
+            containerColor = ObsidianSurface,
+            title = { Text("Enter Invite Code", color = SpotinTextPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Paste the code shared by your apartment, friend group, or organizer.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SpotinTextMuted,
+                    )
+                    OutlinedTextField(
+                        value = inviteInput,
+                        onValueChange = { inviteInput = it.uppercase() },
+                        placeholder = { Text("ABCD-2345") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    inviteError?.let { err ->
+                        Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val found = onLookupInviteCode(inviteInput)
+                        if (found != null) {
+                            showInviteDialog = false
+                            inviteInput = ""
+                            inviteError = null
+                            onOpenDetail(DetailContent.NearbyDetail(found))
+                        } else {
+                            inviteError = "No private invite matches that code on this device."
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
+                ) {
+                    Text("Open Invite")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showInviteDialog = false }) {
+                    Text("Cancel", color = SpotinTextMuted)
+                }
+            },
+        )
     }
 }

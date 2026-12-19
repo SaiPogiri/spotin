@@ -15,25 +15,41 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Directions
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,8 +67,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.spotin.app.data.Formatting
+import com.spotin.app.model.CommunityReview
 import com.spotin.app.model.DetailContent
 import com.spotin.app.model.EntertainmentItem
+import com.spotin.app.model.EpisodeComment
 import com.spotin.app.ui.theme.ElectricCyan
 import com.spotin.app.ui.theme.ElectricIndigo
 import com.spotin.app.ui.theme.ObsidianBg
@@ -289,11 +307,40 @@ fun LivePulseDot() {
 fun SpotinDetailBottomSheet(
     detail: DetailContent,
     isSaved: Boolean,
+    isGoing: Boolean,
+    isReminded: Boolean,
+    watchedEpisode: Int,
+    reviews: List<CommunityReview>,
+    comments: List<EpisodeComment>,
     onToggleSave: (String) -> Unit,
+    onToggleRsvp: (String) -> Unit,
+    onToggleReminder: (String) -> Unit,
+    onMarkEpisodeWatched: (String, Int) -> Unit,
+    onAddReview: (String, Int, String) -> Unit,
+    onAddComment: (String, String, Int?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val targetId = when (detail) {
+        is DetailContent.TitleDetail -> detail.item.id
+        is DetailContent.NewsDetail -> detail.item.id
+        is DetailContent.NearbyDetail -> detail.item.id
+        is DetailContent.SportDetail -> detail.id
+    }
+    val shareTitle = when (detail) {
+        is DetailContent.TitleDetail -> detail.item.title
+        is DetailContent.NewsDetail -> detail.item.title
+        is DetailContent.NearbyDetail -> detail.item.title
+        is DetailContent.SportDetail -> detail.title
+    }
+    val isEpisodic = detail is DetailContent.TitleDetail &&
+        (detail.item.type.equals("series", ignoreCase = true) ||
+            detail.item.type.equals("anime", ignoreCase = true))
+
+    var selectedStars by remember(targetId) { mutableIntStateOf(5) }
+    var reviewText by remember(targetId) { mutableStateOf("") }
+    var commentText by remember(targetId) { mutableStateOf("") }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -314,10 +361,60 @@ fun SpotinDetailBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
+                .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // Top Utility Actions: Share + Remind Me
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedButton(
+                    onClick = { onToggleReminder(targetId) },
+                    shape = RoundedCornerShape(50),
+                ) {
+                    Icon(
+                        imageVector = if (isReminded) Icons.Rounded.NotificationsActive else Icons.Rounded.Notifications,
+                        contentDescription = null,
+                        tint = if (isReminded) ElectricCyan else SpotinTextMuted,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isReminded) "Reminded" else "Remind Me",
+                        color = SpotinTextPrimary,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                IconButton(
+                    onClick = {
+                        if (detail is DetailContent.NearbyDetail &&
+                            detail.item.visibility == "private" &&
+                            !detail.item.inviteCode.isNullOrBlank()
+                        ) {
+                            Formatting.shareInviteLink(
+                                context = context,
+                                inviteCode = detail.item.inviteCode,
+                                title = detail.item.title,
+                                subtitle = "${detail.item.venueOrBrand}, ${detail.item.city}",
+                            )
+                        } else {
+                            Formatting.shareSpotinItem(context, targetId, shareTitle)
+                        }
+                    },
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Share,
+                        contentDescription = "Share",
+                        tint = ElectricCyan,
+                    )
+                }
+            }
+
             when (detail) {
                 is DetailContent.TitleDetail -> {
                     val item = detail.item
@@ -343,12 +440,7 @@ fun SpotinDetailBottomSheet(
                         }
                     }
 
-                    Text(
-                        text = item.title,
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = SpotinTextPrimary,
-                    )
-
+                    Text(item.title, style = MaterialTheme.typography.headlineSmall, color = SpotinTextPrimary)
                     Text(
                         text = buildString {
                             append("Source: ")
@@ -363,19 +455,10 @@ fun SpotinDetailBottomSheet(
                     )
 
                     if (item.synopsis.isNotBlank()) {
-                        Text(
-                            text = item.synopsis,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = SpotinTextPrimary.copy(alpha = 0.88f),
-                        )
+                        Text(item.synopsis, style = MaterialTheme.typography.bodyMedium, color = SpotinTextPrimary.copy(alpha = 0.88f))
                     }
 
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedButton(
                             onClick = { onToggleSave(item.id) },
                             modifier = Modifier.weight(1f),
@@ -390,18 +473,14 @@ fun SpotinDetailBottomSheet(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(if (isSaved) "Saved" else "Save", color = SpotinTextPrimary)
                         }
-
                         if (Formatting.isSafeHttpsUrl(item.officialUrl)) {
                             Button(
                                 onClick = { Formatting.openSafeHttpsUrl(context, item.officialUrl) },
                                 modifier = Modifier.weight(1.3f),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = ElectricCyan,
-                                    contentColor = ObsidianBg,
-                                ),
+                                colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
                                 shape = RoundedCornerShape(14.dp),
                             ) {
-                                Text("View Full Details", fontWeight = FontWeight.SemiBold)
+                                Text("Official Source", fontWeight = FontWeight.SemiBold)
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                             }
@@ -430,32 +509,80 @@ fun SpotinDetailBottomSheet(
                             colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
                             shape = RoundedCornerShape(14.dp),
                         ) {
-                            Text("View Full Details on ${item.sourceName}", fontWeight = FontWeight.SemiBold)
+                            Text("Read on ${item.sourceName}", fontWeight = FontWeight.SemiBold)
                             Spacer(modifier = Modifier.width(6.dp))
                             Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                         }
+                    } else {
+                        Text("Details from Spotin feed", style = MaterialTheme.typography.labelSmall, color = SpotinTextMuted)
                     }
                 }
 
                 is DetailContent.NearbyDetail -> {
                     val item = detail.item
+                    val isPriv = item.visibility == "private"
+                    val goingCount = item.baseGoingCount + (if (isGoing) 1 else 0)
+                    val spotsLeft = item.maxGuests?.let { (it - goingCount).coerceAtLeast(0) }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        VerificationBadgeChip(item.verificationStatus)
+                        if (isPriv) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(ElectricIndigo.copy(alpha = 0.22f))
+                                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Lock,
+                                    contentDescription = null,
+                                    tint = ElectricIndigo,
+                                    modifier = Modifier.size(13.dp),
+                                )
+                                Text(
+                                    text = "Invite-Only",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SpotinTextPrimary,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        } else {
+                            VerificationBadgeChip(item.verificationStatus)
+                        }
+                        if (item.isVerifiedHost) {
+                            Icon(Icons.Rounded.Verified, contentDescription = "Verified Host", tint = SpotinSuccess, modifier = Modifier.size(16.dp))
+                        }
                         Text(
-                            text = "${item.city} · ${String.format("%.1f", item.distanceKm)} km away",
+                            text = if (isPriv) item.city else "${item.city} · ${String.format("%.1f", item.distanceKm)} km",
                             style = MaterialTheme.typography.labelSmall,
                             color = SpotinTextMuted,
                         )
                     }
                     Text(item.title, style = MaterialTheme.typography.headlineSmall, color = SpotinTextPrimary)
                     Text(
-                        text = "${item.venueOrBrand} · ${item.dateLabel}",
+                        text = buildString {
+                            append(item.venueOrBrand)
+                            append(" · ")
+                            append(item.dateLabel)
+                            if (!item.organizerType.isNullOrBlank()) {
+                                append(" · ")
+                                append(item.organizerType)
+                            }
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = ElectricCyan,
                     )
+                    if (!item.isOffer) {
+                        val capacityLabel = when {
+                            spotsLeft == null -> "$goingCount going"
+                            spotsLeft == 0 -> "$goingCount going · Full"
+                            else -> "$goingCount going · $spotsLeft spot${if (spotsLeft == 1) "" else "s"} left"
+                        }
+                        Text(capacityLabel, style = MaterialTheme.typography.labelSmall, color = SpotinTextMuted)
+                    }
                     if (item.isOffer) {
                         Text(
                             text = "Minimum spend: ${Formatting.formatLocalCurrency(item.minBill, item.city)}",
@@ -466,44 +593,221 @@ fun SpotinDetailBottomSheet(
                     if (item.details.isNotBlank()) {
                         Text(item.details, style = MaterialTheme.typography.bodyMedium, color = SpotinTextPrimary.copy(alpha = 0.88f))
                     }
-                    if (Formatting.isSafeHttpsUrl(item.sourceUrl)) {
-                        Button(
-                            onClick = { Formatting.openSafeHttpsUrl(context, item.sourceUrl) },
+                    if (!item.whatToBring.isNullOrBlank()) {
+                        Surface(
+                            color = ObsidianSurfaceElevated,
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("WHAT TO BRING", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
+                                Text(item.whatToBring, style = MaterialTheme.typography.bodySmall, color = SpotinTextPrimary)
+                            }
+                        }
+                    }
+                    if (isPriv && !item.inviteCode.isNullOrBlank()) {
+                        Surface(
+                            color = ObsidianSurfaceElevated,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column {
+                                    Text("INVITE CODE", style = MaterialTheme.typography.labelSmall, color = ElectricIndigo)
+                                    Text(
+                                        text = item.inviteCode,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = SpotinTextPrimary,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        Formatting.shareInviteLink(
+                                            context = context,
+                                            inviteCode = item.inviteCode,
+                                            title = item.title,
+                                            subtitle = "${item.venueOrBrand}, ${item.city}",
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                ) {
+                                    Icon(Icons.Rounded.Share, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Share", color = ElectricCyan)
+                                }
+                            }
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!item.isOffer) {
+                            OutlinedButton(
+                                onClick = { onToggleRsvp(item.id) },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(14.dp),
+                            ) {
+                                if (isGoing) {
+                                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = SpotinSuccess, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                }
+                                Text(if (isGoing) "Going" else "I'm Going", color = if (isGoing) SpotinSuccess else SpotinTextPrimary)
+                            }
+                        }
+                        Button(
+                            onClick = { Formatting.openMapsDirections(context, "${item.venueOrBrand}, ${item.city}") },
+                            modifier = Modifier.weight(1f),
                             colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
                             shape = RoundedCornerShape(14.dp),
                         ) {
-                            Text("View Official Details", fontWeight = FontWeight.SemiBold)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.Directions, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Navigate")
                         }
                     }
                 }
 
                 is DetailContent.SportDetail -> {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (detail.isLive) LivePulseDot()
                         Text(detail.badge, style = MaterialTheme.typography.labelSmall, color = ElectricCyan, fontWeight = FontWeight.Bold)
                     }
                     Text(detail.title, style = MaterialTheme.typography.headlineSmall, color = SpotinTextPrimary)
                     Text(detail.subtitle, style = MaterialTheme.typography.titleMedium, color = ElectricCyan)
-                    Text(
-                        text = "${detail.venue} · ${detail.sourceName}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SpotinTextMuted,
-                    )
+                    Text("${detail.venue} · ${detail.sourceName}", style = MaterialTheme.typography.bodySmall, color = SpotinTextMuted)
+                    if (Formatting.isSafeHttpsUrl(detail.sourceUrl)) {
+                        Button(
+                            onClick = { Formatting.openSafeHttpsUrl(context, detail.sourceUrl) },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
+                            shape = RoundedCornerShape(14.dp),
+                        ) {
+                            Text("Open Match Center", fontWeight = FontWeight.SemiBold)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+
+            // Episode Check-In for Series / Anime
+            if (isEpisodic) {
+                HorizontalDivider(color = SpotinBorder)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column {
+                        Text("Episode Check-In", style = MaterialTheme.typography.titleSmall, color = SpotinTextPrimary)
+                        Text(
+                            text = if (watchedEpisode > 0) "Watched through Episode $watchedEpisode" else "Track your progress",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SpotinTextMuted,
+                        )
+                    }
                     Button(
-                        onClick = { Formatting.openSafeHttpsUrl(context, detail.sourceUrl) },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
-                        shape = RoundedCornerShape(14.dp),
+                        onClick = { onMarkEpisodeWatched(targetId, watchedEpisode + 1) },
+                        colors = ButtonDefaults.buttonColors(containerColor = ObsidianSurfaceElevated, contentColor = ElectricCyan),
+                        shape = RoundedCornerShape(10.dp),
                     ) {
-                        Text("Open Match Center", fontWeight = FontWeight.SemiBold)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text("Mark Ep ${watchedEpisode + 1} Watched")
+                    }
+                }
+            }
+
+            // Community Ratings & Reviews
+            HorizontalDivider(color = SpotinBorder)
+            Text("Ratings & Reviews (${reviews.size})", style = MaterialTheme.typography.titleMedium, color = SpotinTextPrimary)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (star in 1..5) {
+                    Icon(
+                        imageVector = Icons.Rounded.Star,
+                        contentDescription = "$star stars",
+                        tint = if (star <= selectedStars) ElectricCyan else SpotinBorder,
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clickable { selectedStars = star },
+                    )
+                }
+            }
+            OutlinedTextField(
+                value = reviewText,
+                onValueChange = { reviewText = it },
+                placeholder = { Text("Share your quick take...") },
+                modifier = Modifier.fillMaxWidth(),
+                maxLines = 3,
+            )
+            Button(
+                onClick = {
+                    val clean = reviewText.trim()
+                    if (clean.isNotEmpty()) {
+                        onAddReview(targetId, selectedStars, clean)
+                        reviewText = ""
+                    }
+                },
+                enabled = reviewText.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                Text("Post Review", fontWeight = FontWeight.SemiBold)
+            }
+            for (review in reviews.take(3)) {
+                Surface(
+                    color = ObsidianSurfaceElevated,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("${review.authorName} · ★ ${review.rating}/5", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
+                        Text(review.body, style = MaterialTheme.typography.bodySmall, color = SpotinTextPrimary)
+                    }
+                }
+            }
+
+            // Quick Discussion Comments
+            HorizontalDivider(color = SpotinBorder)
+            Text("Discussion (${comments.size})", style = MaterialTheme.typography.titleMedium, color = SpotinTextPrimary)
+            OutlinedTextField(
+                value = commentText,
+                onValueChange = { commentText = it },
+                placeholder = {
+                    Text(
+                        if (isEpisodic && watchedEpisode > 0) "Comment on Episode $watchedEpisode..."
+                        else "Add a comment..."
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+                maxLines = 2,
+            )
+            OutlinedButton(
+                onClick = {
+                    val clean = commentText.trim()
+                    if (clean.isNotEmpty()) {
+                        onAddComment(targetId, clean, if (isEpisodic && watchedEpisode > 0) watchedEpisode else null)
+                        commentText = ""
+                    }
+                },
+                enabled = commentText.isNotBlank(),
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                Text("Post Comment", color = ElectricCyan)
+            }
+            for (comment in comments.take(4)) {
+                Surface(
+                    color = ObsidianSurfaceElevated,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val tag = comment.episodeNumber?.let { " · Ep $it" } ?: ""
+                        Text("${comment.authorName}$tag", style = MaterialTheme.typography.labelSmall, color = ElectricIndigo)
+                        Text(comment.body, style = MaterialTheme.typography.bodySmall, color = SpotinTextPrimary)
                     }
                 }
             }

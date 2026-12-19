@@ -1,23 +1,76 @@
 import { useEffect, useState } from "react";
-import { ShieldAlert, X } from "lucide-react";
+import {
+  Check,
+  CheckCircle2,
+  Copy,
+  Globe,
+  Lock,
+  Share2,
+  ShieldAlert,
+  Users,
+  X,
+} from "lucide-react";
 import { resolveLocalCurrency } from "../lib/currency";
-import { isSafeHttpsUrl } from "../lib/url";
-import type { DiscoveryCategory, SubmitDiscoveryInput } from "../types/spotin";
+import {
+  buildSpotinInviteUrl,
+  sanitizeExternalUrl,
+  shareSpotinInvite,
+} from "../lib/url";
+import type {
+  DiscoveryCategory,
+  EventVisibility,
+  LocalEventRow,
+  OrganizerType,
+  SubmitDiscoveryInput,
+} from "../types/spotin";
+
+export interface SubmitDiscoveryOutcome {
+  kind: "event" | "promotion";
+  visibility: EventVisibility;
+  eventRow?: LocalEventRow;
+  inviteCode?: string;
+}
 
 interface SubmitDiscoveryModalProps {
   open: boolean;
   defaultCity?: string;
+  defaultCategory?: DiscoveryCategory;
   isSignedIn: boolean;
   onClose: () => void;
-  onSubmit: (input: SubmitDiscoveryInput) => Promise<void>;
+  onSubmit: (
+    input: SubmitDiscoveryInput
+  ) => Promise<SubmitDiscoveryOutcome | void>;
+  onOpenEventDetail?: (row: LocalEventRow) => void;
 }
 
-const CATEGORIES: ReadonlyArray<DiscoveryCategory> = [
+const EVENT_CATEGORIES: ReadonlyArray<DiscoveryCategory> = [
+  "Movie Night",
+  "Picnic / Outing",
+  "Potluck / Dinner",
+  "Game Night",
+  "Sports / Turf",
+  "Music / Jam",
+  "Workshop",
+  "Festival / Celebration",
+  "Meetup",
   "Events",
+  "Sports Events",
+  "Community",
+  "Other",
+];
+
+const OFFER_CATEGORIES: ReadonlyArray<DiscoveryCategory> = [
   "Restaurant Offers",
   "Goodies",
   "Places",
-  "Community",
+];
+
+const ORGANIZER_TYPES: ReadonlyArray<OrganizerType> = [
+  "Friend Group",
+  "Apartment / Society",
+  "Club / Community",
+  "College Group",
+  "Independent Host",
 ];
 
 const QUICK_CITIES: ReadonlyArray<string> = [
@@ -29,25 +82,50 @@ const QUICK_CITIES: ReadonlyArray<string> = [
 export function SubmitDiscoveryModal({
   open,
   defaultCity = "",
+  defaultCategory = "Events",
   isSignedIn,
   onClose,
   onSubmit,
+  onOpenEventDetail,
 }: SubmitDiscoveryModalProps) {
+  const [visibility, setVisibility] = useState<EventVisibility>("public");
+  const [organizerType, setOrganizerType] =
+    useState<OrganizerType>("Friend Group");
   const [title, setTitle] = useState("");
-  const [category, setCategory] = useState<DiscoveryCategory>("Events");
+  const [category, setCategory] = useState<DiscoveryCategory>(defaultCategory);
   const [city, setCity] = useState(defaultCity || "Visakhapatnam");
   const [venue, setVenue] = useState("");
+  const [organizerName, setOrganizerName] = useState("");
   const [address, setAddress] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
+  const [isFreeEvent, setIsFreeEvent] = useState(true);
+  const [entryFee, setEntryFee] = useState("0");
+  const [maxGuests, setMaxGuests] = useState("");
+  const [whatToBring, setWhatToBring] = useState("");
   const [minBill, setMinBill] = useState("");
   const [terms, setTerms] = useState("");
   const [sourceUrl, setSourceUrl] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmation, setConfirmation] = useState<{
+    visibility: EventVisibility;
+    title: string;
+    venue: string;
+    city: string;
+    inviteCode?: string;
+    eventRow?: LocalEventRow;
+  } | null>(null);
+  const [inviteCopied, setInviteCopied] = useState(false);
 
   useEffect(() => {
     if (!open) return;
+    setCategory(defaultCategory);
+    setVisibility("public");
+    setOrganizerType("Friend Group");
+    setConfirmation(null);
+    setInviteCopied(false);
+    setError(null);
     if (defaultCity && defaultCity !== "all") {
       setCity(defaultCity);
     }
@@ -56,16 +134,42 @@ export function SubmitDiscoveryModal({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, defaultCity, onClose]);
+  }, [open, defaultCity, defaultCategory, onClose]);
 
   if (!open) return null;
 
+  const isPrivate = visibility === "private";
   const isPromoCategory =
-    category === "Restaurant Offers" || category === "Goodies";
+    !isPrivate &&
+    (category === "Restaurant Offers" || category === "Goodies");
+  const isEventLike = !isPromoCategory;
+
+  const handleVisibilityChange = (next: EventVisibility) => {
+    setVisibility(next);
+    if (
+      next === "private" &&
+      (category === "Restaurant Offers" || category === "Goodies" || category === "Places")
+    ) {
+      setCategory("Movie Night");
+    }
+  };
 
   const handleResetAndClose = () => {
     setError(null);
+    setConfirmation(null);
+    setInviteCopied(false);
     onClose();
+  };
+
+  const handleCopyInviteLink = async (code: string) => {
+    const url = buildSpotinInviteUrl(code);
+    try {
+      await navigator.clipboard.writeText(url);
+      setInviteCopied(true);
+      window.setTimeout(() => setInviteCopied(false), 2000);
+    } catch {
+      // Clipboard API unavailable
+    }
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -76,6 +180,7 @@ export function SubmitDiscoveryModal({
     const cleanCity = city.trim();
     const cleanVenue = venue.trim();
     const cleanUrl = sourceUrl.trim();
+    const safeUrl = cleanUrl ? sanitizeExternalUrl(cleanUrl) : undefined;
 
     if (cleanTitle.length < 3) {
       setError("Please enter a title (at least 3 characters).");
@@ -86,54 +191,94 @@ export function SubmitDiscoveryModal({
       return;
     }
     if (!cleanVenue) {
-      setError("Please enter a venue or brand name.");
+      setError("Please enter a venue, terrace, park, or brand name.");
       return;
     }
     if (startDate && endDate && new Date(endDate) < new Date(startDate)) {
       setError("End date must be on or after the start date.");
       return;
     }
-    if (cleanUrl && !isSafeHttpsUrl(cleanUrl)) {
-      setError("Source URL must be a valid https:// link.");
+    if (cleanUrl && !safeUrl) {
+      setError("Please enter a valid https:// link (or leave it blank).");
       return;
     }
 
     let parsedMinBill: number | null = null;
-    if (minBill.trim()) {
+    if (isPromoCategory && minBill.trim()) {
       const n = Number(minBill);
       if (!Number.isFinite(n) || n < 0) {
-        setError("Minimum purchase must be a valid non-negative number.");
+        setError("Minimum spend must be a valid non-negative number.");
         return;
       }
       parsedMinBill = n;
     }
 
+    let parsedFee: number | null = 0;
+    if (isEventLike && !isFreeEvent && entryFee.trim()) {
+      const n = Number(entryFee);
+      if (!Number.isFinite(n) || n < 0) {
+        setError("Entry fee must be a valid non-negative number.");
+        return;
+      }
+      parsedFee = n;
+    }
+
+    let parsedMaxGuests: number | null = null;
+    if (isEventLike && maxGuests.trim()) {
+      const n = Math.floor(Number(maxGuests));
+      if (!Number.isFinite(n) || n < 1 || n > 10000) {
+        setError("Max guests must be between 1 and 10,000.");
+        return;
+      }
+      parsedMaxGuests = n;
+    }
+
     setSubmitting(true);
     try {
-      await onSubmit({
+      const outcome = await onSubmit({
         title: cleanTitle,
         category,
         city: cleanCity,
         venue: cleanVenue,
+        organizerName: organizerName.trim() || `${organizerType} · ${cleanVenue}`,
+        organizerType: isEventLike ? organizerType : undefined,
+        visibility: isEventLike ? visibility : "public",
         address: address.trim() || undefined,
         startDate: startDate || undefined,
         endDate: endDate || undefined,
         minBill: parsedMinBill,
+        entryFee: isEventLike ? parsedFee : null,
+        isFreeEvent: isEventLike ? isFreeEvent : undefined,
+        maxGuests: isEventLike ? parsedMaxGuests : null,
+        whatToBring: isEventLike ? whatToBring.trim().slice(0, 200) || undefined : undefined,
         terms: terms.trim() || undefined,
-        sourceUrl: cleanUrl || undefined,
+        sourceUrl: safeUrl ?? undefined,
+      });
+
+      setConfirmation({
+        visibility: outcome?.visibility ?? (isEventLike ? visibility : "public"),
+        title: cleanTitle,
+        venue: cleanVenue,
+        city: cleanCity,
+        inviteCode: outcome?.inviteCode,
+        eventRow: outcome?.eventRow,
       });
 
       setTitle("");
       setVenue("");
+      setOrganizerName("");
       setAddress("");
       setStartDate("");
       setEndDate("");
+      setIsFreeEvent(true);
+      setEntryFee("0");
+      setMaxGuests("");
+      setWhatToBring("");
       setMinBill("");
       setTerms("");
       setSourceUrl("");
-      onClose();
     } catch {
-      setError("Could not submit listing. Please try again.");
+      setError("Could not save event. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -163,260 +308,594 @@ export function SubmitDiscoveryModal({
           <X className="h-4 w-4" aria-hidden={true} />
         </button>
 
-        <div className="pr-10">
-          <p className="text-xs font-semibold text-[var(--accent)]">
-            Community Discovery
-          </p>
-          <h2
-            id="submit-discovery-title"
-            className="mt-1 font-display text-2xl font-bold text-[var(--text)]"
-          >
-            Submit a Local Discovery
-          </h2>
-          <p className="mt-1 text-xs text-[var(--muted)]">
-            {isSignedIn
-              ? "Submitted entries appear tagged as Community Reported and are never sent with GPS coordinates."
-              : "Guest Mode: submissions save locally for this session with a Community Reported badge."}
-          </p>
-        </div>
+        {confirmation ? (
+          confirmation.visibility === "private" && confirmation.inviteCode ? (
+            <div className="space-y-5 py-6 text-center">
+              <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-full bg-[var(--accent)]/15 text-[var(--accent)]">
+                <Lock className="h-7 w-7" aria-hidden={true} />
+              </div>
+              <div>
+                <p className="text-xs font-semibold text-[var(--accent)]">
+                  Private Invite-Only Event Ready
+                </p>
+                <h2 className="mt-1 font-display text-2xl font-bold text-[var(--text)]">
+                  {confirmation.title}
+                </h2>
+                <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-[var(--muted)]">
+                  This gathering is hidden from public feeds, maps, and search. Share the
+                  invite code or link below with your apartment, friends, or group.
+                </p>
+              </div>
 
-        {/* Privacy Reminder Banner */}
-        <div
-          role="note"
-          className="mt-4 flex items-start gap-2.5 rounded-2xl border border-[var(--accent-secondary)]/35 bg-[var(--accent-secondary)]/10 p-3.5 text-xs leading-relaxed text-indigo-800 dark:text-indigo-200"
-        >
-          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden={true} />
-          <span>
-            If uploading or linking proof, hide phone numbers, payment details, and
-            personal addresses.
-          </span>
-        </div>
+              <div className="mx-auto max-w-md space-y-3 rounded-2xl border border-[var(--accent)]/30 bg-[var(--surface-elevated)] p-4 text-left">
+                <div>
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">
+                    Invite Code
+                  </span>
+                  <div className="mt-1 flex items-center justify-between gap-2">
+                    <span className="font-mono text-2xl font-bold tracking-widest text-[var(--accent)]">
+                      {confirmation.inviteCode}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyInviteLink(confirmation.inviteCode!)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]/60"
+                    >
+                      {inviteCopied ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-emerald-500" aria-hidden={true} />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" aria-hidden={true} />
+                          <span>Copy Link</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+                <p className="truncate rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 font-mono text-[11px] text-[var(--muted)]">
+                  {buildSpotinInviteUrl(confirmation.inviteCode)}
+                </p>
+              </div>
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="mt-5 space-y-4">
-          <div>
-            <label
-              htmlFor="disc-title"
-              className="mb-1.5 block text-xs font-semibold text-[var(--text)]"
-            >
-              Title *
-            </label>
-            <input
-              id="disc-title"
-              type="text"
-              required
-              maxLength={200}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g., Sunset Film Club Screening or 20% Off Coffee"
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none"
-            />
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="disc-category"
-                className="mb-1.5 block text-xs font-semibold text-[var(--text)]"
+              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() =>
+                    void shareSpotinInvite({
+                      code: confirmation.inviteCode!,
+                      title: confirmation.title,
+                      subtitle: `${confirmation.venue}, ${confirmation.city}`,
+                    })
+                  }
+                  className="spotin-btn-primary inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-semibold"
+                >
+                  <Share2 className="h-4 w-4" aria-hidden={true} />
+                  <span>Share Invite Link</span>
+                </button>
+                {confirmation.eventRow && onOpenEventDetail && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const row = confirmation.eventRow!;
+                      handleResetAndClose();
+                      onOpenEventDetail(row);
+                    }}
+                    className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-4 py-2.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]/60"
+                  >
+                    Open Event Details
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleResetAndClose}
+                  className="rounded-xl px-4 py-2.5 text-xs font-semibold text-[var(--muted)] hover:text-[var(--text)]"
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4 py-8 text-center">
+              <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
+                <CheckCircle2 className="h-8 w-8" aria-hidden={true} />
+              </div>
+              <h2 className="font-display text-2xl font-bold text-[var(--text)]">
+                Submitted for Review!
+              </h2>
+              <p className="mx-auto max-w-md text-sm leading-relaxed text-[var(--muted)]">
+                Thank you for sharing your event with the community. It is now visible in your
+                Review Queue tagged as <strong className="text-[var(--text)]">Community Reported</strong>.
+                Repeat approved organizers earn a{" "}
+                <strong className="text-emerald-600 dark:text-emerald-300">Verified Host</strong> badge.
+              </p>
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={handleResetAndClose}
+                  className="spotin-btn-primary rounded-xl px-6 py-2.5 text-sm font-semibold"
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+          )
+        ) : (
+          <>
+            <div className="pr-10">
+              <p className="text-xs font-semibold text-[var(--accent)]">
+                Apartments · Friend Groups · Clubs · Any Host
+              </p>
+              <h2
+                id="submit-discovery-title"
+                className="mt-1 font-display text-2xl font-bold text-[var(--text)]"
               >
-                Category *
-              </label>
-              <select
-                id="disc-category"
-                value={category}
-                onChange={(e) => setCategory(e.target.value as DiscoveryCategory)}
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
-              >
-                {CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
+                Host or Submit an Event
+              </h2>
+              <p className="mt-1 text-xs text-[var(--muted)]">
+                {isSignedIn
+                  ? "Organize a terrace movie night, society potluck, Sunday picnic, or public meetup — free to host."
+                  : "Anyone can host a public community event or a private invite-only gathering for friends and neighbors."}
+              </p>
             </div>
 
-            <div>
-              <label
-                htmlFor="disc-city"
-                className="mb-1.5 block text-xs font-semibold text-[var(--text)]"
-              >
-                City *
-              </label>
-              <input
-                id="disc-city"
-                type="text"
-                required
-                maxLength={120}
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-                placeholder="Visakhapatnam, Hyderabad..."
-                list="spotin-city-options"
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none"
-              />
-              <datalist id="spotin-city-options">
-                {QUICK_CITIES.map((c) => (
-                  <option key={c} value={c} />
-                ))}
-              </datalist>
-            </div>
-          </div>
+            <form onSubmit={(e) => void handleSubmit(e)} className="mt-5 space-y-4">
+              {/* Visibility Toggle */}
+              <div className="space-y-2">
+                <span className="block text-xs font-semibold text-[var(--text)]">
+                  Who can see this event?
+                </span>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => handleVisibilityChange("public")}
+                    aria-pressed={!isPrivate}
+                    className={`flex items-start gap-3 rounded-2xl border p-3.5 text-left transition-all ${
+                      !isPrivate
+                        ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--text)]"
+                        : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] hover:border-[var(--accent)]/40"
+                    }`}
+                  >
+                    <Globe
+                      className={`mt-0.5 h-4 w-4 shrink-0 ${
+                        !isPrivate ? "text-[var(--accent)]" : "text-[var(--muted)]"
+                      }`}
+                      aria-hidden={true}
+                    />
+                    <span>
+                      <span className="block text-xs font-semibold text-[var(--text)]">
+                        Public Event
+                      </span>
+                      <span className="mt-0.5 block text-[11px] leading-snug text-[var(--muted)]">
+                        Listed on Nearby, Map, Sports &amp; Home after review.
+                      </span>
+                    </span>
+                  </button>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="disc-venue"
-                className="mb-1.5 block text-xs font-semibold text-[var(--text)]"
-              >
-                {isPromoCategory ? "Brand / Cafe *" : "Venue / Organizer *"}
-              </label>
-              <input
-                id="disc-venue"
-                type="text"
-                required
-                maxLength={200}
-                value={venue}
-                onChange={(e) => setVenue(e.target.value)}
-                placeholder={isPromoCategory ? "Roastery or store name" : "Theater or park name"}
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none"
-              />
-            </div>
+                  <button
+                    type="button"
+                    onClick={() => handleVisibilityChange("private")}
+                    aria-pressed={isPrivate}
+                    className={`flex items-start gap-3 rounded-2xl border p-3.5 text-left transition-all ${
+                      isPrivate
+                        ? "border-[var(--accent-secondary)] bg-[var(--accent-secondary)]/12 text-[var(--text)]"
+                        : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] hover:border-[var(--accent-secondary)]/50"
+                    }`}
+                  >
+                    <Lock
+                      className={`mt-0.5 h-4 w-4 shrink-0 ${
+                        isPrivate ? "text-[var(--accent-secondary)]" : "text-[var(--muted)]"
+                      }`}
+                      aria-hidden={true}
+                    />
+                    <span>
+                      <span className="block text-xs font-semibold text-[var(--text)]">
+                        Private / Invite-Only
+                      </span>
+                      <span className="mt-0.5 block text-[11px] leading-snug text-[var(--muted)]">
+                        Hidden from public search. Share via link or invite code.
+                      </span>
+                    </span>
+                  </button>
+                </div>
+              </div>
 
-            <div>
-              <label
-                htmlFor="disc-address"
-                className="mb-1.5 block text-xs font-semibold text-[var(--text)]"
-              >
-                Public Area / Address
-              </label>
-              <input
-                id="disc-address"
-                type="text"
-                maxLength={240}
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                placeholder="Neighborhood or street name"
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none"
-              />
-            </div>
-          </div>
+              {/* Organizer Type Pills */}
+              {isEventLike && (
+                <div className="space-y-2">
+                  <span className="block text-xs font-semibold text-[var(--text)]">
+                    Organizer Type
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    {ORGANIZER_TYPES.map((type) => {
+                      const active = organizerType === type;
+                      return (
+                        <button
+                          key={type}
+                          type="button"
+                          onClick={() => setOrganizerType(type)}
+                          className={`rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-all whitespace-nowrap ${
+                            active
+                              ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
+                              : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
+                          }`}
+                        >
+                          {type}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="disc-start"
-                className="mb-1.5 block text-xs font-semibold text-[var(--text)]"
-              >
-                Start Date
-              </label>
-              <input
-                id="disc-start"
-                type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="disc-end"
-                className="mb-1.5 block text-xs font-semibold text-[var(--text)]"
-              >
-                End / Expiry Date
-              </label>
-              <input
-                id="disc-end"
-                type="date"
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
-              />
-            </div>
-          </div>
-
-          {isPromoCategory && (
-            <div className="grid gap-4 sm:grid-cols-3">
               <div>
                 <label
-                  htmlFor="disc-minbill"
+                  htmlFor="disc-title"
                   className="mb-1.5 block text-xs font-semibold text-[var(--text)]"
                 >
-                  Min Spend ({resolveLocalCurrency(city).symbol}) — 0 for Free
+                  {isPrivate ? "Gathering Title *" : "Event / Offer Title *"}
                 </label>
                 <input
-                  id="disc-minbill"
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={minBill}
-                  onChange={(e) => setMinBill(e.target.value)}
-                  placeholder="0"
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none"
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <label
-                  htmlFor="disc-terms"
-                  className="mb-1.5 block text-xs font-semibold text-[var(--text)]"
-                >
-                  Offer Terms
-                </label>
-                <input
-                  id="disc-terms"
+                  id="disc-title"
                   type="text"
-                  maxLength={500}
-                  value={terms}
-                  onChange={(e) => setTerms(e.target.value)}
-                  placeholder="Show movie stub, weekdays only..."
+                  required
+                  maxLength={200}
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder={
+                    isPrivate
+                      ? "e.g., Block B Terrace Movie Night or Sunday Picnic"
+                      : "e.g., Sunday Box Cricket Cup or Indie Film Meetup"
+                  }
                   className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none"
                 />
               </div>
-            </div>
-          )}
 
-          <div>
-            <label
-              htmlFor="disc-url"
-              className="mb-1.5 block text-xs font-semibold text-[var(--text)]"
-            >
-              Source URL (https:// only)
-            </label>
-            <input
-              id="disc-url"
-              type="url"
-              value={sourceUrl}
-              onChange={(e) => setSourceUrl(e.target.value)}
-              placeholder="https://example.com/official-announcement"
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none"
-            />
-          </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="disc-category"
+                    className="mb-1.5 block text-xs font-semibold text-[var(--text)]"
+                  >
+                    Category *
+                  </label>
+                  <select
+                    id="disc-category"
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value as DiscoveryCategory)}
+                    className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
+                  >
+                    <optgroup label="Events & Gatherings">
+                      {EVENT_CATEGORIES.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </optgroup>
+                    {!isPrivate && (
+                      <optgroup label="Offers & Places">
+                        {OFFER_CATEGORIES.map((cat) => (
+                          <option key={cat} value={cat}>
+                            {cat}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                  </select>
+                </div>
 
-          {error && (
-            <p
-              role="alert"
-              className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-300"
-            >
-              {error}
-            </p>
-          )}
+                <div>
+                  <label
+                    htmlFor="disc-city"
+                    className="mb-1.5 block text-xs font-semibold text-[var(--text)]"
+                  >
+                    City *
+                  </label>
+                  <input
+                    id="disc-city"
+                    type="text"
+                    required
+                    maxLength={120}
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    placeholder="Visakhapatnam, Hyderabad..."
+                    list="spotin-city-options"
+                    className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none"
+                  />
+                  <datalist id="spotin-city-options">
+                    {QUICK_CITIES.map((c) => (
+                      <option key={c} value={c} />
+                    ))}
+                  </datalist>
+                </div>
+              </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[var(--border)] pt-4">
-            <button
-              type="button"
-              onClick={handleResetAndClose}
-              className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-4 py-2.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]/50"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="spotin-btn-primary rounded-xl px-5 py-2.5 text-xs font-semibold disabled:opacity-60"
-            >
-              {submitting ? "Submitting..." : "Submit Discovery"}
-            </button>
-          </div>
-        </form>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="disc-venue"
+                    className="mb-1.5 block text-xs font-semibold text-[var(--text)]"
+                  >
+                    {isPromoCategory
+                      ? "Brand / Cafe *"
+                      : isPrivate
+                        ? "Venue / Apartment / Spot *"
+                        : "Venue / Ground *"}
+                  </label>
+                  <input
+                    id="disc-venue"
+                    type="text"
+                    required
+                    maxLength={200}
+                    value={venue}
+                    onChange={(e) => setVenue(e.target.value)}
+                    placeholder={
+                      isPromoCategory
+                        ? "Roastery or store name"
+                        : isPrivate
+                          ? "Clubhouse terrace, Block A lawn..."
+                          : "Turf, campus, or park name"
+                    }
+                    className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="disc-org"
+                    className="mb-1.5 block text-xs font-semibold text-[var(--text)]"
+                  >
+                    Host / Group Name
+                  </label>
+                  <input
+                    id="disc-org"
+                    type="text"
+                    maxLength={160}
+                    value={organizerName}
+                    onChange={(e) => setOrganizerName(e.target.value)}
+                    placeholder={
+                      isPrivate ? "e.g., Greenview Society or Rahul" : "Your club, team, or name"
+                    }
+                    className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="disc-address"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--text)]"
+                >
+                  {isPrivate ? "Location Landmark (only shared with invitees)" : "Public Area / Landmark"}
+                </label>
+                <input
+                  id="disc-address"
+                  type="text"
+                  maxLength={240}
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  placeholder="Neighborhood, park gate, or clubhouse"
+                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none"
+                />
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="disc-start"
+                    className="mb-1.5 block text-xs font-semibold text-[var(--text)]"
+                  >
+                    Start Date
+                  </label>
+                  <input
+                    id="disc-start"
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="disc-end"
+                    className="mb-1.5 block text-xs font-semibold text-[var(--text)]"
+                  >
+                    End / Expiry Date
+                  </label>
+                  <input
+                    id="disc-end"
+                    type="date"
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* Lightweight Group Features */}
+              {isEventLike && (
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <div>
+                    <label
+                      htmlFor="disc-max-guests"
+                      className="mb-1.5 flex items-center gap-1 text-xs font-semibold text-[var(--text)]"
+                    >
+                      <Users className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
+                      <span>Max Guests</span>
+                    </label>
+                    <input
+                      id="disc-max-guests"
+                      type="number"
+                      min={1}
+                      max={10000}
+                      step="1"
+                      value={maxGuests}
+                      onChange={(e) => setMaxGuests(e.target.value)}
+                      placeholder="Optional"
+                      className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="disc-bring"
+                      className="mb-1.5 block text-xs font-semibold text-[var(--text)]"
+                    >
+                      What to Bring (optional)
+                    </label>
+                    <input
+                      id="disc-bring"
+                      type="text"
+                      maxLength={200}
+                      value={whatToBring}
+                      onChange={(e) => setWhatToBring(e.target.value)}
+                      placeholder="e.g., Snacks, mat, board game, badminton racket"
+                      className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {isEventLike && (
+                <div className="flex flex-wrap items-center gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3.5 text-xs">
+                  <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-[var(--text)]">
+                    <input
+                      type="checkbox"
+                      checked={isFreeEvent}
+                      onChange={(e) => {
+                        setIsFreeEvent(e.target.checked);
+                        if (e.target.checked) setEntryFee("0");
+                      }}
+                      className="h-4 w-4 accent-[var(--accent)]"
+                    />
+                    <span>Free gathering (unlocks Digital Event Pass QR)</span>
+                  </label>
+                  {!isFreeEvent && (
+                    <div className="flex items-center gap-2">
+                      <span className="text-[var(--muted)]">
+                        Entry ({resolveLocalCurrency(city).symbol}):
+                      </span>
+                      <input
+                        type="number"
+                        min={0}
+                        step="1"
+                        value={entryFee}
+                        onChange={(e) => setEntryFee(e.target.value)}
+                        className="w-24 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--text)]"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {isPromoCategory && (
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <div>
+                    <label
+                      htmlFor="disc-minbill"
+                      className="mb-1.5 block text-xs font-semibold text-[var(--text)]"
+                    >
+                      Min Spend ({resolveLocalCurrency(city).symbol}) — 0 Free
+                    </label>
+                    <input
+                      id="disc-minbill"
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={minBill}
+                      onChange={(e) => setMinBill(e.target.value)}
+                      placeholder="0"
+                      className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="disc-terms"
+                      className="mb-1.5 block text-xs font-semibold text-[var(--text)]"
+                    >
+                      Offer Terms
+                    </label>
+                    <input
+                      id="disc-terms"
+                      type="text"
+                      maxLength={500}
+                      value={terms}
+                      onChange={(e) => setTerms(e.target.value)}
+                      placeholder="Show movie stub, weekdays only..."
+                      className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label
+                  htmlFor="disc-url"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--text)]"
+                >
+                  Official Link / Info Page (https:// optional)
+                </label>
+                <input
+                  id="disc-url"
+                  type="url"
+                  value={sourceUrl}
+                  onChange={(e) => setSourceUrl(e.target.value)}
+                  placeholder="https://example.com/event-page"
+                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none"
+                />
+              </div>
+
+              {!isPrivate && (
+                <div
+                  role="note"
+                  className="flex items-start gap-2.5 rounded-2xl border border-[var(--accent-secondary)]/35 bg-[var(--accent-secondary)]/10 p-3 text-[11px] leading-relaxed text-indigo-800 dark:text-indigo-200"
+                >
+                  <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden={true} />
+                  <span>
+                    Avoid posting personal phone numbers, payment info, or private flat numbers in
+                    public listings.
+                  </span>
+                </div>
+              )}
+
+              {error && (
+                <p
+                  role="alert"
+                  className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-300"
+                >
+                  {error}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[var(--border)] pt-4">
+                <button
+                  type="button"
+                  onClick={handleResetAndClose}
+                  className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-4 py-2.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]/50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="spotin-btn-primary inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-xs font-semibold disabled:opacity-60"
+                >
+                  {isPrivate && <Lock className="h-3.5 w-3.5" aria-hidden={true} />}
+                  <span>
+                    {submitting
+                      ? "Saving..."
+                      : isPrivate
+                        ? "Create Private Invite"
+                        : "Submit for Review"}
+                  </span>
+                </button>
+              </div>
+            </form>
+          </>
+        )}
       </div>
     </div>
   );

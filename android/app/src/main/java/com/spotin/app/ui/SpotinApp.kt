@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Movie
@@ -34,15 +34,21 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.spotin.app.data.SpotinPreviewData
 import com.spotin.app.data.SpotinRepository
+import com.spotin.app.model.CommunityReview
 import com.spotin.app.model.DetailContent
+import com.spotin.app.model.EpisodeComment
+import com.spotin.app.model.NearbyItem
 import com.spotin.app.model.SpotinUiState
 import com.spotin.app.ui.components.SpotinDetailBottomSheet
+import com.spotin.app.ui.components.SubmitEventSheet
 import com.spotin.app.ui.screens.CalendarScreen
 import com.spotin.app.ui.screens.EntertainmentScreen
 import com.spotin.app.ui.screens.HomeScreen
 import com.spotin.app.ui.screens.NearbyScreen
 import com.spotin.app.ui.screens.ProfileScreen
+import com.spotin.app.ui.screens.SportsScreen
 import com.spotin.app.ui.theme.ElectricCyan
 import com.spotin.app.ui.theme.ObsidianBg
 import com.spotin.app.ui.theme.ObsidianSurface
@@ -56,8 +62,8 @@ import kotlinx.coroutines.launch
 enum class SpotinTab(val route: String, val label: String, val icon: ImageVector) {
     HOME("home", "Home", Icons.Rounded.Home),
     ENTERTAINMENT("entertainment", "Watch", Icons.Rounded.Movie),
+    SPORTS("sports", "Sports", Icons.Rounded.EmojiEvents),
     NEARBY("nearby", "Nearby", Icons.Rounded.Explore),
-    CALENDAR("calendar", "Calendar", Icons.Rounded.CalendarMonth),
     PROFILE("profile", "Profile", Icons.Rounded.Person),
 }
 
@@ -87,6 +93,7 @@ class SpotinViewModel(
                     entertainment = payload.entertainment,
                     newsUpdates = payload.newsUpdates,
                     nearbyItems = payload.nearbyItems,
+                    localSportsEvents = SpotinPreviewData.featuredLocalSports,
                     liveHighlights = payload.liveHighlights,
                     statusBanner = if (payload.usingFeaturedPicks) "Featured picks for you" else null,
                 )
@@ -96,13 +103,103 @@ class SpotinViewModel(
 
     fun toggleSaved(itemId: String) {
         _uiState.update { current ->
-            val next = if (current.savedIds.contains(itemId)) {
-                current.savedIds - itemId
-            } else {
-                current.savedIds + itemId
-            }
+            val next = if (current.savedIds.contains(itemId)) current.savedIds - itemId else current.savedIds + itemId
             current.copy(savedIds = next)
         }
+    }
+
+    fun toggleRsvp(eventId: String) {
+        _uiState.update { current ->
+            val next = if (current.rsvpEventIds.contains(eventId)) current.rsvpEventIds - eventId else current.rsvpEventIds + eventId
+            current.copy(rsvpEventIds = next)
+        }
+    }
+
+    fun toggleReminder(itemId: String) {
+        _uiState.update { current ->
+            val next = if (current.reminderIds.contains(itemId)) current.reminderIds - itemId else current.reminderIds + itemId
+            current.copy(reminderIds = next)
+        }
+    }
+
+    fun markEpisodeWatched(itemId: String, episode: Int) {
+        _uiState.update { current ->
+            val next = current.watchedEpisodes.toMutableMap()
+            next[itemId] = episode
+            current.copy(watchedEpisodes = next)
+        }
+    }
+
+    fun addReview(targetId: String, rating: Int, body: String) {
+        _uiState.update { current ->
+            val existing = current.reviewsByTarget[targetId].orEmpty()
+            val created = CommunityReview(
+                id = "rev_${System.currentTimeMillis()}",
+                authorName = "You",
+                rating = rating.coerceIn(1, 5),
+                body = body,
+            )
+            val next = current.reviewsByTarget.toMutableMap()
+            next[targetId] = listOf(created) + existing
+            current.copy(reviewsByTarget = next)
+        }
+    }
+
+    fun addComment(targetId: String, body: String, episodeNumber: Int?) {
+        _uiState.update { current ->
+            val existing = current.commentsByTarget[targetId].orEmpty()
+            val created = EpisodeComment(
+                id = "cmt_${System.currentTimeMillis()}",
+                authorName = "You",
+                body = body,
+                episodeNumber = episodeNumber,
+            )
+            val next = current.commentsByTarget.toMutableMap()
+            next[targetId] = listOf(created) + existing
+            current.copy(commentsByTarget = next)
+        }
+    }
+
+    fun createEvent(
+        title: String,
+        category: String,
+        city: String,
+        venue: String,
+        dateLabel: String,
+        organizerType: String,
+        organizerName: String,
+        isPrivate: Boolean,
+        isFree: Boolean,
+        entryFee: Double,
+        maxGuests: Int?,
+        whatToBring: String?,
+    ): NearbyItem {
+        val created = repository.createEvent(
+            title = title,
+            category = category,
+            city = city,
+            venue = venue,
+            dateLabel = dateLabel,
+            organizerType = organizerType,
+            organizerName = organizerName,
+            isPrivate = isPrivate,
+            isFree = isFree,
+            entryFee = entryFee,
+            maxGuests = maxGuests,
+            whatToBring = whatToBring,
+        )
+        _uiState.update { current ->
+            if (isPrivate) {
+                current.copy(privateEvents = listOf(created) + current.privateEvents)
+            } else {
+                current.copy(nearbyItems = listOf(created) + current.nearbyItems)
+            }
+        }
+        return created
+    }
+
+    fun findPrivateEventByInviteCode(code: String): NearbyItem? {
+        return repository.findPrivateEventByInviteCode(code)
     }
 }
 
@@ -111,9 +208,20 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
     val navController = rememberNavController()
     val state by viewModel.uiState.collectAsState()
     var activeDetail by remember { mutableStateOf<DetailContent?>(null) }
+    var showHostSheet by remember { mutableStateOf(false) }
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
+
+    fun navigateToTab(route: String) {
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
     Scaffold(
         containerColor = ObsidianBg,
@@ -123,15 +231,7 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
                     val selected = currentDestination?.hierarchy?.any { it.route == tab.route } == true
                     NavigationBarItem(
                         selected = selected,
-                        onClick = {
-                            navController.navigate(tab.route) {
-                                popUpTo(navController.graph.findStartDestination().id) {
-                                    saveState = true
-                                }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
+                        onClick = { navigateToTab(tab.route) },
                         icon = { Icon(tab.icon, contentDescription = tab.label) },
                         label = { Text(tab.label) },
                         colors = NavigationBarItemDefaults.colors(
@@ -166,15 +266,10 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
                             state = state,
                             onRefresh = { viewModel.refresh(initial = false) },
                             onOpenDetail = { activeDetail = it },
-                            onExploreEntertainment = {
-                                navController.navigate(SpotinTab.ENTERTAINMENT.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
+                            onExploreEntertainment = { navigateToTab(SpotinTab.ENTERTAINMENT.route) },
+                            onOpenSports = { navigateToTab(SpotinTab.SPORTS.route) },
+                            onOpenCalendar = { navController.navigate("calendar") },
+                            onOpenNearby = { navigateToTab(SpotinTab.NEARBY.route) },
                         )
                     }
                     composable(SpotinTab.ENTERTAINMENT.route) {
@@ -183,13 +278,22 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
                             onOpenDetail = { activeDetail = it },
                         )
                     }
+                    composable(SpotinTab.SPORTS.route) {
+                        SportsScreen(
+                            state = state,
+                            onToggleRsvp = { viewModel.toggleRsvp(it) },
+                            onOpenDetail = { activeDetail = it },
+                        )
+                    }
                     composable(SpotinTab.NEARBY.route) {
                         NearbyScreen(
                             state = state,
                             onOpenDetail = { activeDetail = it },
+                            onOpenHostEvent = { showHostSheet = true },
+                            onLookupInviteCode = { code -> viewModel.findPrivateEventByInviteCode(code) },
                         )
                     }
-                    composable(SpotinTab.CALENDAR.route) {
+                    composable("calendar") {
                         CalendarScreen(
                             state = state,
                             onOpenDetail = { activeDetail = it },
@@ -207,12 +311,50 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
     }
 
     activeDetail?.let { detail ->
-        val detailId = (detail as? DetailContent.TitleDetail)?.item?.id
+        val targetId = when (detail) {
+            is DetailContent.TitleDetail -> detail.item.id
+            is DetailContent.NewsDetail -> detail.item.id
+            is DetailContent.NearbyDetail -> detail.item.id
+            is DetailContent.SportDetail -> detail.id
+        }
         SpotinDetailBottomSheet(
             detail = detail,
-            isSaved = detailId != null && state.savedIds.contains(detailId),
+            isSaved = state.savedIds.contains(targetId),
+            isGoing = state.rsvpEventIds.contains(targetId),
+            isReminded = state.reminderIds.contains(targetId),
+            watchedEpisode = state.watchedEpisodes[targetId] ?: 0,
+            reviews = state.reviewsByTarget[targetId].orEmpty(),
+            comments = state.commentsByTarget[targetId].orEmpty(),
             onToggleSave = { viewModel.toggleSaved(it) },
+            onToggleRsvp = { viewModel.toggleRsvp(it) },
+            onToggleReminder = { viewModel.toggleReminder(it) },
+            onMarkEpisodeWatched = { id, ep -> viewModel.markEpisodeWatched(id, ep) },
+            onAddReview = { id, stars, text -> viewModel.addReview(id, stars, text) },
+            onAddComment = { id, text, ep -> viewModel.addComment(id, text, ep) },
             onDismiss = { activeDetail = null },
+        )
+    }
+
+    if (showHostSheet) {
+        SubmitEventSheet(
+            onCreateEvent = { title, category, city, venue, dateLabel, orgType, orgName, isPrivate, isFree, fee, maxGuests, whatToBring ->
+                viewModel.createEvent(
+                    title = title,
+                    category = category,
+                    city = city,
+                    venue = venue,
+                    dateLabel = dateLabel,
+                    organizerType = orgType,
+                    organizerName = orgName,
+                    isPrivate = isPrivate,
+                    isFree = isFree,
+                    entryFee = fee,
+                    maxGuests = maxGuests,
+                    whatToBring = whatToBring,
+                )
+            },
+            onOpenEventDetail = { item -> activeDetail = DetailContent.NearbyDetail(item) },
+            onDismiss = { showHostSheet = false },
         )
     }
 }

@@ -9,6 +9,7 @@ export type SpotinRoute =
   | "communities"
   | "watchlist"
   | "profile"
+  | "review"
   | "legal";
 
 export type ThemeMode = "dark" | "light";
@@ -51,8 +52,34 @@ export type VerificationStatus =
   | "pending"
   | "unverified";
 
+export type ReviewQueueStatus =
+  | "pending_review"
+  | "approved"
+  | "officially_confirmed"
+  | "rejected";
+
+export type EventVisibility = "public" | "private";
+
+export type OrganizerType =
+  | "Friend Group"
+  | "Apartment / Society"
+  | "Club / Community"
+  | "College Group"
+  | "Independent Host";
+
 export type DiscoveryCategory =
   | "Events"
+  | "Sports Events"
+  | "Movie Night"
+  | "Picnic / Outing"
+  | "Potluck / Dinner"
+  | "Game Night"
+  | "Sports / Turf"
+  | "Music / Jam"
+  | "Workshop"
+  | "Festival / Celebration"
+  | "Meetup"
+  | "Other"
   | "Restaurant Offers"
   | "Goodies"
   | "Places"
@@ -71,6 +98,16 @@ export interface LocalEventRow extends Models.Row {
   source_url?: string | null;
   verification_status: VerificationStatus | string;
   last_checked_at?: string | null;
+  entry_fee?: number | null;
+  is_verified_host?: boolean;
+  review_status?: ReviewQueueStatus;
+  organizer_name?: string | null;
+  organizer_type?: OrganizerType | string | null;
+  visibility?: EventVisibility;
+  invite_code?: string | null;
+  max_guests?: number | null;
+  what_to_bring?: string | null;
+  base_going_count?: number;
 }
 
 export interface PromotionRow extends Models.Row {
@@ -98,6 +135,13 @@ export interface SubmitDiscoveryInput {
   startDate?: string;
   endDate?: string;
   minBill?: number | null;
+  entryFee?: number | null;
+  isFreeEvent?: boolean;
+  organizerName?: string;
+  organizerType?: OrganizerType;
+  visibility?: EventVisibility;
+  maxGuests?: number | null;
+  whatToBring?: string;
   terms?: string;
   sourceUrl?: string;
 }
@@ -192,3 +236,83 @@ export interface SportsFixture {
   sourceUrl: string;
 }
 
+export type SocialTargetType =
+  | "movie"
+  | "series"
+  | "anime"
+  | "sport"
+  | "sports_event"
+  | "event"
+  | "promotion"
+  | "post";
+
+export interface UserReview {
+  id: string;
+  targetType: SocialTargetType;
+  targetId: string;
+  authorId: string;
+  authorName: string;
+  rating: number;
+  body: string;
+  isSpoiler: boolean;
+  helpfulCount: number;
+  helpfulByMe?: boolean;
+  reported?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ThreadedReply {
+  id: string;
+  authorId: string;
+  authorName: string;
+  body: string;
+  isSpoiler: boolean;
+  likes: number;
+  likedByMe?: boolean;
+  reported?: boolean;
+  createdAt: string;
+}
+
+export interface ThreadedComment {
+  id: string;
+  targetType: SocialTargetType;
+  targetId: string;
+  episodeNumber?: number | null;
+  authorId: string;
+  authorName: string;
+  body: string;
+  isSpoiler: boolean;
+  likes: number;
+  likedByMe?: boolean;
+  reported?: boolean;
+  createdAt: string;
+  replies: ThreadedReply[];
+}
+
+export type RsvpStatus = "none" | "interested" | "going";
+
+export interface EventRsvpRecord {
+  eventId: string;
+  status: RsvpStatus;
+  passCode?: string;
+  updatedAt: string;
+}
+
+export interface PublicCollectionList {
+  id: string;
+  title: string;
+  description: string;
+  authorName: string;
+  itemIds: string[];
+  tags: string[];
+  createdAt: string;
+}
+
+export interface PendingSubmission {
+  id: string;
+  kind: "event" | "promotion";
+  row: LocalEventRow | PromotionRow;
+  status: ReviewQueueStatus;
+  submittedAt: string;
+}
