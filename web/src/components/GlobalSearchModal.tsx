@@ -282,10 +282,16 @@ export function GlobalSearchModal({
       return;
     }
 
+    const controller = new AbortController();
     let cancelled = false;
     setLoadingLive(true);
     const timer = window.setTimeout(() => {
-      searchLiveRegionalMedia(trimmed, "all")
+      searchLiveRegionalMedia(trimmed, "all", {
+        signal: controller.signal,
+        onPartial: (rows) => {
+          if (!cancelled) setLiveMedia(rows);
+        },
+      })
         .then((rows) => {
           if (!cancelled) setLiveMedia(rows);
         })
@@ -295,10 +301,11 @@ export function GlobalSearchModal({
         .finally(() => {
           if (!cancelled) setLoadingLive(false);
         });
-    }, 320);
+    }, 150);
 
     return () => {
       cancelled = true;
+      controller.abort();
       window.clearTimeout(timer);
     };
   }, [open, query, scope]);
@@ -475,9 +482,11 @@ export function GlobalSearchModal({
         />
 
         {/* Search Input Header */}
-        <div className="flex items-center gap-3 border-b border-[var(--border)] px-4 py-3.5 sm:px-5">
+        <div className="relative flex items-center gap-3 border-b border-[var(--border)] px-4 py-3.5 sm:px-5">
           <Search
-            className="h-5 w-5 shrink-0 text-[var(--accent)]"
+            className={`h-5 w-5 shrink-0 text-[var(--accent)] transition-opacity ${
+              loadingLive ? "animate-pulse" : ""
+            }`}
             aria-hidden={true}
           />
           <input
@@ -509,6 +518,12 @@ export function GlobalSearchModal({
             <span className="sm:hidden">Close</span>
             <span className="hidden sm:inline font-mono">Esc</span>
           </button>
+          {loadingLive && (scope === "all" || scope === "entertainment") && (
+            <div
+              aria-hidden="true"
+              className="spotin-shimmer pointer-events-none absolute bottom-0 left-0 right-0 h-[2px] bg-[var(--accent)]/60"
+            />
+          )}
         </div>
 
         {/* Scope Filter Controls */}
@@ -603,26 +618,43 @@ export function GlobalSearchModal({
           </div>
 
           {filteredResults.length === 0 ? (
-            <div className="space-y-3 px-4 py-10 text-center">
-              <p className="text-sm font-semibold text-[var(--text)]">
-                No matches found
-              </p>
-              <p className="text-xs text-[var(--muted)]">
-                Try a natural phrase like &ldquo;free events in Visakhapatnam&rdquo; or pick a suggestion below.
-              </p>
-              <div className="flex flex-wrap justify-center gap-2 pt-1">
-                {SUGGESTED_QUERIES.slice(0, 4).map((term) => (
-                  <button
-                    key={term}
-                    type="button"
-                    onClick={() => setQuery(term)}
-                    className="rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text)] hover:border-[var(--accent)]/60 hover:text-[var(--accent)]"
+            loadingLive && (scope === "all" || scope === "entertainment") ? (
+              <div className="space-y-2 px-2 py-2" aria-busy="true" aria-label="Searching live titles">
+                {[0, 1, 2].map((slot) => (
+                  <div
+                    key={slot}
+                    className="flex items-center gap-3 rounded-xl px-3 py-2.5"
                   >
-                    {term}
-                  </button>
+                    <div className="spotin-shimmer h-11 w-9 shrink-0 rounded-lg bg-[var(--surface-elevated)]" />
+                    <div className="flex-1 space-y-2">
+                      <div className="spotin-shimmer h-3.5 w-2/5 rounded-md bg-[var(--surface-elevated)]" />
+                      <div className="spotin-shimmer h-2.5 w-3/5 rounded-md bg-[var(--surface-elevated)]" />
+                    </div>
+                  </div>
                 ))}
               </div>
-            </div>
+            ) : (
+              <div className="space-y-3 px-4 py-10 text-center">
+                <p className="text-sm font-semibold text-[var(--text)]">
+                  No matches found
+                </p>
+                <p className="text-xs text-[var(--muted)]">
+                  Try a natural phrase like &ldquo;free events in Visakhapatnam&rdquo; or pick a suggestion below.
+                </p>
+                <div className="flex flex-wrap justify-center gap-2 pt-1">
+                  {SUGGESTED_QUERIES.slice(0, 4).map((term) => (
+                    <button
+                      key={term}
+                      type="button"
+                      onClick={() => setQuery(term)}
+                      className="rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text)] hover:border-[var(--accent)]/60 hover:text-[var(--accent)]"
+                    >
+                      {term}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )
           ) : (
             <ul className="divide-y divide-[var(--border)]/60">
               {filteredResults.map((entry, idx) => {

@@ -25,6 +25,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -60,7 +61,7 @@ private val EntertainmentFilters = listOf("All", "Movies", "Series", "Anime")
 @Composable
 fun EntertainmentScreen(
     state: SpotinUiState,
-    onSearchLiveMedia: suspend (String) -> List<EntertainmentItem> = { emptyList() },
+    onSearchLiveMedia: suspend (String, (List<EntertainmentItem>) -> Unit) -> List<EntertainmentItem> = { _, _ -> emptyList() },
     onFetchRegional: suspend (String) -> List<EntertainmentItem> = { emptyList() },
     onOpenDetail: (DetailContent) -> Unit,
 ) {
@@ -79,9 +80,11 @@ fun EntertainmentScreen(
             return@LaunchedEffect
         }
         isSearchingLive = true
-        delay(320)
+        delay(180)
         liveResults = try {
-            onSearchLiveMedia(clean)
+            onSearchLiveMedia(clean) { partial ->
+                liveResults = partial
+            }
         } catch (_: Exception) {
             emptyList()
         }
@@ -207,6 +210,13 @@ fun EntertainmentScreen(
                 ),
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (isSearchingLive) {
+                LinearProgressIndicator(
+                    color = AccentViolet,
+                    trackColor = ObsidianSurface,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
 
         // Format filter chips

@@ -82,7 +82,29 @@ function normalizeDedupKey(item: EntertainmentItemRow): string {
   return `${item.type.toLowerCase()}::${cleanTitle}::${year}`;
 }
 
-async function searchAniListAnime(query: string): Promise<EntertainmentItemRow[]> {
+const LIVE_SOURCE_TIMEOUT_MS = 2800;
+
+function createTimeoutSignal(callerSignal?: AbortSignal): AbortSignal {
+  const timeoutSignal = AbortSignal.timeout(LIVE_SOURCE_TIMEOUT_MS);
+  if (!callerSignal) return timeoutSignal;
+  if (typeof AbortSignal.any === "function") {
+    return AbortSignal.any([callerSignal, timeoutSignal]);
+  }
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  if (callerSignal.aborted || timeoutSignal.aborted) {
+    controller.abort();
+    return controller.signal;
+  }
+  callerSignal.addEventListener("abort", onAbort, { once: true });
+  timeoutSignal.addEventListener("abort", onAbort, { once: true });
+  return controller.signal;
+}
+
+async function searchAniListAnime(
+  query: string,
+  signal?: AbortSignal
+): Promise<EntertainmentItemRow[]> {
   try {
     const gql = `query ($search: String) {
       Page(page: 1, perPage: 8) {
@@ -106,7 +128,7 @@ async function searchAniListAnime(query: string): Promise<EntertainmentItemRow[]
         Accept: "application/json",
       },
       body: JSON.stringify({ query: gql, variables: { search: query } }),
-      signal: AbortSignal.timeout(4500),
+      signal: createTimeoutSignal(signal),
     });
     if (!res.ok) return [];
     const payload = (await res.json()) as {
@@ -158,12 +180,15 @@ async function searchAniListAnime(query: string): Promise<EntertainmentItemRow[]
   }
 }
 
-async function searchJikanAnime(query: string): Promise<EntertainmentItemRow[]> {
+async function searchJikanAnime(
+  query: string,
+  signal?: AbortSignal
+): Promise<EntertainmentItemRow[]> {
   try {
     const url = `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(query)}&limit=6&sfw=true`;
     const res = await fetch(url, {
       headers: { Accept: "application/json" },
-      signal: AbortSignal.timeout(4500),
+      signal: createTimeoutSignal(signal),
     });
     if (!res.ok) return [];
     const payload = (await res.json()) as {
@@ -205,12 +230,15 @@ async function searchJikanAnime(query: string): Promise<EntertainmentItemRow[]> 
   }
 }
 
-async function searchTvMazeShows(query: string): Promise<EntertainmentItemRow[]> {
+async function searchTvMazeShows(
+  query: string,
+  signal?: AbortSignal
+): Promise<EntertainmentItemRow[]> {
   try {
     const url = `https://api.tvmaze.com/search/shows?q=${encodeURIComponent(query)}`;
     const res = await fetch(url, {
       headers: { Accept: "application/json" },
-      signal: AbortSignal.timeout(4500),
+      signal: createTimeoutSignal(signal),
     });
     if (!res.ok) return [];
     const payload = (await res.json()) as Array<{
@@ -258,14 +286,15 @@ async function searchTvMazeShows(query: string): Promise<EntertainmentItemRow[]>
 
 async function searchItunesMovies(
   query: string,
-  country: "IN" | "US" = "IN"
+  country: "IN" | "US" = "IN",
+  signal?: AbortSignal
 ): Promise<EntertainmentItemRow[]> {
   try {
-    // Keyless public iTunes Search API (India store first, US supplement for international releases).
+    // Keyless public iTunes Search API (India store + US store run in parallel).
     const url = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=movie&entity=movie&country=${country}&limit=8`;
     const res = await fetch(url, {
       headers: { Accept: "application/json" },
-      signal: AbortSignal.timeout(4500),
+      signal: createTimeoutSignal(signal),
     });
     if (!res.ok) return [];
     const payload = (await res.json()) as {
@@ -318,7 +347,8 @@ const WIKI_MEDIA_RE =
 
 async function searchWikipediaMedia(
   query: string,
-  preferredType: "all" | "movie" | "series" | "anime" = "all"
+  preferredType: "all" | "movie" | "series" | "anime" = "all",
+  signal?: AbortSignal
 ): Promise<EntertainmentItemRow[]> {
   try {
     const url =
@@ -329,7 +359,7 @@ async function searchWikipediaMedia(
       `&exintro=1&explaintext=1&exsentences=3&format=json&origin=*`;
     const res = await fetch(url, {
       headers: { Accept: "application/json" },
-      signal: AbortSignal.timeout(4500),
+      signal: createTimeoutSignal(signal),
     });
     if (!res.ok) return [];
     const payload = (await res.json()) as {
@@ -420,57 +450,55 @@ async function searchWikipediaMedia(
   }
 }
 
-const searchCache = new Map<string, EntertainmentItemRow[]>();
+const SEARCH_CACHE_STORAGE_KEY = "spotin-live-search-cache-v1";
+const SEARCH_CACHE_TTL_MS = 30 * 60 * 1000;
+const MAX_MEMORY_CACHE = 80;
+const MAX_PERSISTED_CACHE = 30;
 
-export async function searchLiveRegionalMedia(
-  rawQuery: string,
-  preferredType: "all" | "movie" | "series" | "anime" = "all"
-): Promise<EntertainmentItemRow[]> {
-  const cleaned = rawQuery.trim();
-  if (cleaned.length < 2) return [];
+interface SearchCacheEntry {
+  items: EntertainmentItemRow[];
+  cachedAt: number;
+}
 
-  const cacheKey = `${preferredType}::${cleaned.toLowerCase()}`;
-  const cached = searchCache.get(cacheKey);
-  if (cached) return cached;
+const searchCache = new Map<string, SearchCacheEntry>();
+const inFlightSearches = new Map<string, Promise<EntertainmentItemRow[]>>();
 
-  // Use primary transliteration alias if query contains common Indian alternate spellings.
-  const expanded = expandTransliteratedTokens(cleaned);
-  const searchTerm = expanded.length > 0 && cleaned.split(/\s+/).length === 1
-    ? cleaned
-    : cleaned;
-
-  const shouldSearchAnime = preferredType === "all" || preferredType === "anime";
-  const shouldSearchSeries = preferredType === "all" || preferredType === "series";
-  const shouldSearchMovies = preferredType === "all" || preferredType === "movie";
-
-  const [moviesIn, series, animePrimary] = await Promise.all([
-    shouldSearchMovies ? searchItunesMovies(searchTerm, "IN") : Promise.resolve([]),
-    shouldSearchSeries ? searchTvMazeShows(searchTerm) : Promise.resolve([]),
-    shouldSearchAnime ? searchAniListAnime(searchTerm) : Promise.resolve([]),
-  ]);
-
-  let movies = moviesIn;
-  if (shouldSearchMovies && movies.length < 3) {
-    const moviesUs = await searchItunesMovies(searchTerm, "US");
-    movies = [...movies, ...moviesUs];
+function readPersistedSearchCache(key: string): EntertainmentItemRow[] | null {
+  try {
+    const raw = localStorage.getItem(SEARCH_CACHE_STORAGE_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<string, SearchCacheEntry>;
+    const entry = map[key];
+    if (!entry || !Array.isArray(entry.items)) return null;
+    if (Date.now() - entry.cachedAt > SEARCH_CACHE_TTL_MS) return null;
+    return entry.items;
+  } catch {
+    return null;
   }
+}
 
-  let anime = animePrimary;
-  if (shouldSearchAnime && anime.length === 0) {
-    anime = await searchJikanAnime(searchTerm);
+function writePersistedSearchCache(key: string, items: EntertainmentItemRow[]): void {
+  try {
+    const raw = localStorage.getItem(SEARCH_CACHE_STORAGE_KEY);
+    const map = raw ? (JSON.parse(raw) as Record<string, SearchCacheEntry>) : {};
+    map[key] = { items: items.slice(0, 18), cachedAt: Date.now() };
+    const entries = Object.entries(map).sort((a, b) => b[1].cachedAt - a[1].cachedAt);
+    const trimmed = Object.fromEntries(entries.slice(0, MAX_PERSISTED_CACHE));
+    localStorage.setItem(SEARCH_CACHE_STORAGE_KEY, JSON.stringify(trimmed));
+  } catch {
+    // Ignore storage quota errors.
   }
+}
 
-  let combined = [...movies, ...series, ...anime];
-  // Fill gaps for theatrical/regional Indian or international titles not yet on store/TV APIs (e.g. "Alias Rukmini").
-  if (combined.length < 3) {
-    const referenceMatches = await searchWikipediaMedia(searchTerm, preferredType);
-    combined = [...combined, ...referenceMatches];
-  }
+function rankAndDedupeResults(
+  items: EntertainmentItemRow[],
+  queryLower: string
+): EntertainmentItemRow[] {
   const deduped: EntertainmentItemRow[] = [];
   const seenKeys = new Set<string>();
   const seenTitleType = new Set<string>();
 
-  for (const item of combined) {
+  for (const item of items) {
     const exactKey = normalizeDedupKey(item);
     const looseKey = `${item.type.toLowerCase()}::${item.title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()}`;
     if (seenKeys.has(exactKey) || seenTitleType.has(looseKey)) continue;
@@ -479,13 +507,152 @@ export async function searchLiveRegionalMedia(
     deduped.push(item);
   }
 
-  // Keep memory cache bounded.
-  if (searchCache.size > 80) {
-    const firstKey = searchCache.keys().next().value;
-    if (firstKey) searchCache.delete(firstKey);
+  return deduped.sort((a, b) => {
+    const score = (item: EntertainmentItemRow): number => {
+      const t = item.title.toLowerCase().trim();
+      let s = 0;
+      if (t === queryLower) s += 100;
+      else if (t.startsWith(queryLower)) s += 60;
+      else if (t.includes(queryLower)) s += 35;
+      if (item.poster_url) s += 15;
+      if (typeof item.rating === "number" && item.rating > 0) s += 6;
+      if (item.source === "Spotin Live" || item.source === "anilist" || item.source === "tvmaze") {
+        s += 4;
+      }
+      return s;
+    };
+    return score(b) - score(a);
+  });
+}
+
+export interface LiveSearchOptions {
+  signal?: AbortSignal;
+  onPartial?: (items: EntertainmentItemRow[]) => void;
+}
+
+export async function searchLiveRegionalMedia(
+  rawQuery: string,
+  preferredType: "all" | "movie" | "series" | "anime" = "all",
+  options: LiveSearchOptions = {}
+): Promise<EntertainmentItemRow[]> {
+  const { signal, onPartial } = options;
+  const cleaned = rawQuery.trim().replace(/\s+/g, " ");
+  if (cleaned.length < 2) return [];
+
+  const queryLower = cleaned.toLowerCase();
+  const cacheKey = `${preferredType}::${queryLower}`;
+
+  // 1) Instant memory cache hit (0ms).
+  const memHit = searchCache.get(cacheKey);
+  if (memHit && Date.now() - memHit.cachedAt <= SEARCH_CACHE_TTL_MS) {
+    onPartial?.(memHit.items);
+    return memHit.items;
   }
-  searchCache.set(cacheKey, deduped);
-  return deduped;
+
+  // 2) Instant persistent cache hit (0ms across reloads & tabs).
+  const storedHit = readPersistedSearchCache(cacheKey);
+  if (storedHit) {
+    searchCache.set(cacheKey, { items: storedHit, cachedAt: Date.now() });
+    onPartial?.(storedHit);
+    return storedHit;
+  }
+
+  // 3) Share in-flight request if no caller-specific streaming callback/abort is attached.
+  if (!onPartial && !signal) {
+    const existing = inFlightSearches.get(cacheKey);
+    if (existing) return existing;
+  }
+
+  const expanded = expandTransliteratedTokens(cleaned);
+  const searchTerm =
+    expanded.length > 0 && cleaned.split(/\s+/).length === 1 ? cleaned : cleaned;
+
+  const shouldSearchAnime = preferredType === "all" || preferredType === "anime";
+  const shouldSearchSeries = preferredType === "all" || preferredType === "series";
+  const shouldSearchMovies = preferredType === "all" || preferredType === "movie";
+
+  const runSearch = async (): Promise<EntertainmentItemRow[]> => {
+    const collected: EntertainmentItemRow[] = [];
+    const emitProgress = (batch: EntertainmentItemRow[]) => {
+      if (signal?.aborted || batch.length === 0) return;
+      collected.push(...batch);
+      if (onPartial) {
+        onPartial(rankAndDedupeResults(collected, queryLower));
+      }
+    };
+
+    const tasks: Array<Promise<unknown>> = [];
+
+    if (shouldSearchMovies) {
+      tasks.push(
+        searchItunesMovies(searchTerm, "IN", signal).then((rows) => {
+          emitProgress(rows);
+          return rows;
+        })
+      );
+      tasks.push(
+        searchItunesMovies(searchTerm, "US", signal).then((rows) => {
+          emitProgress(rows);
+          return rows;
+        })
+      );
+    }
+
+    if (shouldSearchSeries) {
+      tasks.push(
+        searchTvMazeShows(searchTerm, signal).then((rows) => {
+          emitProgress(rows);
+          return rows;
+        })
+      );
+    }
+
+    if (shouldSearchAnime) {
+      tasks.push(
+        searchAniListAnime(searchTerm, signal).then(async (rows) => {
+          if (rows.length > 0) {
+            emitProgress(rows);
+            return rows;
+          }
+          if (signal?.aborted) return [];
+          const fallback = await searchJikanAnime(searchTerm, signal);
+          emitProgress(fallback);
+          return fallback;
+        })
+      );
+    }
+
+    // Launch Wikipedia in parallel so theatrical/regional titles (e.g. "Alias Rukmini") never wait on a waterfall.
+    tasks.push(
+      searchWikipediaMedia(searchTerm, preferredType, signal).then((rows) => {
+        emitProgress(rows);
+        return rows;
+      })
+    );
+
+    await Promise.allSettled(tasks);
+
+    if (signal?.aborted) return [];
+
+    const finalResults = rankAndDedupeResults(collected, queryLower);
+
+    if (searchCache.size >= MAX_MEMORY_CACHE) {
+      const firstKey = searchCache.keys().next().value;
+      if (firstKey) searchCache.delete(firstKey);
+    }
+    searchCache.set(cacheKey, { items: finalResults, cachedAt: Date.now() });
+    if (finalResults.length > 0) {
+      writePersistedSearchCache(cacheKey, finalResults);
+    }
+    return finalResults;
+  };
+
+  const promise = runSearch();
+  if (!onPartial && !signal) {
+    inFlightSearches.set(cacheKey, promise);
+    promise.finally(() => inFlightSearches.delete(cacheKey));
+  }
+  return promise;
 }
 
 const REGIONAL_CACHE_KEY = "spotin-regional-cache-v1";

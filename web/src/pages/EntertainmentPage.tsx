@@ -132,10 +132,16 @@ export function EntertainmentPage({
       selectedType === "movie" || selectedType === "series" || selectedType === "anime"
         ? selectedType
         : "all";
+    const controller = new AbortController();
     let cancelled = false;
     setSearchingLive(true);
     const timer = window.setTimeout(() => {
-      searchLiveRegionalMedia(trimmed, preferred)
+      searchLiveRegionalMedia(trimmed, preferred, {
+        signal: controller.signal,
+        onPartial: (rows) => {
+          if (!cancelled) setLiveResults(rows);
+        },
+      })
         .then((rows) => {
           if (!cancelled) setLiveResults(rows);
         })
@@ -145,9 +151,10 @@ export function EntertainmentPage({
         .finally(() => {
           if (!cancelled) setSearchingLive(false);
         });
-    }, 320);
+    }, 150);
     return () => {
       cancelled = true;
+      controller.abort();
       window.clearTimeout(timer);
     };
   }, [searchInput, selectedType]);
@@ -352,7 +359,9 @@ export function EntertainmentPage({
         >
           <div className="relative flex-1">
             <Search
-              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]"
+              className={`pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 ${
+                searchingLive ? "animate-pulse text-[var(--accent)]" : "text-[var(--muted)]"
+              }`}
               aria-hidden={true}
             />
             <input
@@ -364,6 +373,12 @@ export function EntertainmentPage({
               aria-label="Search entertainment titles"
               className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] py-2.5 pl-10 pr-3 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none"
             />
+            {searchingLive && (
+              <div
+                aria-hidden="true"
+                className="spotin-shimmer pointer-events-none absolute bottom-0 left-2 right-2 h-[2px] rounded-full bg-[var(--accent)]/60"
+              />
+            )}
           </div>
           <button
             type="submit"
@@ -568,33 +583,47 @@ export function EntertainmentPage({
           ))}
         </div>
       ) : filteredItems.length === 0 ? (
-        <div className="spotin-card rounded-2xl p-12 text-center">
-          <p className="font-display text-2xl font-semibold text-[var(--text)]">
-            {searchingLive
-              ? "Searching movies, series & anime..."
-              : "No matching titles found"}
-          </p>
-          <p className="mx-auto mt-2 max-w-md text-sm text-[var(--muted)]">
-            {searchingLive
-              ? "Checking regional and global entertainment catalogs right now."
-              : "Try another spelling or reset filters to browse all picks."}
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              setSearchInput("");
-              setSelectedType("all");
-              setSelectedLanguage("all");
-              setSelectedGenre("all");
-              setLiveResults([]);
-              setRegionalLiveItems([]);
-              onSearchSubmit("");
-            }}
-            className="spotin-btn-primary mt-6 rounded-xl px-5 py-2.5 text-sm font-semibold active:scale-[0.98]"
-          >
-            Reset Filters
-          </button>
-        </div>
+        searchingLive ? (
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true" aria-label="Searching titles">
+            {[1, 2, 3].map((slot) => (
+              <div
+                key={slot}
+                className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]"
+              >
+                <div className="spotin-shimmer aspect-[3/4] bg-[var(--surface-elevated)]" />
+                <div className="space-y-3 p-5">
+                  <div className="spotin-shimmer h-3 w-24 rounded bg-[var(--surface-elevated)]" />
+                  <div className="spotin-shimmer h-5 w-3/4 rounded bg-[var(--surface-elevated)]" />
+                  <div className="spotin-shimmer h-8 w-full rounded bg-[var(--surface-elevated)]" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="spotin-card rounded-2xl p-12 text-center">
+            <p className="font-display text-2xl font-semibold text-[var(--text)]">
+              No matching titles found
+            </p>
+            <p className="mx-auto mt-2 max-w-md text-sm text-[var(--muted)]">
+              Try another spelling or reset filters to browse all picks.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setSearchInput("");
+                setSelectedType("all");
+                setSelectedLanguage("all");
+                setSelectedGenre("all");
+                setLiveResults([]);
+                setRegionalLiveItems([]);
+                onSearchSubmit("");
+              }}
+              className="spotin-btn-primary mt-6 rounded-xl px-5 py-2.5 text-sm font-semibold active:scale-[0.98]"
+            >
+              Reset Filters
+            </button>
+          </div>
+        )
       ) : (
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {filteredItems.map((item) => {

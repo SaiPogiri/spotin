@@ -7,10 +7,14 @@ import com.spotin.app.model.LiveHighlight
 import com.spotin.app.model.NearbyItem
 import com.spotin.app.model.NewsUpdateItem
 import java.net.URLEncoder
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -35,6 +39,10 @@ data class CatalogPayload(
 interface SpotinDataProvider {
     suspend fun loadCatalog(): CatalogPayload
     suspend fun searchLiveMedia(query: String): List<EntertainmentItem>
+    suspend fun searchLiveMediaStreaming(
+        query: String,
+        onPartial: (List<EntertainmentItem>) -> Unit,
+    ): List<EntertainmentItem> = searchLiveMedia(query).also(onPartial)
 }
 
 /**
@@ -46,6 +54,13 @@ class SpotinRepository : SpotinDataProvider {
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
+        .build()
+
+    // Dedicated fast client for interactive live search so slow endpoints never stall UI.
+    private val searchHttpClient = httpClient.newBuilder()
+        .connectTimeout(3, TimeUnit.SECONDS)
+        .readTimeout(4, TimeUnit.SECONDS)
+        .callTimeout(4500, TimeUnit.MILLISECONDS)
         .build()
 
     private val endpoint = BuildConfig.BACKEND_ENDPOINT.trim().trimEnd('/')
@@ -492,41 +507,95 @@ class SpotinRepository : SpotinDataProvider {
         return highlights
     }
 
-    private val searchCache = mutableMapOf<String, List<EntertainmentItem>>()
+    private data class SearchCacheEntry(
+        val items: List<EntertainmentItem>,
+        val cachedAtMs: Long,
+    )
 
-    override suspend fun searchLiveMedia(query: String): List<EntertainmentItem> = withContext(Dispatchers.IO) {
+    private val searchCache = ConcurrentHashMap<String, SearchCacheEntry>()
+    private val searchCacheTtlMs = 15L * 60L * 1000L
+
+    override suspend fun searchLiveMedia(query: String): List<EntertainmentItem> {
+        return searchLiveMediaStreaming(query) { }
+    }
+
+    override suspend fun searchLiveMediaStreaming(
+        query: String,
+        onPartial: (List<EntertainmentItem>) -> Unit,
+    ): List<EntertainmentItem> = withContext(Dispatchers.IO) {
         val clean = query.trim().replace(Regex("\\s+"), " ")
         if (clean.length < 2) return@withContext emptyList()
         val cacheKey = clean.lowercase()
-        searchCache[cacheKey]?.let { return@withContext it }
+        val now = System.currentTimeMillis()
+        searchCache[cacheKey]?.let { entry ->
+            if (now - entry.cachedAtMs <= searchCacheTtlMs) {
+                onPartial(entry.items)
+                return@withContext entry.items
+            }
+        }
 
         val expanded = expandTransliterationQuery(clean)
+        val queryLower = expanded.lowercase()
+        val mutex = Mutex()
+        val collected = mutableListOf<EntertainmentItem>()
+
+        suspend fun emitBatch(batch: List<EntertainmentItem>) {
+            if (batch.isEmpty()) return
+            val snapshot = mutex.withLock {
+                collected.addAll(batch)
+                rankAndDedupeMedia(collected, queryLower).take(24)
+            }
+            onPartial(snapshot)
+        }
 
         val results = coroutineScope {
-            val anilistDeferred = async { searchAniList(expanded) }
-            val tvmazeDeferred = async { searchTvmaze(expanded) }
-            val moviesDeferred = async { searchItunesMovies(expanded) }
-
-            val animePrimary = anilistDeferred.await()
-            val animeItems = if (animePrimary.isNotEmpty()) animePrimary else searchJikanAnime(expanded)
-            val seriesItems = tvmazeDeferred.await()
-            val moviesIn = moviesDeferred.await()
-            val movieItems = if (moviesIn.size < 3) moviesIn + searchItunesMovies(expanded, "US") else moviesIn
-            val baseCombined = movieItems + seriesItems + animeItems
-            val enrichedCombined = if (baseCombined.size < 3) {
-                baseCombined + searchWikipediaMedia(expanded)
-            } else {
-                baseCombined
+            val jobs = listOf(
+                async {
+                    val animePrimary = searchAniList(expanded)
+                    if (animePrimary.isNotEmpty()) {
+                        emitBatch(animePrimary)
+                    } else {
+                        emitBatch(searchJikanAnime(expanded))
+                    }
+                },
+                async { emitBatch(searchTvmaze(expanded)) },
+                async { emitBatch(searchItunesMovies(expanded, "IN")) },
+                async { emitBatch(searchItunesMovies(expanded, "US")) },
+                async { emitBatch(searchWikipediaMedia(expanded)) },
+            )
+            jobs.awaitAll()
+            mutex.withLock {
+                rankAndDedupeMedia(collected, queryLower).take(24)
             }
-
-            dedupeMediaItems(enrichedCombined).take(24)
         }
 
-        if (searchCache.size > 40) {
-            searchCache.clear()
+        if (searchCache.size > 80) {
+            searchCache.entries.sortedBy { it.value.cachedAtMs }.take(20).forEach {
+                searchCache.remove(it.key)
+            }
         }
-        searchCache[cacheKey] = results
+        searchCache[cacheKey] = SearchCacheEntry(results, System.currentTimeMillis())
         results
+    }
+
+    private fun rankAndDedupeMedia(
+        items: List<EntertainmentItem>,
+        queryLower: String,
+    ): List<EntertainmentItem> {
+        val deduped = dedupeMediaItems(items)
+        return deduped.sortedByDescending { item ->
+            val t = item.title.lowercase().trim()
+            var score = 0
+            if (t == queryLower) score += 100
+            else if (t.startsWith(queryLower)) score += 60
+            else if (t.contains(queryLower)) score += 35
+            if (!item.posterUrl.isNullOrBlank()) score += 15
+            if ((item.rating ?: 0.0) > 0.0) score += 6
+            if (item.source == "itunes" || item.source == "anilist" || item.source == "tvmaze") {
+                score += 4
+            }
+            score
+        }
     }
 
     private fun expandTransliterationQuery(query: String): String {
@@ -606,7 +675,7 @@ class SpotinRepository : SpotinDataProvider {
                 .post(body)
                 .header("Accept", "application/json")
                 .build()
-            httpClient.newCall(req).execute().use { res ->
+            searchHttpClient.newCall(req).execute().use { res ->
                 if (!res.isSuccessful) return emptyList()
                 val text = res.body?.string() ?: return emptyList()
                 val arr = JSONObject(text)
@@ -670,7 +739,7 @@ class SpotinRepository : SpotinDataProvider {
                 .url("https://api.jikan.moe/v4/anime?q=$encoded&limit=6&sfw=true")
                 .header("Accept", "application/json")
                 .build()
-            httpClient.newCall(req).execute().use { res ->
+            searchHttpClient.newCall(req).execute().use { res ->
                 if (!res.isSuccessful) return emptyList()
                 val text = res.body?.string() ?: return emptyList()
                 val arr = JSONObject(text).optJSONArray("data") ?: return emptyList()
@@ -726,7 +795,7 @@ class SpotinRepository : SpotinDataProvider {
                 .url("https://api.tvmaze.com/search/shows?q=$encoded")
                 .header("Accept", "application/json")
                 .build()
-            httpClient.newCall(req).execute().use { res ->
+            searchHttpClient.newCall(req).execute().use { res ->
                 if (!res.isSuccessful) return emptyList()
                 val text = res.body?.string() ?: return emptyList()
                 val arr = JSONArray(text)
@@ -784,7 +853,7 @@ class SpotinRepository : SpotinDataProvider {
                 .url("https://itunes.apple.com/search?term=$encoded&entity=movie&country=$country&limit=8")
                 .header("Accept", "application/json")
                 .build()
-            httpClient.newCall(req).execute().use { res ->
+            searchHttpClient.newCall(req).execute().use { res ->
                 if (!res.isSuccessful) return emptyList()
                 val text = res.body?.string() ?: return emptyList()
                 val arr = JSONObject(text).optJSONArray("results") ?: return emptyList()
@@ -853,7 +922,7 @@ class SpotinRepository : SpotinDataProvider {
                 RegexOption.IGNORE_CASE,
             )
             val yearRegex = Regex("\\b(19|20)\\d{2}\\b")
-            httpClient.newCall(req).execute().use { res ->
+            searchHttpClient.newCall(req).execute().use { res ->
                 if (!res.isSuccessful) return emptyList()
                 val text = res.body?.string() ?: return emptyList()
                 val pagesObj = JSONObject(text).optJSONObject("query")?.optJSONObject("pages") ?: return emptyList()

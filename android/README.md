@@ -16,6 +16,7 @@ It shares the same **Dark Violet (`#0B0714` background, `#140E24` cards, `#8B5CF
   3. **Sports** — **Live & Online** (India-prioritized live/scheduled Cricket & Football + header **Refresh** button & pull-to-refresh) and **Nearby Sports Events** (local tournaments, runs, screenings, RSVP, and `geo:` Maps directions).
   4. **Nearby** — **`LocationPickerSheet`** (default **India**, user-initiated **Use My Location** with OpenStreetMap Nominatim reverse-geocoding, grouped India presets, free-text city/town/village entry), radius slider, local currency formatting, verification badges, **Host Event** (`SubmitEventSheet` with **`Town / City / Area *`** + optional **`State`** for Public or Private / Invite-Only gatherings), and **Invite Code** lookup dialog.
   5. **Profile** — Prominent **"Continue as Guest"** button, subtle `"Guest"` indicator, **"Sign In / Create Account"** (`/?auth=signin`), local Watchlist, **Terms & Conditions / Privacy Policy / Sources & Acknowledgements** (`LegalScreen.kt`), and app version.
+- **Floating Assistant:** Compact animated **`46.dp` SpotinBot** mascot orb (`SpotinBotBadge.kt`, float bob, radial aura pulse, blinking twin eyes, antenna beacon, thinking-state amber glow) opening `SpotinAssistantSheet.kt`.
 
 ## Project Structure
 
@@ -52,6 +53,7 @@ android/
 │               ├── components/
 │               │   ├── LocationPickerSheet.kt
 │               │   ├── SpotinAssistantSheet.kt
+│               │   ├── SpotinBotBadge.kt       # 46.dp animated SpotinBot orb & mascot
 │               │   ├── SpotinComponents.kt
 │               │   └── SubmitEventSheet.kt
 │               ├── SpotinApp.kt

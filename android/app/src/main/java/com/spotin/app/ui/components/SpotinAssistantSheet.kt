@@ -193,26 +193,22 @@ fun SpotinAssistantSheet(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(SpotinAccentBrush),
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(ObsidianBg)
+                            .border(1.dp, Color(0x55C4B5FD), RoundedCornerShape(12.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp),
-                        )
+                        SpotinBotMascot(size = 30.dp, isThinking = isThinking)
                     }
                     Column {
                         Text(
-                            text = "Ask Spotin",
+                            text = "SpotinBot",
                             style = MaterialTheme.typography.titleMedium,
                             color = SpotinTextPrimary,
                         )
                         Text(
-                            text = if (isThinking) "Thinking..." else "Ready to help",
+                            text = if (isThinking) "Thinking..." else "Ask Spotin · Ready",
                             style = MaterialTheme.typography.labelSmall,
                             color = if (isThinking) AccentMoviesAmber else AccentEventsEmerald,
                         )
@@ -221,7 +217,7 @@ fun SpotinAssistantSheet(
                 IconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close Ask Spotin",
+                        contentDescription = "Close SpotinBot",
                         tint = SpotinTextMuted,
                     )
                 }

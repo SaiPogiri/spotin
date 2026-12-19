@@ -4,9 +4,9 @@ import {
   Navigation,
   RotateCcw,
   Send,
-  Sparkles,
   X,
 } from "lucide-react";
+import { SpotinBotIcon } from "./SpotinBotIcon";
 import type { DetailModalItem } from "./DetailModal";
 import {
   createSpotinAssistantAdapter,
@@ -194,45 +194,47 @@ export function SpotinAssistant({
 
   return (
     <>
-      {/* Floating Action Button */}
+      {/* Compact Unique Animated SpotinBot Orb */}
       {!open && (
         <button
           type="button"
           onClick={() => setOpen(true)}
-          aria-label="Ask Spotin"
-          className="group fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-40 inline-flex items-center gap-2 rounded-full border border-white/20 px-4 py-3 text-sm font-bold text-white shadow-2xl transition-transform hover:-translate-y-0.5 active:scale-95 sm:right-6 md:bottom-6"
-          style={{ background: "var(--accent-gradient)" }}
+          aria-label="Open SpotinBot"
+          title="SpotinBot"
+          className="spotin-bot-fab group fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-40 inline-flex h-[46px] w-[46px] items-center justify-center rounded-full border border-[rgba(196,181,253,0.45)] bg-[#140E24] shadow-[0_10px_28px_-8px_rgba(139,92,246,0.65)] transition-transform duration-200 active:scale-90 sm:right-6 md:bottom-6"
         >
           <span
             aria-hidden="true"
-            className="spotin-live-dot absolute -inset-1 -z-10 rounded-full opacity-40 blur-md"
+            className="spotin-bot-aura pointer-events-none absolute -inset-1 -z-10 rounded-full blur-md"
             style={{ background: "var(--accent-gradient)" }}
           />
-          <Sparkles className="h-4 w-4 shrink-0" aria-hidden={true} />
-          <span className="hidden sm:inline whitespace-nowrap">Ask Spotin</span>
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute right-[54px] hidden whitespace-nowrap rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text)] opacity-0 shadow-lg transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100 sm:inline-block sm:translate-x-1"
+          >
+            SpotinBot
+          </span>
+          <SpotinBotIcon className="h-8 w-8" />
         </button>
       )}
 
-      {/* Assistant Chat Drawer */}
+      {/* SpotinBot Chat Drawer */}
       {open && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Ask Spotin assistant"
-          className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-[55] flex h-[min(560px,calc(100vh-7.5rem))] w-[min(390px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl sm:right-6 md:bottom-6"
+          aria-label="SpotinBot assistant"
+          className="spotin-bot-drawer fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-[55] flex h-[min(540px,calc(100vh-7.5rem))] w-[min(380px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl sm:right-6 md:bottom-6"
         >
           {/* Header */}
-          <div className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--surface-elevated)] px-4 py-3">
+          <div className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--surface-elevated)] px-4 py-2.5">
             <div className="flex items-center gap-2.5">
-              <span
-                className="flex h-8 w-8 items-center justify-center rounded-xl text-white shadow-sm"
-                style={{ background: "var(--accent-gradient)" }}
-              >
-                <Sparkles className="h-4 w-4" aria-hidden={true} />
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[rgba(196,181,253,0.3)] bg-[#140E24] shadow-sm">
+                <SpotinBotIcon className="h-7 w-7" thinking={isThinking} />
               </span>
               <div>
                 <h2 className="font-display text-sm font-bold text-[var(--text)]">
-                  Ask Spotin
+                  SpotinBot
                 </h2>
                 <p className="inline-flex items-center gap-1.5 text-[11px] text-[var(--muted)]">
                   <span
@@ -244,7 +246,7 @@ export function SpotinAssistant({
                         : "var(--accent-events)",
                     }}
                   />
-                  <span>{isThinking ? "Thinking..." : "Ready to help"}</span>
+                  <span>{isThinking ? "Thinking..." : "Ask Spotin · Ready"}</span>
                 </p>
               </div>
             </div>

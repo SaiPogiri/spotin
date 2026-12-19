@@ -162,8 +162,11 @@ class SpotinViewModel(
         }
     }
 
-    suspend fun searchLiveMedia(query: String): List<EntertainmentItem> {
-        return repository.searchLiveMedia(query)
+    suspend fun searchLiveMedia(
+        query: String,
+        onPartial: (List<EntertainmentItem>) -> Unit = {},
+    ): List<EntertainmentItem> {
+        return repository.searchLiveMediaStreaming(query, onPartial)
     }
 
     suspend fun fetchRegionalSuggestions(languageCode: String): List<EntertainmentItem> {
@@ -294,16 +297,9 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
     Scaffold(
         containerColor = ObsidianBg,
         floatingActionButton = {
-            FloatingActionButton(
+            com.spotin.app.ui.components.SpotinBotFab(
                 onClick = { showAssistant = true },
-                containerColor = ElectricCyan,
-                contentColor = Color.White,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.AutoAwesome,
-                    contentDescription = "Ask Spotin",
-                )
-            }
+            )
         },
         bottomBar = {
             NavigationBar(containerColor = ObsidianSurface) {
@@ -356,7 +352,9 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
                     composable(SpotinTab.ENTERTAINMENT.route) {
                         EntertainmentScreen(
                             state = state,
-                            onSearchLiveMedia = { query -> viewModel.searchLiveMedia(query) },
+                            onSearchLiveMedia = { query, onPartial ->
+                                viewModel.searchLiveMedia(query, onPartial)
+                            },
                             onFetchRegional = { lang -> viewModel.fetchRegionalSuggestions(lang) },
                             onOpenDetail = { activeDetail = it },
                         )

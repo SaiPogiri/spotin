@@ -4,7 +4,7 @@
 **Copyright:** © 2026 Spotin. All rights reserved.  
 **Live Web URL:** `https://spotin.spotinmyapps.workers.dev`
 
-This document is the single checklist to **rebrand**, **swap infrastructure**, or **transfer full ownership** of Spotin (Web, Cloudflare Worker, Android app, and automated feed sync).
+This document is the single checklist to **rebrand**, **swap infrastructure**, or **transfer full ownership** of Spotin (Web, Cloudflare Worker, Android app, and automated feed sync). For the full product audit, India market opportunity, monetization model, and business strategy, see [`SPOTIN_PRODUCT_AND_BUSINESS_BLUEPRINT.md`](./SPOTIN_PRODUCT_AND_BUSINESS_BLUEPRINT.md).
 
 ---
 
@@ -15,7 +15,7 @@ This document is the single checklist to **rebrand**, **swap infrastructure**, o
 | **Branding & Flags** | `web/src/config/appConfig.ts` | `android/app/src/main/java/com/spotin/app/config/AppConfig.kt` | Spotin / `Discover. Rate. Gather.` | Override `VITE_*` (Web) or `SPOTIN_*` Gradle/env props (Android). |
 | **Database / CRUD** | `web/src/lib/data/SpotinDataAdapter.ts` (`DataProvider`, `createDataProvider()`) | `android/.../data/SpotinRepository.kt` (`SpotinDataProvider`) | Appwrite public client | Set `VITE_DATA_PROVIDER` and return your Supabase / Firebase / DynamoDB / REST implementation inside `createDataProvider()`. |
 | **Authentication & Roles** | `web/src/lib/auth/AuthProvider.ts` (`IAuthProvider`, `createAuthProvider()`) | `android/.../data/AuthProvider.kt` (`AuthProvider`) | Appwrite Auth (`user`, `organizer`, `admin`) | Set `VITE_AUTH_PROVIDER` and return your auth adapter inside `createAuthProvider()`. |
-| **AI Assistant** | `web/src/lib/ai/SpotinAssistantAdapter.ts` + `web/src/worker.ts` | `android/.../data/SpotinAssistantAdapter.kt` | Cloudflare Workers AI (`/api/chat`, `@cf/meta/llama-3.1-8b-instruct`) + local matcher | Set `VITE_AI_PROVIDER` (`workers-ai` \| `openai-compatible` \| `local-only`) and optional `VITE_AI_ENDPOINT`. |
+| **SpotinBot Assistant** | `web/src/lib/ai/SpotinAssistantAdapter.ts` + `web/src/components/SpotinBotIcon.tsx` + `web/src/worker.ts` | `android/.../data/SpotinAssistantAdapter.kt` + `android/.../ui/components/SpotinBotBadge.kt` | Cloudflare Workers AI (`/api/chat`, `@cf/meta/llama-3.1-8b-instruct`) + local matcher | Set `VITE_AI_PROVIDER` (`workers-ai` \| `openai-compatible` \| `local-only`) and optional `VITE_AI_ENDPOINT`. |
 | **Maps & Borders** | `web/src/components/EventMap.tsx` | `android/.../data/Formatting.kt` (`geo:` / Google Maps intent) | Leaflet + OpenStreetMap + bundled India boundary corrector | Set `VITE_MAP_PROVIDER` and update the tile layer inside `EventMap.tsx`. |
 | **Analytics** | `web/src/lib/analytics/AnalyticsProvider.ts` | `android/.../data/AnalyticsProvider.kt` | Disabled (`NoopAnalyticsProvider`) | Set `VITE_ENABLE_ANALYTICS=true` and plug in PostHog, Plausible, or GA4 in `createAnalyticsProvider()`. |
 | **Feed Sync Job** | `scripts/sync-feeds.mjs` + `.github/workflows/sync-feeds.yml` | N/A (reads shared backend) | 3-hour keyless schedule (`cron: "0 */3 * * *"`) + real-time client focus/pull refresh | Update target DB writer in `scripts/sync-feeds.mjs` if moving off Appwrite. |
