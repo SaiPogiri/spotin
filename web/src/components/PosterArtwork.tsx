@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Film } from "lucide-react";
 import { isSafeImageSrc } from "../lib/url";
 
@@ -20,6 +20,11 @@ export function PosterArtwork({
   className = "",
 }: PosterArtworkProps) {
   const [imageError, setImageError] = useState(false);
+
+  useEffect(() => {
+    setImageError(false);
+  }, [posterUrl]);
+
   const canRenderImage = Boolean(posterUrl && isSafeImageSrc(posterUrl) && !imageError);
 
   const aspectClass =

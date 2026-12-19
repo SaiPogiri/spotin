@@ -121,6 +121,7 @@ export function GlobalSearchModal({
   const [sportsLoaded, setSportsLoaded] = useState(false);
   const [liveMedia, setLiveMedia] = useState<EntertainmentItemRow[]>([]);
   const [loadingLive, setLoadingLive] = useState(false);
+  const [failedImageIds, setFailedImageIds] = useState<Record<string, boolean>>({});
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -638,11 +639,16 @@ export function GlobalSearchModal({
                           : "hover:bg-[var(--surface-elevated)]/70"
                       }`}
                     >
-                      {entry.imageUrl && isSafeImageSrc(entry.imageUrl) ? (
+                      {entry.imageUrl &&
+                      isSafeImageSrc(entry.imageUrl) &&
+                      !failedImageIds[entry.id] ? (
                         <img
                           src={entry.imageUrl}
                           alt=""
                           referrerPolicy="no-referrer"
+                          onError={() =>
+                            setFailedImageIds((prev) => ({ ...prev, [entry.id]: true }))
+                          }
                           className="h-11 w-9 shrink-0 rounded-lg border border-[var(--border)] object-cover"
                         />
                       ) : (

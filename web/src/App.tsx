@@ -98,7 +98,7 @@ const ROUTE_PATHS: Record<SpotinRoute, string> = {
 function parseInitialRoute(): SpotinRoute {
   const path = window.location.pathname.toLowerCase();
   if (path.startsWith("/entertainment")) return "entertainment";
-  if (path.startsWith("/explore")) return "explore";
+  if (path.startsWith("/explore") || path.startsWith("/nearby")) return "explore";
   if (path.startsWith("/calendar")) return "calendar";
   if (path.startsWith("/sports")) return "sports";
   if (path.startsWith("/communities")) return "communities";

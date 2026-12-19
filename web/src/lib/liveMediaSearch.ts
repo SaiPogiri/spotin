@@ -10,6 +10,9 @@ const INDIAN_LANGUAGE_PATTERNS: ReadonlyArray<{ label: string; regex: RegExp }> 
   { label: "Kannada", regex: /\b(kannada|sandalwood|bengaluru|bangalore|karnataka)\b/i },
   { label: "Japanese", regex: /\b(japanese|japan|anime|manga|tokyo)\b/i },
   { label: "Korean", regex: /\b(korean|korea|k-drama|seoul)\b/i },
+  { label: "Spanish", regex: /\b(spanish|spain|mexican)\b/i },
+  { label: "French", regex: /\b(french|france)\b/i },
+  { label: "German", regex: /\b(german|germany)\b/i },
 ];
 
 function inferLanguage(hints: string[], fallback?: string | null): string | null {
@@ -253,10 +256,13 @@ async function searchTvMazeShows(query: string): Promise<EntertainmentItemRow[]>
   }
 }
 
-async function searchItunesMovies(query: string): Promise<EntertainmentItemRow[]> {
+async function searchItunesMovies(
+  query: string,
+  country: "IN" | "US" = "IN"
+): Promise<EntertainmentItemRow[]> {
   try {
-    // Keyless public iTunes Search API scoped to India store for rich Telugu, Tamil, Hindi, Malayalam, Kannada & global movies.
-    const url = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=movie&entity=movie&country=IN&limit=8`;
+    // Keyless public iTunes Search API (India store first, US supplement for international releases).
+    const url = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=movie&entity=movie&country=${country}&limit=8`;
     const res = await fetch(url, {
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(4500),
@@ -304,6 +310,116 @@ async function searchItunesMovies(query: string): Promise<EntertainmentItemRow[]
   }
 }
 
+const WIKI_PERSON_OR_NON_MEDIA_RE =
+  /\b(actor|actress|singer|composer|musician|politician|cricketer|director|cinematographer|filmmaker|screenwriter|writer|producer|editor|choreographer|footballer|athlete|album|song|soundtrack|village|city|town|district|company|university|temple)\b/i;
+
+const WIKI_MEDIA_RE =
+  /\b(film|movie|motion picture|television series|tv series|web series|streaming series|miniseries|drama series|comedy series|animated series|anime|documentary)\b/i;
+
+async function searchWikipediaMedia(
+  query: string,
+  preferredType: "all" | "movie" | "series" | "anime" = "all"
+): Promise<EntertainmentItemRow[]> {
+  try {
+    const url =
+      `https://en.wikipedia.org/w/api.php?action=query&generator=search` +
+      `&gsrsearch=${encodeURIComponent(query)}` +
+      `&gsrnamespace=0&gsrlimit=8&prop=pageimages|extracts|info|description` +
+      `&inprop=url&piprop=thumbnail|original&pithumbsize=500&pilicense=any` +
+      `&exintro=1&explaintext=1&exsentences=3&format=json&origin=*`;
+    const res = await fetch(url, {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!res.ok) return [];
+    const payload = (await res.json()) as {
+      query?: {
+        pages?: Record<
+          string,
+          {
+            pageid: number;
+            index?: number;
+            title?: string;
+            description?: string;
+            extract?: string;
+            fullurl?: string;
+            thumbnail?: { source?: string };
+            original?: { source?: string };
+          }
+        >;
+      };
+    };
+
+    const pages = Object.values(payload.query?.pages ?? {}).sort(
+      (a, b) => (a.index ?? 99) - (b.index ?? 99)
+    );
+    const rows: EntertainmentItemRow[] = [];
+
+    for (const page of pages) {
+      const rawTitle = (page.title ?? "").trim();
+      if (!rawTitle || /^list of\b/i.test(rawTitle)) continue;
+      if (/\bseason\s+\d+$/i.test(rawTitle)) continue;
+
+      const desc = (page.description ?? "").trim();
+      const extract = (page.extract ?? "").trim();
+      if (desc && WIKI_PERSON_OR_NON_MEDIA_RE.test(desc)) continue;
+      if (!WIKI_MEDIA_RE.test(desc) && !WIKI_MEDIA_RE.test(extract.slice(0, 240))) continue;
+
+      const combinedMeta = `${desc} ${extract.slice(0, 240)}`.toLowerCase();
+      const type: "movie" | "series" | "anime" = /\banime\b/.test(combinedMeta)
+        ? "anime"
+        : /\b(television series|tv series|web series|streaming series|miniseries|drama series|comedy series|animated series)\b/.test(
+              combinedMeta
+            )
+          ? "series"
+          : "movie";
+
+      if (preferredType !== "all" && type !== preferredType) continue;
+
+      const cleanTitle = rawTitle
+        .replace(/\s*\((?:\d{4}\s+)?(?:film|movie|tv series|television series|web series|miniseries|anime)\)$/i, "")
+        .trim();
+      const yearMatch = `${desc} ${extract}`.match(/\b(19|20)\d{2}\b/);
+      const releaseDate = yearMatch ? `${yearMatch[0]}-01-01` : null;
+      const language = inferLanguage([cleanTitle, desc, extract, query]);
+
+      const genres: string[] = [];
+      if (type === "movie") genres.push("Movie");
+      else if (type === "anime") genres.push("Anime");
+      else genres.push("Series");
+      if (language && language !== "English") genres.push(language);
+      if (/\bromantic comedy\b/i.test(combinedMeta)) genres.push("Rom-Com");
+      else if (/\baction\b/i.test(combinedMeta)) genres.push("Action");
+      else if (/\bthriller\b/i.test(combinedMeta)) genres.push("Thriller");
+      else if (/\bhorror\b/i.test(combinedMeta)) genres.push("Horror");
+      else if (/\bdrama\b/i.test(combinedMeta)) genres.push("Drama");
+      else if (/\bcomedy\b/i.test(combinedMeta)) genres.push("Comedy");
+      else if (/\bscience fiction|sci-fi\b/i.test(combinedMeta)) genres.push("Sci-Fi");
+
+      const row = makeSyntheticRow({
+        id: `live-ref-${page.pageid}`,
+        externalId: `wiki-${page.pageid}`,
+        source: "Wikipedia",
+        type,
+        title: cleanTitle || rawTitle,
+        posterUrl: page.thumbnail?.source ?? page.original?.source ?? null,
+        releaseDate,
+        rating: null,
+        genres,
+        synopsis: extract || desc || null,
+        language,
+        officialUrl: page.fullurl ?? null,
+      });
+      if (row) rows.push(row);
+      if (rows.length >= 6) break;
+    }
+
+    return rows;
+  } catch {
+    return [];
+  }
+}
+
 const searchCache = new Map<string, EntertainmentItemRow[]>();
 
 export async function searchLiveRegionalMedia(
@@ -327,18 +443,29 @@ export async function searchLiveRegionalMedia(
   const shouldSearchSeries = preferredType === "all" || preferredType === "series";
   const shouldSearchMovies = preferredType === "all" || preferredType === "movie";
 
-  const [movies, series, animePrimary] = await Promise.all([
-    shouldSearchMovies ? searchItunesMovies(searchTerm) : Promise.resolve([]),
+  const [moviesIn, series, animePrimary] = await Promise.all([
+    shouldSearchMovies ? searchItunesMovies(searchTerm, "IN") : Promise.resolve([]),
     shouldSearchSeries ? searchTvMazeShows(searchTerm) : Promise.resolve([]),
     shouldSearchAnime ? searchAniListAnime(searchTerm) : Promise.resolve([]),
   ]);
+
+  let movies = moviesIn;
+  if (shouldSearchMovies && movies.length < 3) {
+    const moviesUs = await searchItunesMovies(searchTerm, "US");
+    movies = [...movies, ...moviesUs];
+  }
 
   let anime = animePrimary;
   if (shouldSearchAnime && anime.length === 0) {
     anime = await searchJikanAnime(searchTerm);
   }
 
-  const combined = [...movies, ...series, ...anime];
+  let combined = [...movies, ...series, ...anime];
+  // Fill gaps for theatrical/regional Indian or international titles not yet on store/TV APIs (e.g. "Alias Rukmini").
+  if (combined.length < 3) {
+    const referenceMatches = await searchWikipediaMedia(searchTerm, preferredType);
+    combined = [...combined, ...referenceMatches];
+  }
   const deduped: EntertainmentItemRow[] = [];
   const seenKeys = new Set<string>();
   const seenTitleType = new Set<string>();

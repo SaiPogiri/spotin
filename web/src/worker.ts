@@ -201,10 +201,38 @@ async function handleChat(request: Request, env: SpotinWorkerEnv): Promise<Respo
 export default {
   async fetch(request: Request, env: SpotinWorkerEnv): Promise<Response> {
     const url = new URL(request.url);
-    if (url.pathname === "/api/chat") {
-      return handleChat(request, env);
+    if (url.pathname.startsWith("/api/")) {
+      if (url.pathname === "/api/chat") {
+        return handleChat(request, env);
+      }
+      return jsonResponse({ error: "Not found" }, 404);
     }
+
     const assetResponse = await env.ASSETS.fetch(request);
+    if (
+      assetResponse.status === 404 &&
+      (request.method === "GET" || request.method === "HEAD")
+    ) {
+      const indexUrl = new URL("/index.html", url.origin);
+      const indexRequest = new Request(indexUrl.toString(), {
+        method: request.method,
+        headers: request.headers,
+      });
+      const indexResponse = await env.ASSETS.fetch(indexRequest);
+      if (indexResponse.ok) {
+        const headers = new Headers(indexResponse.headers);
+        if (!headers.has("Content-Type")) {
+          headers.set("Content-Type", "text/html; charset=utf-8");
+        }
+        return applySecurityHeaders(
+          new Response(indexResponse.body, {
+            status: 200,
+            headers,
+          })
+        );
+      }
+    }
+
     return applySecurityHeaders(assetResponse);
   },
 };

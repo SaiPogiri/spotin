@@ -510,9 +510,16 @@ class SpotinRepository : SpotinDataProvider {
             val animePrimary = anilistDeferred.await()
             val animeItems = if (animePrimary.isNotEmpty()) animePrimary else searchJikanAnime(expanded)
             val seriesItems = tvmazeDeferred.await()
-            val movieItems = moviesDeferred.await()
+            val moviesIn = moviesDeferred.await()
+            val movieItems = if (moviesIn.size < 3) moviesIn + searchItunesMovies(expanded, "US") else moviesIn
+            val baseCombined = movieItems + seriesItems + animeItems
+            val enrichedCombined = if (baseCombined.size < 3) {
+                baseCombined + searchWikipediaMedia(expanded)
+            } else {
+                baseCombined
+            }
 
-            dedupeMediaItems(movieItems + seriesItems + animeItems).take(24)
+            dedupeMediaItems(enrichedCombined).take(24)
         }
 
         if (searchCache.size > 40) {
@@ -770,11 +777,11 @@ class SpotinRepository : SpotinDataProvider {
         }
     }
 
-    private fun searchItunesMovies(query: String): List<EntertainmentItem> {
+    private fun searchItunesMovies(query: String, country: String = "IN"): List<EntertainmentItem> {
         return try {
             val encoded = URLEncoder.encode(query, "UTF-8")
             val req = Request.Builder()
-                .url("https://itunes.apple.com/search?term=$encoded&entity=movie&country=IN&limit=8")
+                .url("https://itunes.apple.com/search?term=$encoded&entity=movie&country=$country&limit=8")
                 .header("Accept", "application/json")
                 .build()
             httpClient.newCall(req).execute().use { res ->
@@ -815,6 +822,98 @@ class SpotinRepository : SpotinDataProvider {
                                 language = inferLanguage(primaryGenre, "$title $desc"),
                             )
                         )
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun searchWikipediaMedia(query: String): List<EntertainmentItem> {
+        return try {
+            val encoded = URLEncoder.encode(query, "UTF-8")
+            val req = Request.Builder()
+                .url(
+                    "https://en.wikipedia.org/w/api.php?action=query&generator=search" +
+                        "&gsrsearch=$encoded&gsrnamespace=0&gsrlimit=8" +
+                        "&prop=pageimages|extracts|info|description&inprop=url" +
+                        "&piprop=thumbnail|original&pithumbsize=500&pilicense=any" +
+                        "&exintro=1&explaintext=1&exsentences=3&format=json"
+                )
+                .header("Accept", "application/json")
+                .header("User-Agent", "Spotin/1.0")
+                .build()
+            val nonMediaRegex = Regex(
+                "\\b(actor|actress|singer|composer|musician|politician|cricketer|director|cinematographer|filmmaker|screenwriter|writer|producer|editor|choreographer|footballer|athlete|album|song|soundtrack|village|city|town|district|company|university|temple)\\b",
+                RegexOption.IGNORE_CASE,
+            )
+            val mediaRegex = Regex(
+                "\\b(film|movie|motion picture|television series|tv series|web series|streaming series|miniseries|drama series|comedy series|animated series|anime|documentary)\\b",
+                RegexOption.IGNORE_CASE,
+            )
+            val yearRegex = Regex("\\b(19|20)\\d{2}\\b")
+            httpClient.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return emptyList()
+                val text = res.body?.string() ?: return emptyList()
+                val pagesObj = JSONObject(text).optJSONObject("query")?.optJSONObject("pages") ?: return emptyList()
+                val pages = buildList {
+                    val keys = pagesObj.keys()
+                    while (keys.hasNext()) {
+                        pagesObj.optJSONObject(keys.next())?.let { add(it) }
+                    }
+                }.sortedBy { it.optInt("index", 99) }
+
+                buildList {
+                    for (page in pages) {
+                        val rawTitle = page.optString("title").trim()
+                        if (rawTitle.isEmpty() || rawTitle.startsWith("List of ", ignoreCase = true)) continue
+                        if (Regex("\\bseason\\s+\\d+$", RegexOption.IGNORE_CASE).containsMatchIn(rawTitle)) continue
+                        val desc = page.optString("description").trim()
+                        val extract = cleanDisplayText(page.optString("extract"))
+                        if (desc.isNotEmpty() && nonMediaRegex.containsMatchIn(desc)) continue
+                        if (!mediaRegex.containsMatchIn(desc) && !mediaRegex.containsMatchIn(extract.take(240))) continue
+
+                        val combinedMeta = "$desc ${extract.take(240)}".lowercase()
+                        val type = when {
+                            combinedMeta.contains("anime") -> "anime"
+                            Regex("\\b(television series|tv series|web series|streaming series|miniseries|drama series|comedy series|animated series)\\b").containsMatchIn(combinedMeta) -> "series"
+                            else -> "movie"
+                        }
+                        val cleanTitle = rawTitle.replace(
+                            Regex("\\s*\\((?:\\d{4}\\s+)?(?:film|movie|tv series|television series|web series|miniseries|anime)\\)$", RegexOption.IGNORE_CASE),
+                            "",
+                        ).trim().ifEmpty { rawTitle }
+                        val year = yearRegex.find("$desc $extract")?.value
+                        val lang = inferLanguage(null, "$cleanTitle $desc $extract $query")
+                        val thumb = (
+                            page.optJSONObject("thumbnail")?.optString("source")
+                                ?.takeIf { Formatting.isSafeHttpsUrl(it) }
+                                ?: page.optJSONObject("original")?.optString("source")
+                                    ?.takeIf { Formatting.isSafeHttpsUrl(it) }
+                        )
+                        val url = page.optString("fullurl").takeIf { Formatting.isSafeHttpsUrl(it) }
+                        val genres = buildList {
+                            add(type.replaceFirstChar { it.uppercase() })
+                            if (lang != "English") add(lang)
+                        }
+                        add(
+                            EntertainmentItem(
+                                id = "live_ref_${page.optInt("pageid")}",
+                                title = cleanTitle,
+                                type = type,
+                                source = "Wikipedia",
+                                posterUrl = thumb,
+                                releaseDate = year?.let { "$it-01-01" },
+                                rating = null,
+                                genres = genres,
+                                synopsis = extract.ifEmpty { desc }.take(420),
+                                officialUrl = url,
+                                language = lang,
+                                region = if (desc.contains("Indian", ignoreCase = true)) "IN" else null,
+                            )
+                        )
+                        if (size >= 6) break
                     }
                 }
             }
