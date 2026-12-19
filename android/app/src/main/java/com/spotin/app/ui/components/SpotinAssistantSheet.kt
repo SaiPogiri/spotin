@@ -79,11 +79,12 @@ import com.spotin.app.ui.theme.SpotinTextMuted
 import com.spotin.app.ui.theme.SpotinTextPrimary
 
 private val STARTER_CHIPS = listOf(
-    "What's happening today?",
-    "Top rated movies",
-    "Airing anime",
-    "Free events near me",
-    "How to host an event?",
+    "🎬 Top Movies",
+    "🍥 Airing Anime",
+    "📍 Nearby Events",
+    "🏏 Sports & Live",
+    "🆓 Free Tonight",
+    "➕ Host an Event",
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -108,7 +109,7 @@ fun SpotinAssistantSheet(
             AssistantMessage(
                 id = "welcome",
                 isUser = false,
-                text = "Hi! Ask me what's live today, top movies, airing anime, free local events, or how to host a gathering.",
+                text = "Hi! Welcome to Spotin — Discover. Rate. Gather. Tap a quick option below or ask about movies, anime, nearby events, live sports, or hosting.",
             ),
         )
     }

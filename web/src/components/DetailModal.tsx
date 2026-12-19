@@ -5,38 +5,48 @@ import {
   BellRing,
   Bookmark,
   Calendar,
+  CalendarPlus,
   Check,
   CheckCircle2,
   Clock,
   Copy,
   ExternalLink,
   Flag,
+  Globe,
   Lock,
   MapPin,
   Navigation,
+  RefreshCw,
   Share2,
+  ShieldCheck,
   Star,
   Ticket,
   Users,
   X,
 } from "lucide-react";
 import { DigitalEventPassModal } from "./DigitalEventPassModal";
+import { ReportIssueModal } from "./ReportIssueModal";
 import { ReviewsAndComments } from "./ReviewsAndComments";
 import { VerificationBadge } from "./VerificationBadge";
 import { formatLocalCurrency } from "../lib/currency";
 import {
   getEventRsvp,
   getReminderIds,
+  redeemEventPassCode,
+  revokePrivateEventInvite,
+  rotatePrivateEventInvite,
   setEventRsvp,
   toggleReminderId,
 } from "../lib/data/SpotinDataAdapter";
 import {
+  buildGoogleCalendarUrl,
   buildGoogleMapsDirectionsUrl,
   buildSpotinInviteUrl,
   formatDateTime,
   formatRating,
   formatRelativeTime,
   formatShortDate,
+  getEventCountdown,
   isSafeImageSrc,
   sanitizeExternalUrl,
   shareSpotinInvite,
@@ -45,6 +55,7 @@ import {
 import type {
   EntertainmentItemRow,
   EventRsvpRecord,
+  ListingIssueReason,
   LocalEventRow,
   NewsFeedRow,
   PromotionRow,
@@ -73,6 +84,13 @@ interface DetailModalProps {
     rowId: string,
     status: VerificationStatus
   ) => void;
+  onSubmitReport?: (input: {
+    targetId: string;
+    targetTitle: string;
+    targetKind: "event" | "promotion" | "entertainment";
+    reason: ListingIssueReason;
+    details?: string;
+  }) => void;
   onNotify?: (message: string) => void;
 }
 
@@ -194,34 +212,50 @@ export function DetailModal({
   isSaved = false,
   onAddToWatchlist,
   onUpdateVerification,
+  onSubmitReport,
   onNotify,
 }: DetailModalProps) {
   const [imageFailed, setImageFailed] = useState(false);
   const [rsvp, setRsvp] = useState<EventRsvpRecord | null>(null);
   const [passModalOpen, setPassModalOpen] = useState(false);
+  const [reportModalOpen, setReportModalOpen] = useState(false);
   const [reminderActive, setReminderActive] = useState(false);
+  const [localInviteCode, setLocalInviteCode] = useState<string | null>(null);
+  const [localInviteRevoked, setLocalInviteRevoked] = useState(false);
+  const [checkInInput, setCheckInInput] = useState("");
+  const [checkInResult, setCheckInResult] = useState<{
+    tone: "success" | "warning" | "error";
+    text: string;
+  } | null>(null);
 
   useEffect(() => {
     setImageFailed(false);
     setPassModalOpen(false);
+    setReportModalOpen(false);
+    setCheckInInput("");
+    setCheckInResult(null);
     if (!item) return;
     const targetId = getTargetId(item);
     setReminderActive(getReminderIds().includes(targetId));
     if (item.kind === "event") {
       setRsvp(getEventRsvp(item.data.$id));
+      setLocalInviteCode(item.data.invite_code ?? null);
+      setLocalInviteRevoked(Boolean(item.data.invite_revoked));
     } else {
       setRsvp(null);
+      setLocalInviteCode(null);
+      setLocalInviteRevoked(false);
     }
   }, [item]);
 
   useEffect(() => {
     if (!item) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !passModalOpen) onClose();
+      if (event.key === "Escape" && !passModalOpen && !reportModalOpen) onClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [item, passModalOpen, onClose]);
+  }, [item, passModalOpen, reportModalOpen, onClose]);
 
   if (!item) return null;
 
@@ -254,6 +288,32 @@ export function DetailModal({
           )
         : null;
 
+  const calendarUrl =
+    item.kind === "event"
+      ? buildGoogleCalendarUrl({
+          title,
+          startDate: item.data.start_date,
+          endDate: item.data.end_date,
+          details: `${item.data.category} at ${item.data.venue}, ${item.data.city}`,
+          location: item.data.address
+            ? `${item.data.venue}, ${item.data.address}, ${item.data.city}`
+            : `${item.data.venue}, ${item.data.city}`,
+        })
+      : item.kind === "entertainment" && item.data.release_date
+        ? buildGoogleCalendarUrl({
+            title: `${title} (${category})`,
+            startDate: item.data.release_date,
+            details: item.data.synopsis ?? "Saved from Spotin",
+          })
+        : item.kind === "sport"
+          ? buildGoogleCalendarUrl({
+              title,
+              startDate: item.data.startTimeIso,
+              details: item.data.competition,
+              location: item.data.venue,
+            })
+          : null;
+
   const isFreeEvent =
     item.kind === "event" &&
     (item.data.entry_fee === undefined ||
@@ -262,6 +322,14 @@ export function DetailModal({
 
   const isPrivateEvent =
     item.kind === "event" && item.data.visibility === "private";
+
+  const hasValidPrivateInvite =
+    !isPrivateEvent || Boolean(localInviteCode && !localInviteRevoked);
+
+  const eventCountdown =
+    item.kind === "event"
+      ? getEventCountdown(item.data.start_date, item.data.registration_deadline)
+      : null;
 
   const goingCount =
     item.kind === "event"
@@ -297,9 +365,9 @@ export function DetailModal({
   };
 
   const handleShare = async () => {
-    if (item.kind === "event" && item.data.visibility === "private" && item.data.invite_code) {
+    if (item.kind === "event" && item.data.visibility === "private" && localInviteCode && !localInviteRevoked) {
       const result = await shareSpotinInvite({
-        code: item.data.invite_code,
+        code: localInviteCode,
         title,
         subtitle: `${item.data.venue}, ${item.data.city}`,
       });
@@ -315,12 +383,46 @@ export function DetailModal({
   };
 
   const handleCopyInviteLink = async () => {
-    if (item.kind !== "event" || !item.data.invite_code) return;
+    if (item.kind !== "event" || !localInviteCode || localInviteRevoked) return;
     try {
-      await navigator.clipboard.writeText(buildSpotinInviteUrl(item.data.invite_code));
+      await navigator.clipboard.writeText(buildSpotinInviteUrl(localInviteCode));
       onNotify?.("Invite link copied!");
     } catch {
       onNotify?.("Could not copy invite link.");
+    }
+  };
+
+  const handleRevokeInvite = () => {
+    if (item.kind !== "event") return;
+    revokePrivateEventInvite(item.data.$id);
+    setLocalInviteCode(null);
+    setLocalInviteRevoked(true);
+    onNotify?.("Invite link revoked.");
+  };
+
+  const handleRotateInvite = () => {
+    if (item.kind !== "event") return;
+    const updated = rotatePrivateEventInvite(item.data.$id);
+    const nextCode = updated?.invite_code ?? null;
+    setLocalInviteCode(nextCode);
+    setLocalInviteRevoked(false);
+    onNotify?.(nextCode ? `New invite code generated: ${nextCode}` : "Invite rotated.");
+  };
+
+  const handleCheckInSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (item.kind !== "event") return;
+    const result = redeemEventPassCode(item.data.$id, checkInInput);
+    if (result.status === "redeemed") {
+      setCheckInResult({ tone: "success", text: "Pass verified and checked in." });
+      setCheckInInput("");
+    } else if (result.status === "already_used") {
+      setCheckInResult({
+        tone: "warning",
+        text: "Already redeemed — duplicate scan blocked.",
+      });
+    } else {
+      setCheckInResult({ tone: "error", text: "Enter a valid pass code to verify." });
     }
   };
 
@@ -432,10 +534,30 @@ export function DetailModal({
                   <VerificationBadge status={item.data.verification_status} />
                 )}
 
-              {item.kind === "event" && item.data.is_verified_host && (
+              {item.kind === "event" && (item.data.is_verified_host || item.data.organizer_verified) && (
                 <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 backdrop-blur-md">
                   <BadgeCheck className="h-3.5 w-3.5" aria-hidden={true} />
                   <span>Verified Host</span>
+                </span>
+              )}
+
+              {item.kind === "event" && item.data.is_promoted && (
+                <span className="rounded-full border border-amber-400/40 bg-amber-500/20 px-2.5 py-1 text-[11px] font-semibold text-amber-100 backdrop-blur-md">
+                  Promoted
+                </span>
+              )}
+
+              {eventCountdown && (
+                <span
+                  className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold backdrop-blur-md ${
+                    eventCountdown.expired
+                      ? "border-white/20 bg-black/60 text-slate-300"
+                      : eventCountdown.urgent
+                        ? "border-rose-400/45 bg-rose-500/25 text-rose-100"
+                        : "border-cyan-400/40 bg-cyan-500/20 text-cyan-100"
+                  }`}
+                >
+                  {eventCountdown.label}
                 </span>
               )}
             </div>
@@ -502,8 +624,9 @@ export function DetailModal({
                   <span className="inline-flex items-center gap-1.5 text-[var(--text)]">
                     <MapPin className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
                     <span>
-                      {item.data.venue}
-                      {item.data.address ? ` · ${item.data.address}` : `, ${item.data.city}`}
+                      {hasValidPrivateInvite
+                        ? `${item.data.venue}${item.data.address ? ` · ${item.data.address}` : `, ${item.data.city}`}`
+                        : `${item.data.city} · Exact address hidden until valid invite is entered`}
                     </span>
                   </span>
                   <span className="font-mono tabular-nums">
@@ -545,15 +668,51 @@ export function DetailModal({
                 </>
               )}
 
+              {item.kind === "event" && item.data.mode && (
+                <span className="inline-flex items-center gap-1 capitalize text-[var(--text)]">
+                  <Globe className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
+                  <span>{item.data.mode}</span>
+                </span>
+              )}
+
               <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
                 <Clock className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
                 <span>
                   {item.kind === "sport"
                     ? item.data.competition
-                    : `Updated ${formatRelativeTime(lastUpdated)}`}
+                    : item.kind === "event" || item.kind === "promotion"
+                      ? `Last checked ${formatShortDate(lastUpdated)}`
+                      : `Updated ${formatRelativeTime(lastUpdated)}`}
                 </span>
               </span>
             </div>
+
+            {item.kind === "event" &&
+              item.data.verification_status === "date_changed" &&
+              item.data.previous_start_date && (
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-700 dark:text-amber-300">
+                  Date updated — previously scheduled for{" "}
+                  <span className="font-mono font-medium">
+                    {formatShortDate(item.data.previous_start_date)}
+                  </span>
+                  .
+                </div>
+              )}
+
+            {item.kind === "event" &&
+              item.data.anime_tags &&
+              item.data.anime_tags.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {item.data.anime_tags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="rounded-md border border-violet-500/25 bg-violet-500/10 px-2 py-0.5 text-[11px] font-medium text-violet-700 dark:text-violet-300"
+                    >
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              )}
 
             {/* Summary */}
             <p className="text-sm leading-relaxed text-[var(--muted)] sm:text-[15px]">
@@ -574,9 +733,65 @@ export function DetailModal({
                         }`}
             </p>
 
-            {/* Lightweight Group Notes: What to Bring & Private Invite Code */}
+            {/* Event Verification Checklist (public events) */}
+            {item.kind === "event" && !isPrivateEvent && (() => {
+              const checklist = item.data.verification_checklist ?? {
+                officialSourceAvailable: Boolean(externalUrl),
+                venueConfirmed: Boolean(item.data.venue && item.data.city),
+                dateTimeConfirmed: Boolean(item.data.start_date),
+                registrationLinkStatus: externalUrl ? "active" : "missing",
+                lastVerifiedAt: item.data.last_checked_at || item.data.$updatedAt,
+              };
+              const checks = [
+                { label: "Official source", ok: checklist.officialSourceAvailable },
+                { label: "Venue confirmed", ok: checklist.venueConfirmed },
+                { label: "Date & time confirmed", ok: checklist.dateTimeConfirmed },
+                {
+                  label:
+                    checklist.registrationLinkStatus === "active"
+                      ? "Registration link active"
+                      : checklist.registrationLinkStatus === "check_needed"
+                        ? "Link check needed"
+                        : "No external link",
+                  ok: checklist.registrationLinkStatus === "active",
+                },
+              ];
+              return (
+                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-600 dark:text-emerald-300">
+                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden={true} />
+                      <span>Verification Checklist</span>
+                    </span>
+                    <span className="font-mono text-[11px] text-[var(--muted)]">
+                      Checked {formatShortDate(checklist.lastVerifiedAt)}
+                    </span>
+                  </div>
+                  <div className="mt-2.5 grid grid-cols-2 gap-2">
+                    {checks.map((chk) => (
+                      <div
+                        key={chk.label}
+                        className="flex items-center gap-1.5 text-xs text-[var(--text)]"
+                      >
+                        <CheckCircle2
+                          className={`h-3.5 w-3.5 shrink-0 ${
+                            chk.ok ? "text-emerald-500" : "text-[var(--muted)]/60"
+                          }`}
+                          aria-hidden={true}
+                        />
+                        <span className={chk.ok ? "text-[var(--text)]" : "text-[var(--muted)]"}>
+                          {chk.label}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Lightweight Group Notes: What to Bring, Private Invite Security & Pass Check-In */}
             {item.kind === "event" &&
-              (item.data.what_to_bring || (isPrivateEvent && item.data.invite_code)) && (
+              (item.data.what_to_bring || isPrivateEvent || isFreeEvent) && (
                 <div className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-4">
                   {item.data.what_to_bring && (
                     <div>
@@ -589,35 +804,101 @@ export function DetailModal({
                     </div>
                   )}
 
-                  {isPrivateEvent && item.data.invite_code && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-3 first:border-t-0 first:pt-0">
-                      <div>
-                        <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--accent-secondary)]">
-                          Private Invite Code
-                        </p>
-                        <p className="mt-0.5 font-mono text-base font-bold tracking-widest text-[var(--text)]">
-                          {item.data.invite_code}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => void handleCopyInviteLink()}
-                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]/60"
-                        >
-                          <Copy className="h-3.5 w-3.5" aria-hidden={true} />
-                          <span>Copy Link</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleShare()}
-                          className="spotin-btn-primary inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold"
-                        >
-                          <Share2 className="h-3.5 w-3.5" aria-hidden={true} />
-                          <span>Share Invite</span>
-                        </button>
+                  {isPrivateEvent && (
+                    <div className="space-y-3 border-t border-[var(--border)] pt-3 first:border-t-0 first:pt-0">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--accent-secondary)]">
+                            Private Invite Code
+                          </p>
+                          <p className="mt-0.5 font-mono text-base font-bold tracking-widest text-[var(--text)]">
+                            {localInviteRevoked || !localInviteCode
+                              ? "REVOKED"
+                              : localInviteCode}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {localInviteCode && !localInviteRevoked && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => void handleCopyInviteLink()}
+                                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]/60"
+                              >
+                                <Copy className="h-3.5 w-3.5" aria-hidden={true} />
+                                <span>Copy Link</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleShare()}
+                                className="spotin-btn-primary inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold"
+                              >
+                                <Share2 className="h-3.5 w-3.5" aria-hidden={true} />
+                                <span>Share Invite</span>
+                              </button>
+                            </>
+                          )}
+                          <button
+                            type="button"
+                            onClick={handleRotateInvite}
+                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]/60"
+                          >
+                            <RefreshCw className="h-3.5 w-3.5" aria-hidden={true} />
+                            <span>Rotate</span>
+                          </button>
+                          {!localInviteRevoked && localInviteCode && (
+                            <button
+                              type="button"
+                              onClick={handleRevokeInvite}
+                              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-500/20 dark:text-rose-300"
+                            >
+                              <span>Revoke</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
+                  )}
+
+                  {isFreeEvent && (
+                    <form
+                      onSubmit={handleCheckInSubmit}
+                      className="space-y-2 border-t border-[var(--border)] pt-3 first:border-t-0 first:pt-0"
+                    >
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">
+                        Organiser Pass Check-In (Blocks Duplicate Scans)
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="text"
+                          value={checkInInput}
+                          onChange={(e) => setCheckInInput(e.target.value.toUpperCase())}
+                          placeholder="Enter pass code (e.g. SPTN-XXXX)"
+                          aria-label="Event pass code"
+                          className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 font-mono text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none"
+                        />
+                        <button
+                          type="submit"
+                          className="rounded-xl border border-[var(--accent)]/40 bg-[var(--accent)]/12 px-3.5 py-2 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent)]/20"
+                        >
+                          Verify Pass
+                        </button>
+                      </div>
+                      {checkInResult && (
+                        <p
+                          role="status"
+                          className={`text-xs font-medium ${
+                            checkInResult.tone === "success"
+                              ? "text-emerald-600 dark:text-emerald-300"
+                              : checkInResult.tone === "warning"
+                                ? "text-amber-600 dark:text-amber-300"
+                                : "text-rose-600 dark:text-rose-300"
+                          }`}
+                        >
+                          {checkInResult.text}
+                        </p>
+                      )}
+                    </form>
                   )}
                 </div>
               )}
@@ -705,7 +986,7 @@ export function DetailModal({
                 <span>{reminderActive ? "Reminding" : "Remind Me"}</span>
               </button>
 
-              {directionsUrl && (
+              {directionsUrl && hasValidPrivateInvite && (
                 <a
                   href={directionsUrl}
                   target="_blank"
@@ -717,32 +998,45 @@ export function DetailModal({
                 </a>
               )}
 
+              {calendarUrl && (
+                <a
+                  href={calendarUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]/60 whitespace-nowrap shrink-0"
+                >
+                  <CalendarPlus className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
+                  <span>Add to Google Calendar</span>
+                </a>
+              )}
+
               {(item.kind === "event" || item.kind === "promotion") &&
                 !isPrivateEvent &&
                 onUpdateVerification && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onUpdateVerification(item.kind, item.data.$id, "community_confirmed")
-                      }
-                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300 whitespace-nowrap shrink-0"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden={true} />
-                      <span>Confirm Active</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onUpdateVerification(item.kind, item.data.$id, "expired")
-                      }
-                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-500/20 dark:text-rose-300 whitespace-nowrap shrink-0"
-                    >
-                      <Flag className="h-3.5 w-3.5" aria-hidden={true} />
-                      <span>Report Expired</span>
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateVerification(item.kind, item.data.$id, "source_verified")
+                    }
+                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300 whitespace-nowrap shrink-0"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden={true} />
+                    <span>Confirm Active</span>
+                  </button>
                 )}
+
+              {(item.kind === "event" ||
+                item.kind === "promotion" ||
+                item.kind === "entertainment") && (
+                <button
+                  type="button"
+                  onClick={() => setReportModalOpen(true)}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-500/20 dark:text-rose-300 whitespace-nowrap shrink-0"
+                >
+                  <Flag className="h-3.5 w-3.5" aria-hidden={true} />
+                  <span>Report Issue</span>
+                </button>
+              )}
 
               {externalUrl ? (
                 <a
@@ -780,6 +1074,26 @@ export function DetailModal({
           passCode={rsvp.passCode}
           guestName={currentUserName}
           onClose={() => setPassModalOpen(false)}
+        />
+      )}
+
+      {(item.kind === "event" ||
+        item.kind === "promotion" ||
+        item.kind === "entertainment") && (
+        <ReportIssueModal
+          open={reportModalOpen}
+          targetTitle={title}
+          onClose={() => setReportModalOpen(false)}
+          onSubmit={(reason, details) => {
+            onSubmitReport?.({
+              targetId,
+              targetTitle: title,
+              targetKind: item.kind,
+              reason,
+              details,
+            });
+            onNotify?.("Issue report submitted to review queue.");
+          }}
         />
       )}
     </>

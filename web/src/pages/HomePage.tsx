@@ -29,6 +29,7 @@ import type { DetailModalItem } from "../components/DetailModal";
 import { EventMap, type MapPinItem } from "../components/EventMap";
 import { PosterArtwork } from "../components/PosterArtwork";
 import { VerificationBadge } from "../components/VerificationBadge";
+import { eventMatchesInterests } from "../lib/categories";
 import { formatLocalCurrency } from "../lib/currency";
 import {
   getAllRsvps,
@@ -39,9 +40,12 @@ import {
 import { fetchSportsFixtures } from "../lib/sportsAdapter";
 import {
   buildGoogleMapsDirectionsUrl,
+  cleanDisplayText,
   formatDateTime,
   formatRating,
   formatRelativeTime,
+  getEventCountdown,
+  isCleanMediaTitle,
   isSafeImageSrc,
   sanitizeExternalUrl,
   shareSpotinItem,
@@ -67,6 +71,9 @@ interface HomePageProps {
   watchlist: WatchlistRow[];
   loading: boolean;
   fallbackFlags: CatalogFallbackFlags;
+  userInterests?: string[];
+  followAnimeHub?: boolean;
+  onOpenInterestPicker?: () => void;
   onNavigate: (route: SpotinRoute) => void;
   onAddToWatchlist: (itemId: string) => void;
   onOpenInstall: () => void;
@@ -93,11 +100,11 @@ const QUICK_PILLS: ReadonlyArray<{
   Icon: typeof Film;
   route?: SpotinRoute;
 }> = [
+  { id: "events", label: "Nearby Events", accent: "var(--accent-events)", Icon: PartyPopper, route: "explore" },
   { id: "sports", label: "Live Sports", accent: "var(--accent-live)", Icon: Flame, route: "sports" },
   { id: "movies", label: "Movies", accent: "var(--accent-movies)", Icon: Film, route: "entertainment" },
   { id: "anime", label: "Anime", accent: "var(--accent-anime)", Icon: Sparkles, route: "entertainment" },
   { id: "series", label: "TV Series", accent: "var(--accent-series)", Icon: Tv, route: "entertainment" },
-  { id: "events", label: "Local Events", accent: "var(--accent-events)", Icon: PartyPopper, route: "explore" },
   { id: "community", label: "Groups", accent: "var(--accent-community)", Icon: Users, route: "communities" },
   { id: "laugh", label: "Need a Laugh", accent: "var(--accent-movies)", Icon: Smile },
   { id: "binge", label: "Late Night Binge", accent: "var(--accent-series)", Icon: Moon },
@@ -133,6 +140,8 @@ export function HomePage({
   newsFeed,
   watchlist,
   loading,
+  userInterests = [],
+  followAnimeHub = false,
   onNavigate,
   onAddToWatchlist,
   onOpenSubmitEvent,
@@ -191,7 +200,105 @@ export function HomePage({
     return () => window.clearInterval(interval);
   }, [lastUpdatedAt]);
 
-  const heroSlides = useMemo(() => entertainment.slice(0, 5), [entertainment]);
+  // Build 7-12 curated, non-duplicate spotlight slides mixing movies, anime, series, sports, and events.
+  const heroSlides = useMemo(() => {
+    const slides: Array<{
+      id: string;
+      badge: string;
+      title: string;
+      synopsis: string;
+      ratingLabel: string | null;
+      chips: string[];
+      imageUrl: string | null;
+      target: DetailModalItem;
+      saveId?: string;
+    }> = [];
+    const seen = new Set<string>();
+    const pushUnique = (entry: (typeof slides)[number]) => {
+      const key = entry.title.trim().toLowerCase();
+      if (!key || seen.has(key) || slides.length >= 10) return;
+      seen.add(key);
+      slides.push(entry);
+    };
+
+    const movies = entertainment.filter((e) => e.type.toLowerCase() === "movie" && isCleanMediaTitle(e.title));
+    const anime = entertainment.filter((e) => e.type.toLowerCase() === "anime" && isCleanMediaTitle(e.title));
+    const series = entertainment.filter((e) => e.type.toLowerCase() === "series" && isCleanMediaTitle(e.title));
+
+    const maxRounds = 4;
+    for (let i = 0; i < maxRounds && slides.length < 10; i++) {
+      const m = movies[i];
+      if (m) {
+        pushUnique({
+          id: m.$id,
+          badge: "Trending Movie",
+          title: cleanDisplayText(m.title, 100),
+          synopsis: cleanDisplayText(m.synopsis, 180) || "Discover ratings, reviews, and official details on Spotin.",
+          ratingLabel: formatRating(m.rating),
+          chips: (m.genres ?? []).slice(0, 2),
+          imageUrl: m.backdrop_url || m.poster_url || null,
+          target: { kind: "entertainment", data: m },
+          saveId: m.$id,
+        });
+      }
+      const a = anime[i];
+      if (a) {
+        pushUnique({
+          id: a.$id,
+          badge: "Airing Anime",
+          title: cleanDisplayText(a.title, 100),
+          synopsis: cleanDisplayText(a.synopsis, 180) || "Track upcoming episodes and fan discussions.",
+          ratingLabel: formatRating(a.rating),
+          chips: (a.genres ?? []).slice(0, 2),
+          imageUrl: a.backdrop_url || a.poster_url || null,
+          target: { kind: "entertainment", data: a },
+          saveId: a.$id,
+        });
+      }
+      const s = series[i];
+      if (s) {
+        pushUnique({
+          id: s.$id,
+          badge: "Series Spotlight",
+          title: cleanDisplayText(s.title, 100),
+          synopsis: cleanDisplayText(s.synopsis, 180) || "New episodes and community ratings on Spotin.",
+          ratingLabel: formatRating(s.rating),
+          chips: (s.genres ?? []).slice(0, 2),
+          imageUrl: s.backdrop_url || s.poster_url || null,
+          target: { kind: "entertainment", data: s },
+          saveId: s.$id,
+        });
+      }
+      const ev = events[i];
+      if (ev) {
+        pushUnique({
+          id: ev.$id,
+          badge: ev.category,
+          title: cleanDisplayText(ev.title, 100),
+          synopsis: `${ev.venue}, ${ev.city} · ${ev.entry_fee === 0 ? "Free Entry" : "Check details"}`,
+          ratingLabel: null,
+          chips: [ev.city, ev.mode === "online" ? "Online" : "In Person"],
+          imageUrl: null,
+          target: { kind: "event", data: ev },
+        });
+      }
+      const sp = liveSports[i];
+      if (sp) {
+        pushUnique({
+          id: sp.id,
+          badge: sp.status === "live" ? "Live Sports" : sp.sport,
+          title: `${sp.homeTeam} vs ${sp.awayTeam}`,
+          synopsis: sp.scoreLabel || formatDateTime(sp.startTimeIso),
+          ratingLabel: null,
+          chips: [sp.sport, sp.status === "live" ? "Live Now" : "Upcoming"],
+          imageUrl: null,
+          target: { kind: "sport", data: sp },
+        });
+      }
+    }
+
+    return slides;
+  }, [entertainment, events, liveSports]);
   const safeHeroIndex = heroSlides.length > 0 ? heroIndex % heroSlides.length : 0;
   const heroItem = heroSlides[safeHeroIndex];
 
@@ -413,14 +520,25 @@ export function HomePage({
     return picks.slice(0, 4);
   }, [activePill, entertainment, events, promotions]);
 
+  const prioritizedEvents = useMemo(() => {
+    if (userInterests.length === 0 && !followAnimeHub) return events;
+    return [...events].sort((a, b) => {
+      const aMatch = eventMatchesInterests(a, userInterests, followAnimeHub) ? 1 : 0;
+      const bMatch = eventMatchesInterests(b, userInterests, followAnimeHub) ? 1 : 0;
+      return bMatch - aMatch;
+    });
+  }, [events, userInterests, followAnimeHub]);
+
   const mapItems = useMemo<MapPinItem[]>(() => {
-    const eventPins: MapPinItem[] = events.slice(0, 8).map((data) => ({ kind: "event", data }));
+    const eventPins: MapPinItem[] = prioritizedEvents
+      .slice(0, 8)
+      .map((data) => ({ kind: "event", data }));
     const promoPins: MapPinItem[] = promotions.slice(0, 4).map((data) => ({
       kind: "promotion",
       data,
     }));
     return [...eventPins, ...promoPins];
-  }, [events, promotions]);
+  }, [prioritizedEvents, promotions]);
 
   const sortedNews = useMemo(() => {
     return [...newsFeed]
@@ -432,11 +550,11 @@ export function HomePage({
       .slice(0, 6);
   }, [newsFeed]);
 
-  const handleShareHero = async (item: EntertainmentItemRow) => {
+  const handleShareHero = async (slide: (typeof heroSlides)[number]) => {
     const status = await shareSpotinItem({
-      id: item.$id,
-      title: item.title,
-      text: item.synopsis ?? "Discover this on Spotin",
+      id: slide.id,
+      title: slide.title,
+      text: slide.synopsis || "Discover. Rate. Gather. on Spotin",
     });
     if (status === "shared") onNotify?.("Shared!");
     else if (status === "copied") onNotify?.("Share link copied to clipboard.");
@@ -461,42 +579,50 @@ export function HomePage({
   }
 
   const heroBackdrop =
-    heroItem?.backdrop_url && isSafeImageSrc(heroItem.backdrop_url)
-      ? heroItem.backdrop_url
-      : heroItem?.poster_url && isSafeImageSrc(heroItem.poster_url)
-        ? heroItem.poster_url
-        : null;
+    heroItem?.imageUrl && isSafeImageSrc(heroItem.imageUrl) ? heroItem.imageUrl : null;
 
   const updatedLabel = minutesAgo === 0 ? "Updated just now" : `Updated ${minutesAgo} min ago`;
 
   return (
     <div className="space-y-10 sm:space-y-12">
-      {/* 1. Compact Live Ticker Strip */}
+      {/* 1. Compact Live Now Strip */}
       {liveTickerItems.length > 0 && (
-        <section aria-label="Live ticker" className="flex flex-col gap-2.5">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold tracking-wide text-[var(--text)]">
+        <section aria-label="Live now" className="flex flex-col gap-2.5">
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold tracking-wide text-[var(--text)] whitespace-nowrap">
                 <span
                   aria-hidden="true"
                   className="spotin-live-dot inline-block h-2 w-2 rounded-full"
                   style={{ backgroundColor: "var(--accent-live)" }}
                 />
-                <span>Live Ticker</span>
+                <span>Live Now</span>
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-[var(--muted)]">
+              <span className="hidden sm:inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-[var(--muted)] whitespace-nowrap">
                 <Clock className="h-2.5 w-2.5" aria-hidden={true} />
                 <span>{updatedLabel}</span>
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigate("sports")}
-              className="text-xs font-semibold hover:underline whitespace-nowrap shrink-0"
-              style={{ color: "var(--accent-live)" }}
-            >
-              Live Scores
-            </button>
+            <div className="flex items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => onNavigate("explore")}
+                title="Pick city or use your location"
+                aria-label="Pick city or use your location"
+                className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text)] transition-colors hover:border-[var(--accent)]/60 whitespace-nowrap"
+              >
+                <MapPin className="h-3 w-3 text-[var(--accent-events)]" aria-hidden={true} />
+                <span>India</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate("sports")}
+                className="text-xs font-semibold hover:underline whitespace-nowrap shrink-0"
+                style={{ color: "var(--accent-live)" }}
+              >
+                Live Scores
+              </button>
+            </div>
           </div>
 
           <div className="no-scrollbar momentum-scroll flex snap-x snap-mandatory items-center gap-2.5 overflow-x-auto pb-1">
@@ -546,7 +672,7 @@ export function HomePage({
         >
           {heroBackdrop ? (
             <img
-              key={heroItem.$id}
+              key={heroItem.id}
               src={heroBackdrop}
               alt={`${heroItem.title} backdrop`}
               referrerPolicy="no-referrer"
@@ -584,22 +710,24 @@ export function HomePage({
                 style={{ background: "var(--accent-gradient)" }}
               >
                 <Sparkles className="h-3.5 w-3.5" aria-hidden={true} />
-                <span>Featured</span>
+                <span>{heroItem.badge}</span>
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/50 px-2.5 py-1 font-mono text-xs font-semibold tabular-nums text-white backdrop-blur-md">
-                <Star
-                  className="h-3.5 w-3.5"
-                  style={{ color: "var(--accent-movies)", fill: "var(--accent-movies)" }}
-                  aria-hidden={true}
-                />
-                <span>{formatRating(heroItem.rating)}</span>
-              </span>
-              {(heroItem.genres ?? []).slice(0, 2).map((genre) => (
+              {heroItem.ratingLabel && heroItem.ratingLabel !== "—" && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/50 px-2.5 py-1 font-mono text-xs font-semibold tabular-nums text-white backdrop-blur-md">
+                  <Star
+                    className="h-3.5 w-3.5"
+                    style={{ color: "var(--accent-movies)", fill: "var(--accent-movies)" }}
+                    aria-hidden={true}
+                  />
+                  <span>{heroItem.ratingLabel}</span>
+                </span>
+              )}
+              {heroItem.chips.map((chip) => (
                 <span
-                  key={genre}
+                  key={chip}
                   className="rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-xs font-medium text-white/90 backdrop-blur-md"
                 >
-                  {genre}
+                  {chip}
                 </span>
               ))}
             </div>
@@ -609,39 +737,40 @@ export function HomePage({
             </h1>
 
             <p className="mt-2.5 max-w-2xl line-clamp-2 text-sm leading-relaxed text-slate-200 sm:text-base">
-              {heroItem.synopsis ??
-                "Trending movies, series, anime, and local events curated on Spotin."}
+              {heroItem.synopsis}
             </p>
 
             <div className="mt-5 flex flex-wrap items-center gap-2.5 sm:mt-6">
               <button
                 type="button"
-                onClick={() => onOpenDetail({ kind: "entertainment", data: heroItem })}
+                onClick={() => onOpenDetail(heroItem.target)}
                 className="inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold text-[#07090f] shadow-lg transition-transform hover:-translate-y-0.5 whitespace-nowrap shrink-0"
                 style={{ background: "var(--accent-gradient)" }}
               >
-                <span>Explore Title</span>
+                <span>Explore</span>
                 <ArrowRight className="h-4 w-4" aria-hidden={true} />
               </button>
 
-              <button
-                type="button"
-                onClick={() => onAddToWatchlist(heroItem.$id)}
-                disabled={isSaved(heroItem.$id)}
-                className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/12 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-md transition-colors hover:bg-white/20 disabled:text-emerald-300 whitespace-nowrap shrink-0"
-              >
-                {isSaved(heroItem.$id) ? (
-                  <>
-                    <Check className="h-4 w-4" aria-hidden={true} />
-                    <span>Saved</span>
-                  </>
-                ) : (
-                  <>
-                    <Bookmark className="h-4 w-4" aria-hidden={true} />
-                    <span>Save</span>
-                  </>
-                )}
-              </button>
+              {heroItem.saveId && (
+                <button
+                  type="button"
+                  onClick={() => heroItem.saveId && onAddToWatchlist(heroItem.saveId)}
+                  disabled={isSaved(heroItem.saveId)}
+                  className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/12 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-md transition-colors hover:bg-white/20 disabled:text-emerald-300 whitespace-nowrap shrink-0"
+                >
+                  {isSaved(heroItem.saveId) ? (
+                    <>
+                      <Check className="h-4 w-4" aria-hidden={true} />
+                      <span>Saved</span>
+                    </>
+                  ) : (
+                    <>
+                      <Bookmark className="h-4 w-4" aria-hidden={true} />
+                      <span>Save</span>
+                    </>
+                  )}
+                </button>
+              )}
 
               <button
                 type="button"
@@ -661,22 +790,25 @@ export function HomePage({
               aria-label="Featured slide controls"
               className="absolute bottom-4 right-5 z-10 flex items-center gap-2 sm:bottom-5 sm:right-6"
             >
+              <span className="mr-1 font-mono text-[11px] font-semibold tabular-nums text-white/85">
+                {safeHeroIndex + 1} / {heroSlides.length}
+              </span>
               {heroSlides.map((slide, idx) => {
                 const isActive = idx === safeHeroIndex;
                 return (
                   <button
-                    key={slide.$id}
+                    key={slide.id}
                     type="button"
                     onClick={() => goToSlide(idx)}
                     aria-label={`Show slide ${idx + 1}: ${slide.title}`}
                     aria-current={isActive ? "true" : undefined}
                     className={`relative h-1.5 overflow-hidden rounded-full transition-all duration-300 ${
-                      isActive ? "w-10 bg-white/30" : "w-2 bg-white/40 hover:bg-white/70"
+                      isActive ? "w-8 bg-white/30" : "w-2 bg-white/40 hover:bg-white/70"
                     }`}
                   >
                     {isActive && (
                       <span
-                        key={`${slide.$id}_${progressKey}_${isPaused}`}
+                        key={`${slide.id}_${progressKey}_${isPaused}`}
                         aria-hidden="true"
                         className="spotin-accent-bar absolute inset-y-0 left-0 rounded-full"
                         style={
@@ -1103,7 +1235,7 @@ export function HomePage({
           </div>
 
           <div className="flex flex-col gap-3.5 lg:col-span-5">
-            {events.slice(0, 3).map((evt) => {
+            {prioritizedEvents.slice(0, 3).map((evt) => {
               const isSports = evt.category.toLowerCase().includes("sport");
               const accent = isSports ? "var(--accent-live)" : "var(--accent-events)";
               const rsvpStatus = rsvpMap[evt.$id]?.status ?? "none";
@@ -1141,8 +1273,26 @@ export function HomePage({
                       <VerificationBadge status={evt.verification_status} />
                     </div>
                     <h3 className="mt-1.5 line-clamp-1 font-display text-base font-semibold text-[var(--text)]">
-                      {evt.title}
+                      {cleanDisplayText(evt.title, 100)}
                     </h3>
+                    {(() => {
+                      const cd = getEventCountdown(evt.start_date, evt.registration_deadline);
+                      if (!cd) return null;
+                      return (
+                        <p
+                          className={`mt-1 inline-flex items-center gap-1 text-[11px] font-semibold ${
+                            cd.expired
+                              ? "text-[var(--muted)]"
+                              : cd.urgent
+                                ? "text-amber-400"
+                                : "text-emerald-400"
+                          }`}
+                        >
+                          <Clock className="h-3 w-3" aria-hidden={true} />
+                          <span>{cd.label}</span>
+                        </p>
+                      );
+                    })()}
                     <p className="mt-1 flex items-center gap-1.5 text-xs text-[var(--muted)]">
                       <MapPin
                         className="h-3.5 w-3.5 shrink-0"
@@ -1333,11 +1483,11 @@ export function HomePage({
                         </span>
                       </div>
                       <h3 className="mt-2 line-clamp-2 font-display text-base font-semibold leading-snug text-[var(--text)]">
-                        {item.title}
+                        {cleanDisplayText(item.title, 140)}
                       </h3>
                       {item.summary && (
                         <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-[var(--muted)]">
-                          {item.summary}
+                          {cleanDisplayText(item.summary, 200)}
                         </p>
                       )}
                     </div>

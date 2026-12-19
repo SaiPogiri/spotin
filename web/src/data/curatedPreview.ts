@@ -486,7 +486,7 @@ export const PREVIEW_NEWS: NewsFeedRow[] = [
     category: "schedule",
     title: "Upcoming Anime Episode Countdown",
     summary:
-      "Upcoming episode times and seasonal highlights credited to AniList.",
+      "Upcoming episode times and seasonal highlights sourced from AniList.",
     image_url: "/images/poster-courtyard-jazz.jpg",
     source_url: "https://anilist.co/search/anime/trending",
     published_at: relativeDateTime(0, 5, 0),

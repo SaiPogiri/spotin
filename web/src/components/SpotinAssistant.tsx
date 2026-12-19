@@ -34,18 +34,19 @@ interface SpotinAssistantProps {
 }
 
 const STARTER_CHIPS: ReadonlyArray<string> = [
-  "What's happening today?",
-  "Top rated movies",
-  "Airing anime",
-  "Free events near me",
-  "How to host an event?",
+  "🎬 Top Movies",
+  "🍥 Airing Anime",
+  "📍 Nearby Events",
+  "🏏 Sports & Live",
+  "🆓 Free Tonight",
+  "➕ Host an Event",
 ];
 
 function createWelcomeMessage(): AssistantMessage {
   return {
     id: "welcome",
     role: "assistant",
-    text: "Hi! Ask me what's live today, top movies, airing anime, free local events, or how to host a gathering.",
+    text: "Hi! How can I help you today? Pick an option below or type any keyword (like a movie, anime, city, 'free', or 'event').",
     createdAt: new Date().toISOString(),
   };
 }

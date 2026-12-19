@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import {
+  CalendarPlus,
   CloudUpload,
   Heart,
   ListPlus,
@@ -15,7 +16,7 @@ import {
   deletePublicList,
   getPublicLists,
 } from "../lib/data/SpotinDataAdapter";
-import { shareSpotinItem } from "../lib/url";
+import { buildGoogleCalendarUrl, shareSpotinItem } from "../lib/url";
 import type {
   AuthUser,
   EntertainmentItemRow,
@@ -356,6 +357,22 @@ export function WatchlistPage({
                         aria-hidden={true}
                       />
                     </button>
+
+                    {linkedItem?.release_date && (
+                      <a
+                        href={buildGoogleCalendarUrl({
+                          title: `${title} (${linkedItem.type})`,
+                          startDate: linkedItem.release_date,
+                          details: linkedItem.synopsis ?? "Saved on Spotin",
+                        })}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--accent)]/60"
+                      >
+                        <CalendarPlus className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
+                        <span>Google Calendar</span>
+                      </a>
+                    )}
 
                     <button
                       type="button"

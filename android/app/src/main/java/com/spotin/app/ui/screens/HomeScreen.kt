@@ -78,6 +78,16 @@ import com.spotin.app.ui.theme.SpotinTextMuted
 import com.spotin.app.ui.theme.SpotinTextPrimary
 import kotlinx.coroutines.delay
 
+private data class SpotlightSlide(
+    val id: String,
+    val badge: String,
+    val accent: Color,
+    val title: String,
+    val subtitle: String,
+    val imageUrl: String?,
+    val detail: DetailContent,
+)
+
 @Composable
 fun HomeScreen(
     state: SpotinUiState,
@@ -89,7 +99,53 @@ fun HomeScreen(
     onOpenNearby: () -> Unit,
 ) {
     val context = LocalContext.current
-    val spotlightItems = remember(state.entertainment) { state.entertainment.take(5) }
+    val spotlightItems = remember(state.entertainment, state.liveHighlights, state.nearbyItems) {
+        val seen = mutableSetOf<String>()
+        val slides = mutableListOf<SpotlightSlide>()
+
+        val movies = state.entertainment.filter { it.type.equals("movie", ignoreCase = true) }
+        val anime = state.entertainment.filter { it.type.equals("anime", ignoreCase = true) }
+        val series = state.entertainment.filter {
+            !it.type.equals("movie", ignoreCase = true) && !it.type.equals("anime", ignoreCase = true)
+        }
+
+        fun tryAdd(slide: SpotlightSlide) {
+            val norm = slide.title.trim().lowercase()
+            if (slides.size < 10 && norm.isNotEmpty() && seen.add(norm)) {
+                slides.add(slide)
+            }
+        }
+
+        movies.take(2).forEach {
+            tryAdd(SpotlightSlide("m_${it.id}", "Movie", AccentMoviesAmber, it.title, it.synopsis, it.posterUrl, DetailContent.TitleDetail(it)))
+        }
+        anime.take(2).forEach {
+            tryAdd(SpotlightSlide("a_${it.id}", "Anime", AccentAnimeMagenta, it.title, it.synopsis, it.posterUrl, DetailContent.TitleDetail(it)))
+        }
+        series.take(2).forEach {
+            tryAdd(SpotlightSlide("s_${it.id}", "Series", AccentSeriesIndigo, it.title, it.synopsis, it.posterUrl, DetailContent.TitleDetail(it)))
+        }
+        state.liveHighlights.take(2).forEach {
+            tryAdd(SpotlightSlide("l_${it.id}", it.badge, AccentLiveCoral, it.title, it.subtitle, null, it.detail))
+        }
+        state.nearbyItems.take(2).forEach {
+            tryAdd(SpotlightSlide("n_${it.id}", "Nearby Event", AccentEventsEmerald, it.title, "${it.venueOrBrand} · ${it.city}", null, DetailContent.NearbyDetail(it)))
+        }
+        state.entertainment.forEach {
+            tryAdd(
+                SpotlightSlide(
+                    "e_${it.id}",
+                    it.type.replaceFirstChar { c -> c.uppercase() },
+                    ElectricCyan,
+                    it.title,
+                    it.synopsis,
+                    it.posterUrl,
+                    DetailContent.TitleDetail(it),
+                ),
+            )
+        }
+        slides.toList()
+    }
     val pagerState = rememberPagerState(pageCount = { maxOf(1, spotlightItems.size) })
     var selectedMood by remember { mutableStateOf("Weekend Plans") }
     val moods = listOf("Need a Laugh", "Late Night Binge", "Weekend Plans", "Free Tonight")
@@ -171,12 +227,12 @@ fun HomeScreen(
                             )
                         }
                         Text(
-                            text = "Sports",
+                            text = "Nearby Events",
                             style = MaterialTheme.typography.labelLarge,
-                            color = AccentLiveCoral,
+                            color = AccentEventsEmerald,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable(onClick = onOpenSports)
+                                .clickable(onClick = onOpenNearby)
                                 .padding(horizontal = 6.dp, vertical = 4.dp),
                         )
                     }
@@ -253,11 +309,11 @@ fun HomeScreen(
                                         colors = listOf(Color(0xFF161D2E), Color(0xFF0E3A47), Color(0xFF0F1420))
                                     )
                                 )
-                                .clickable { onOpenDetail(DetailContent.TitleDetail(hero)) }
+                                .clickable { onOpenDetail(hero.detail) }
                         ) {
-                            if (!hero.posterUrl.isNullOrBlank()) {
+                            if (!hero.imageUrl.isNullOrBlank()) {
                                 AsyncImage(
-                                    model = hero.posterUrl,
+                                    model = hero.imageUrl,
                                     contentDescription = hero.title,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize(),
@@ -283,7 +339,7 @@ fun HomeScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(50))
-                                        .background(ElectricCyan)
+                                        .background(hero.accent)
                                         .padding(horizontal = 10.dp, vertical = 4.dp),
                                 ) {
                                     Icon(
@@ -293,7 +349,7 @@ fun HomeScreen(
                                         modifier = Modifier.size(13.dp),
                                     )
                                     Text(
-                                        text = "Featured Spotlight",
+                                        text = hero.badge,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = ObsidianBg,
                                         fontWeight = FontWeight.Bold,
@@ -307,9 +363,9 @@ fun HomeScreen(
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                if (hero.synopsis.isNotBlank()) {
+                                if (hero.subtitle.isNotBlank()) {
                                     Text(
-                                        text = hero.synopsis,
+                                        text = hero.subtitle,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Color(0xFFD5E1F0),
                                         maxLines = 2,
@@ -321,7 +377,7 @@ fun HomeScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     Button(
-                                        onClick = { onOpenDetail(DetailContent.TitleDetail(hero)) },
+                                        onClick = { onOpenDetail(hero.detail) },
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = ElectricCyan,
                                             contentColor = ObsidianBg,
@@ -339,7 +395,7 @@ fun HomeScreen(
                                                 context = context,
                                                 id = hero.id,
                                                 title = hero.title,
-                                                subtitle = hero.synopsis,
+                                                subtitle = hero.subtitle,
                                             )
                                         },
                                         modifier = Modifier
@@ -363,20 +419,28 @@ fun HomeScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 24.dp),
-                            horizontalArrangement = Arrangement.End,
+                                .padding(horizontal = 20.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            for (index in spotlightItems.indices) {
-                                val active = pagerState.currentPage == index
-                                Box(
-                                    modifier = Modifier
-                                        .padding(start = 6.dp)
-                                        .height(7.dp)
-                                        .width(if (active) 24.dp else 7.dp)
-                                        .clip(RoundedCornerShape(50))
-                                        .background(if (active) ElectricCyan else SpotinBorder)
-                                )
+                            Text(
+                                text = "${pagerState.currentPage + 1} / ${spotlightItems.size}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SpotinTextMuted,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                for (index in spotlightItems.indices) {
+                                    val active = pagerState.currentPage == index
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(start = 6.dp)
+                                            .height(7.dp)
+                                            .width(if (active) 22.dp else 7.dp)
+                                            .clip(RoundedCornerShape(50))
+                                            .background(if (active) ElectricCyan else SpotinBorder)
+                                    )
+                                }
                             }
                         }
                     }
@@ -630,6 +694,27 @@ fun HomeScreen(
                         }
                     }
                 }
+            }
+        }
+
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = "Spotin · Discover. Rate. Gather.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = SpotinTextMuted,
+                )
+                Text(
+                    text = "© 2026 Spotin. All rights reserved.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SpotinTextMuted.copy(alpha = 0.8f),
+                )
             }
         }
     }

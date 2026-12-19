@@ -1,8 +1,10 @@
 import type { DetailModalItem } from "../../components/DetailModal";
 import { formatLocalCurrency } from "../currency";
 import { getAllComments } from "../data/SpotinDataAdapter";
+import { expandTransliteratedTokens } from "../categories";
 import {
   buildGoogleMapsDirectionsUrl,
+  cleanDisplayText,
   formatDateTime,
   formatRating,
   isSafeHttpsUrl,
@@ -157,6 +159,33 @@ class LocalSpotinAssistantAdapter implements ISpotinAssistantAdapter {
       if (!cityFilter) return list;
       return list.filter((row) => row.city.toLowerCase().includes(cityFilter));
     };
+
+    // 0. Greeting trigger
+    if (/^(hi|hello|hey|start|menu|help|namaste)\b[!.\s]*$/i.test(query)) {
+      return {
+        text: "Hi! How can I help you today? Pick an option below or type any keyword (like a movie, anime, city, 'free', or 'event').",
+        cards: [
+          {
+            id: "greet_movies",
+            badge: "🎬 Top Movies",
+            accent: "var(--accent-movies)",
+            title: "Explore Movies Spotlight",
+            subtitle: "Top rated releases & clean reviews",
+            actionType: "navigate_explore",
+            actionLabel: "Browse Now",
+          },
+          {
+            id: "greet_host",
+            badge: "➕ Host an Event",
+            accent: "var(--accent-community)",
+            title: "Organize a Public or Private Event",
+            subtitle: "Free invite codes for groups, societies & clubs",
+            actionType: "open_submit_event",
+            actionLabel: "Open Host Form",
+          },
+        ],
+      };
+    }
 
     // 1. How to host an event / private invite-only guide
     if (/\b(host|create|submit|organize|organise|list my event|private event|invite)\b/i.test(lower)) {
@@ -330,12 +359,12 @@ class LocalSpotinAssistantAdapter implements ISpotinAssistantAdapter {
       };
     }
 
-    // 10. General keyword search across loaded catalog
-    const tokens = lower.split(/\s+/).filter((t) => t.length >= 2);
+    // 10. General keyword search (supports transliterated/alternate Indian spellings)
+    const tokens = expandTransliteratedTokens(lower);
     const matches: AssistantCard[] = [];
 
     for (const item of context.entertainment) {
-      const hay = `${item.title} ${item.type} ${(item.genres ?? []).join(" ")} ${item.synopsis ?? ""}`.toLowerCase();
+      const hay = `${cleanDisplayText(item.title, 120)} ${item.type} ${(item.genres ?? []).join(" ")} ${cleanDisplayText(item.synopsis, 160)}`.toLowerCase();
       if (tokens.some((tok) => hay.includes(tok))) {
         matches.push(entertainmentToCard(item));
       }
@@ -403,6 +432,18 @@ class RemoteEndpointAssistantAdapter implements ISpotinAssistantAdapter {
     context: AssistantQueryContext
   ): Promise<Omit<AssistantMessage, "id" | "role" | "createdAt">> {
     try {
+      const contextItems = [
+        ...context.entertainment.slice(0, 5).map((e) => ({
+          type: e.type,
+          title: cleanDisplayText(e.title, 100),
+          meta: e.rating ? `Rating ${e.rating.toFixed(1)}` : undefined,
+        })),
+        ...context.events.slice(0, 5).map((ev) => ({
+          type: ev.category,
+          title: cleanDisplayText(ev.title, 100),
+          meta: `${ev.city} · ${ev.entry_fee === 0 ? "Free" : ev.venue}`,
+        })),
+      ];
       const response = await fetch(this.endpointUrl, {
         method: "POST",
         headers: {
@@ -417,13 +458,21 @@ class RemoteEndpointAssistantAdapter implements ISpotinAssistantAdapter {
             eventsCount: context.events.length,
             offersCount: context.promotions.length,
           },
+          contextItems,
         }),
-        signal: AbortSignal.timeout(8000),
+        signal: AbortSignal.timeout(6000),
       });
       if (!response.ok) {
         return this.localEngine.ask(query, context);
       }
-      const data = (await response.json()) as { answer?: string; text?: string };
+      const data = (await response.json()) as {
+        answer?: string;
+        text?: string;
+        fallback?: boolean;
+      };
+      if (data.fallback) {
+        return this.localEngine.ask(query, context);
+      }
       const reply = (data.answer ?? data.text ?? "").trim();
       if (!reply) {
         return this.localEngine.ask(query, context);
@@ -438,8 +487,11 @@ class RemoteEndpointAssistantAdapter implements ISpotinAssistantAdapter {
 
 export function createSpotinAssistantAdapter(): ISpotinAssistantAdapter {
   const configured = String(import.meta.env.VITE_AI_ASSISTANT_ENDPOINT ?? "").trim();
-  if (configured && isSafeHttpsUrl(configured)) {
+  if (configured && (configured.startsWith("/api/") || isSafeHttpsUrl(configured))) {
     return new RemoteEndpointAssistantAdapter(configured);
+  }
+  if (import.meta.env.PROD) {
+    return new RemoteEndpointAssistantAdapter("/api/chat");
   }
   return new LocalSpotinAssistantAdapter();
 }

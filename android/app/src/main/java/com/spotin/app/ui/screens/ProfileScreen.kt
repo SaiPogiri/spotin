@@ -50,6 +50,7 @@ import com.spotin.app.ui.theme.SpotinTextPrimary
 fun ProfileScreen(
     state: SpotinUiState,
     onOpenDetail: (DetailContent) -> Unit,
+    onOpenLegal: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val savedItems = state.entertainment.filter { state.savedIds.contains(it.id) }
@@ -107,7 +108,7 @@ fun ProfileScreen(
                     )
 
                     Button(
-                        onClick = { Formatting.openSafeHttpsUrl(context, "https://spotin.spotinmyapps.workers.dev/profile") },
+                        onClick = { Formatting.openSafeHttpsUrl(context, "https://spotin.spotinmyapps.workers.dev/?auth=signin") },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = ElectricCyan,
                             contentColor = ObsidianBg,
@@ -208,30 +209,36 @@ fun ProfileScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(Icons.Rounded.Shield, contentDescription = null, tint = SpotinSuccess, modifier = Modifier.size(18.dp))
-                        Text("Privacy & Terms", style = MaterialTheme.typography.titleMedium, color = SpotinTextPrimary)
+                        Text("Legal, Privacy & About", style = MaterialTheme.typography.titleMedium, color = SpotinTextPrimary)
                     }
                     Text(
-                        text = "Spotin credits TVmaze (CC BY-SA), AniList, and official entertainment publishers. We never host or link to unauthorized streams, and your location is never tracked in the background.",
+                        text = "Discover. Rate. Gather. · © 2026 Spotin. All rights reserved. Spotin never hosts or streams full movies, and your location is never tracked in the background.",
                         style = MaterialTheme.typography.bodySmall,
                         color = SpotinTextMuted,
                     )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                Formatting.openSafeHttpsUrl(context, "https://spotin.spotinmyapps.workers.dev/legal")
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        listOf(
+                            "terms" to "Terms & Conditions",
+                            "privacy" to "Privacy Policy",
+                            "sources" to "Sources & Acknowledgements",
+                        ).forEach { (sectionId, label) ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { onOpenLegal(sectionId) }
+                                    .padding(vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = ElectricCyan,
+                                )
+                                Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(16.dp))
                             }
-                            .padding(vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "Read Full Terms & Privacy Policy",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = ElectricCyan,
-                        )
-                        Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(16.dp))
+                        }
                     }
 
                     Row(

@@ -49,6 +49,7 @@ import com.spotin.app.ui.components.SubmitEventSheet
 import com.spotin.app.ui.screens.CalendarScreen
 import com.spotin.app.ui.screens.EntertainmentScreen
 import com.spotin.app.ui.screens.HomeScreen
+import com.spotin.app.ui.screens.LegalScreen
 import com.spotin.app.ui.screens.NearbyScreen
 import com.spotin.app.ui.screens.ProfileScreen
 import com.spotin.app.ui.screens.SportsScreen
@@ -319,6 +320,14 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
                         ProfileScreen(
                             state = state,
                             onOpenDetail = { activeDetail = it },
+                            onOpenLegal = { section -> navController.navigate("legal/$section") },
+                        )
+                    }
+                    composable("legal/{section}") { entry ->
+                        val section = entry.arguments?.getString("section") ?: "terms"
+                        LegalScreen(
+                            initialSection = section,
+                            onBack = { navController.popBackStack() },
                         )
                     }
                 }

@@ -11,6 +11,12 @@ import {
   X,
 } from "lucide-react";
 import type { DetailModalItem } from "./DetailModal";
+import {
+  expandTransliteratedTokens,
+  matchesDateFilter,
+  matchesIndiaCategory,
+  parseSmartSearchQuery,
+} from "../lib/categories";
 import { formatLocalCurrency } from "../lib/currency";
 import { fetchSportsFixtures } from "../lib/sportsAdapter";
 import { formatRating, formatShortDate } from "../lib/url";
@@ -54,11 +60,11 @@ const SCOPE_TABS: ReadonlyArray<{ id: SearchScope; label: string }> = [
 ];
 
 const SUGGESTED_QUERIES: ReadonlyArray<string> = [
-  "Anime",
+  "free events in Visakhapatnam",
+  "anime conventions in Hyderabad",
+  "gaming this weekend",
+  "concerts near me",
   "Cricket",
-  "Movies",
-  "Visakhapatnam",
-  "Free",
 ];
 
 function getScopeLabel(scope: Exclude<SearchScope, "all">): string {
@@ -247,6 +253,8 @@ export function GlobalSearchModal({
     return entries;
   }, [entertainment, events, promotions, newsFeed, sportsFixtures]);
 
+  const parsedQuery = useMemo(() => parseSmartSearchQuery(query), [query]);
+
   const filteredResults = useMemo(() => {
     const trimmed = query.trim().toLowerCase();
     const scoped =
@@ -258,15 +266,107 @@ export function GlobalSearchModal({
       return scoped.slice(0, 12);
     }
 
-    const terms = trimmed.split(/\s+/).filter(Boolean);
+    const hasStructuredFilter = Boolean(
+      parsedQuery.city ||
+        parsedQuery.category ||
+        parsedQuery.price ||
+        parsedQuery.dateFilter ||
+        parsedQuery.mode ||
+        parsedQuery.nearMe
+    );
+
     return scoped
       .filter((entry) => {
         const haystack =
           `${entry.title} ${entry.meta} ${entry.subtitle ?? ""}`.toLowerCase();
-        return terms.every((term) => haystack.includes(term));
+
+        if (!hasStructuredFilter) {
+          const terms = trimmed.split(/\s+/).filter(Boolean);
+          return terms.every((term) => {
+            const expanded = expandTransliteratedTokens(term);
+            return expanded.some((token) => haystack.includes(token));
+          });
+        }
+
+        if (parsedQuery.city) {
+          const cityLower = parsedQuery.city.toLowerCase();
+          const cityMatch =
+            (entry.detail.kind === "event" &&
+              entry.detail.data.city.toLowerCase().includes(cityLower)) ||
+            (entry.detail.kind === "promotion" &&
+              entry.detail.data.city.toLowerCase().includes(cityLower)) ||
+            haystack.includes(cityLower);
+          if (!cityMatch) return false;
+        }
+
+        if (parsedQuery.category) {
+          if (entry.detail.kind === "event") {
+            if (!matchesIndiaCategory(entry.detail.data.category, parsedQuery.category)) {
+              return false;
+            }
+          } else if (entry.detail.kind === "entertainment") {
+            const catLower = parsedQuery.category.toLowerCase();
+            if (catLower.includes("anime") && entry.detail.data.type !== "anime") {
+              return false;
+            }
+            if (catLower.includes("movie") && entry.detail.data.type !== "movie") {
+              return false;
+            }
+            if (!catLower.includes("anime") && !catLower.includes("movie")) {
+              return false;
+            }
+          } else if (
+            !haystack.includes(
+              parsedQuery.category.toLowerCase().split(" ")[0] ??
+                parsedQuery.category.toLowerCase()
+            )
+          ) {
+            return false;
+          }
+        }
+
+        if (parsedQuery.price) {
+          if (entry.detail.kind === "event") {
+            const fee = entry.detail.data.entry_fee ?? 0;
+            if (parsedQuery.price === "free" && fee > 0) return false;
+            if (parsedQuery.price === "paid" && fee <= 0) return false;
+          } else if (entry.detail.kind === "promotion") {
+            const min = entry.detail.data.min_bill ?? 0;
+            if (parsedQuery.price === "free" && min > 0) return false;
+          } else {
+            return false;
+          }
+        }
+
+        if (parsedQuery.dateFilter) {
+          const dateVal =
+            entry.detail.kind === "event"
+              ? entry.detail.data.start_date
+              : entry.detail.kind === "sport"
+                ? entry.detail.data.startTimeIso
+                : entry.detail.kind === "entertainment"
+                  ? entry.detail.data.release_date
+                  : null;
+          if (!matchesDateFilter(dateVal, parsedQuery.dateFilter)) return false;
+        }
+
+        if (parsedQuery.mode && entry.detail.kind === "event") {
+          const evMode = entry.detail.data.mode ?? "offline";
+          if (parsedQuery.mode === "online" && evMode === "offline") return false;
+          if (parsedQuery.mode === "offline" && evMode === "online") return false;
+        }
+
+        if (parsedQuery.cleanedKeywords.length > 0) {
+          return parsedQuery.cleanedKeywords.every((kw) => {
+            const expanded = expandTransliteratedTokens(kw);
+            return expanded.some((token) => haystack.includes(token));
+          });
+        }
+
+        return true;
       })
       .slice(0, 24);
-  }, [allEntries, query, scope]);
+  }, [allEntries, query, scope, parsedQuery]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -419,6 +519,22 @@ export function GlobalSearchModal({
             </div>
           )}
 
+          {hasQuery && parsedQuery.chips.length > 0 && (
+            <div className="mb-2 flex flex-wrap items-center gap-1.5 px-2 pt-1">
+              <span className="text-[11px] font-medium text-[var(--muted)]">
+                Filters:
+              </span>
+              {parsedQuery.chips.map((chip) => (
+                <span
+                  key={chip}
+                  className="rounded-md border border-[var(--accent)]/30 bg-[var(--accent)]/10 px-2 py-0.5 text-[11px] font-medium text-[var(--accent)]"
+                >
+                  {chip}
+                </span>
+              ))}
+            </div>
+          )}
+
           <div className="px-2 pb-1.5 pt-1 text-xs font-medium text-[var(--muted)]">
             {hasQuery
               ? `${filteredResults.length} result${filteredResults.length === 1 ? "" : "s"}${
@@ -432,13 +548,25 @@ export function GlobalSearchModal({
           </div>
 
           {filteredResults.length === 0 ? (
-            <div className="px-4 py-10 text-center">
+            <div className="space-y-3 px-4 py-10 text-center">
               <p className="text-sm font-semibold text-[var(--text)]">
                 No matches found
               </p>
-              <p className="mt-1 text-xs text-[var(--muted)]">
-                Try another keyword, city name, or switch back to All.
+              <p className="text-xs text-[var(--muted)]">
+                Try a natural phrase like &ldquo;free events in Visakhapatnam&rdquo; or pick a suggestion below.
               </p>
+              <div className="flex flex-wrap justify-center gap-2 pt-1">
+                {SUGGESTED_QUERIES.slice(0, 4).map((term) => (
+                  <button
+                    key={term}
+                    type="button"
+                    onClick={() => setQuery(term)}
+                    className="rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text)] hover:border-[var(--accent)]/60 hover:text-[var(--accent)]"
+                  >
+                    {term}
+                  </button>
+                ))}
+              </div>
             </div>
           ) : (
             <ul className="divide-y divide-[var(--border)]/60">

@@ -132,6 +132,35 @@ object Formatting {
         }
     }
 
+    fun openGoogleCalendar(
+        context: Context,
+        title: String,
+        startIso: String? = null,
+        details: String? = null,
+        location: String? = null,
+    ) {
+        val enc = { value: String ->
+            try {
+                URLEncoder.encode(value.trim(), "UTF-8")
+            } catch (_: Exception) {
+                value.trim()
+            }
+        }
+        val params = mutableListOf("action=TEMPLATE", "text=${enc(title.ifBlank { "Spotin Event" })}")
+        if (!details.isNullOrBlank()) params.add("details=${enc(details.take(400))}")
+        if (!location.isNullOrBlank()) params.add("location=${enc(location.take(180))}")
+        val parsed = parseIsoDate(startIso)
+        if (parsed != null) {
+            val sdf = SimpleDateFormat("yyyyMMdd'T'HHmmss'Z'", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }
+            val startStamp = sdf.format(parsed)
+            val endStamp = sdf.format(Date(parsed.time + 2L * 60L * 60L * 1000L))
+            params.add("dates=$startStamp/$endStamp")
+        }
+        openSafeHttpsUrl(context, "https://calendar.google.com/calendar/render?${params.joinToString("&")}")
+    }
+
     fun shareSpotinItem(context: Context, id: String, title: String, subtitle: String? = null) {
         val encodedId = try {
             URLEncoder.encode(id, "UTF-8")
@@ -294,6 +323,12 @@ object Formatting {
     }
 
     fun verificationLabel(raw: String): String = when (raw.lowercase(Locale.ROOT)) {
+        "officially_listed" -> "Officially Listed"
+        "source_verified" -> "Source Verified"
+        "community_submitted" -> "Community Submitted"
+        "verification_pending" -> "Pending Check"
+        "date_changed" -> "Date Changed"
+        "cancelled" -> "Cancelled"
         "officially_confirmed", "verified" -> "Official"
         "community_confirmed" -> "Confirmed"
         "community_reported", "pending" -> "Community Tip"

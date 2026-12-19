@@ -105,7 +105,7 @@ object SpotinPreviewData {
         NewsUpdateItem(
             id = "news_3",
             title = "Seasonal Anime Airing Highlights & Studio Announcements",
-            summary = "Upcoming episode schedules and family-friendly seasonal premieres credited to AniList.",
+            summary = "Upcoming episode schedules and family-friendly seasonal premieres sourced from AniList.",
             sourceName = "AniList",
             category = "anime",
             sourceUrl = "https://anilist.co/search/anime/trending",

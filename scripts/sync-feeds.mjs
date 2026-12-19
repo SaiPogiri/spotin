@@ -8,6 +8,7 @@ const APPWRITE_PROJECT_ID = (process.env.APPWRITE_PROJECT_ID ?? "").trim();
 const APPWRITE_DATABASE_ID = (process.env.APPWRITE_DATABASE_ID ?? "6b2560ea0007d621f443").trim();
 const APPWRITE_API_KEY = (process.env.APPWRITE_API_KEY ?? "").trim();
 const OMDB_API_KEY = (process.env.OMDB_API_KEY ?? "").trim();
+const YOUTUBE_API_KEY = (process.env.YOUTUBE_API_KEY ?? "").trim();
 
 const TABLE_IDS = {
   entertainmentItems: "entertainment_items",
@@ -47,10 +48,34 @@ const RSS_FEEDS = [
   { name: "CBR", category: "anime", url: "https://www.cbr.com/feed/", limit: 4 },
   { name: "Anime News Network", category: "anime", url: "https://www.animenewsnetwork.com/all/rss.xml", limit: 5 },
 
-  // General Entertainment News
+  // General Entertainment & India Regional News (keyless HTTPS RSS)
   { name: "The A.V. Club", category: "news", url: "https://www.avclub.com/rss", limit: 4 },
   { name: "ComicBook", category: "news", url: "https://comicbook.com/feed/", limit: 4 },
   { name: "IGN Movies", category: "news", url: "https://feeds.feedburner.com/ign/movies-articles", limit: 4 },
+  {
+    name: "Google News India Entertainment",
+    category: "news",
+    url: "https://news.google.com/rss/headlines/section/topic/ENTERTAINMENT?hl=en-IN&gl=IN&ceid=IN:en",
+    limit: 6,
+  },
+  {
+    name: "Google News Telugu Cinema",
+    category: "news",
+    url: "https://news.google.com/rss/search?q=Telugu+movie+OR+Tollywood+release&hl=en-IN&gl=IN&ceid=IN:en",
+    limit: 4,
+  },
+  {
+    name: "Google News Tamil Cinema",
+    category: "news",
+    url: "https://news.google.com/rss/search?q=Tamil+movie+OR+Kollywood+release&hl=en-IN&gl=IN&ceid=IN:en",
+    limit: 4,
+  },
+  {
+    name: "Google News Hindi Cinema",
+    category: "news",
+    url: "https://news.google.com/rss/search?q=Bollywood+OR+Hindi+movie+release&hl=en-IN&gl=IN&ceid=IN:en",
+    limit: 4,
+  },
 ];
 
 const USER_AGENT = "SpotInSyncBot/1.0 (+https://spotin.spotinmyapps.workers.dev)";
@@ -61,6 +86,23 @@ function createDeterministicRowId(namespace, externalId) {
     .update(`${namespace}:${externalId}`)
     .digest("hex")
     .slice(0, 32);
+}
+
+const sourceFailures = [];
+function recordSourceFailure(source, reason) {
+  if (sourceFailures.length >= 25) return;
+  sourceFailures.push({
+    source: String(source ?? "unknown").slice(0, 80),
+    reason: String(reason ?? "Unavailable").slice(0, 140),
+    timestamp: new Date().toISOString(),
+  });
+}
+
+function createEventDedupHash(title, date, city) {
+  const norm = [title, date, city]
+    .map((v) => String(v ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim())
+    .join("|");
+  return crypto.createHash("sha256").update(norm).digest("hex").slice(0, 20);
 }
 
 const TRACKING_QUERY_PARAMS = new Set([
@@ -132,7 +174,37 @@ function toSafeHttpsUrl(rawUrl) {
 
 function sanitizeText(input, maxLength = 500) {
   if (input === null || input === undefined) return "";
-  const str = typeof input === "string" ? input : String(input);
+  if (typeof input === "object") return "";
+  let str = String(input);
+  // Decode HTML entities twice to catch double-encoded feed strings (e.g. &amp;#39;).
+  for (let pass = 0; pass < 2; pass += 1) {
+    str = str
+      .replaceAll("&amp;", "&")
+      .replaceAll("&quot;", '"')
+      .replaceAll("&#39;", "'")
+      .replaceAll("&#039;", "'")
+      .replaceAll("&#8217;", "'")
+      .replaceAll("&#8216;", "'")
+      .replaceAll("&#8220;", '"')
+      .replaceAll("&#8221;", '"')
+      .replaceAll("&#8211;", "–")
+      .replaceAll("&#8212;", "—")
+      .replaceAll("&#8230;", "…")
+      .replaceAll("&rsquo;", "'")
+      .replaceAll("&lsquo;", "'")
+      .replaceAll("&rdquo;", '"')
+      .replaceAll("&ldquo;", '"')
+      .replaceAll("&ndash;", "–")
+      .replaceAll("&mdash;", "—")
+      .replaceAll("&hellip;", "…")
+      .replaceAll("&nbsp;", " ")
+      .replaceAll("&lt;", "<")
+      .replaceAll("&gt;", ">");
+  }
+  str = str.replace(/&#(\d+);/g, (_m, dec) => {
+    const code = Number.parseInt(String(dec), 10);
+    return Number.isFinite(code) && code >= 32 && code <= 126 ? String.fromCharCode(code) : " ";
+  });
   // Strip HTML/XML tags iteratively without nested regex backtracking.
   let cleaned = "";
   let inTag = false;
@@ -147,24 +219,76 @@ function sanitizeText(input, maxLength = 500) {
       cleaned += ch;
     }
   }
-  return cleaned
-    .replaceAll("&amp;", "&")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&#39;", "'")
-    .replaceAll("&#039;", "'")
-    .replaceAll("&rsquo;", "'")
-    .replaceAll("&lsquo;", "'")
-    .replaceAll("&rdquo;", '"')
-    .replaceAll("&ldquo;", '"')
-    .replaceAll("&ndash;", "–")
-    .replaceAll("&mdash;", "—")
-    .replaceAll("&hellip;", "…")
-    .replaceAll("&nbsp;", " ")
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
+  const normalized = cleaned
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, "$1")
+    .replace(/\[object Object\]/gi, " ")
+    .replace(/https?:\/\/\S+/gi, " ")
+    .replace(/[*_`~#]+/g, "")
     .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, maxLength);
+    .trim();
+  if (!normalized || (normalized.startsWith("{") && normalized.endsWith("}"))) {
+    return "";
+  }
+  return normalized.slice(0, maxLength);
+}
+
+const LISTICLE_BLURB_RE =
+  /^(best (watch|movies?|shows?|films?|anime|things to watch)|what to watch|top \d+ (movies?|shows?|anime|films?|picks)|movies? to watch this weekend|weekend watchlist|streaming picks|new releases this week|roundup)/i;
+
+function isCleanMediaTitle(title) {
+  const clean = sanitizeText(title, 200);
+  if (clean.length < 3) return false;
+  if (/^[0-9a-f]{16,}$/i.test(clean)) return false;
+  if (/(\[object Object\]|\bundefined\b|&#\d+;|&[a-z]+;|https?:\/\/)/i.test(clean)) return false;
+  if (LISTICLE_BLURB_RE.test(clean)) return false;
+  return true;
+}
+
+/**
+ * Optional keyless Bluesky public search feed for trending entertainment buzz.
+ * Kept strictly in news_feed (never converted to events).
+ */
+async function fetchBlueskyBuzz() {
+  const res = await fetchWithRetry(
+    "https://public.api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=anime+OR+indian+cinema+OR+movie+release&limit=6&sort=top",
+    { headers: { Accept: "application/json" } },
+    1
+  );
+  if (!res) return [];
+  try {
+    const payload = await res.json();
+    const posts = Array.isArray(payload?.posts) ? payload.posts : [];
+    const out = [];
+    for (const post of posts) {
+      const text = sanitizeText(post?.record?.text, 220);
+      const uri = String(post?.uri ?? "");
+      const handle = String(post?.author?.handle ?? "bsky.social");
+      const rkey = uri.split("/").pop();
+      const postUrl = rkey ? toSafeHttpsUrl(`https://bsky.app/profile/${handle}/post/${rkey}`) : null;
+      if (!text || text.length < 24 || !postUrl) continue;
+      const publishedIso = toIsoDateTime(post?.record?.createdAt) || new Date().toISOString();
+      out.push({
+        rowId: createDeterministicRowId("bsky", uri || postUrl),
+        data: {
+          external_id: (uri || postUrl).slice(0, 128),
+          source_name: `@${handle}`,
+          source_type: "social",
+          category: "news",
+          title: sanitizeText(text.split(/[.!?\n]/)[0] || text, 110),
+          summary: text,
+          image_url: null,
+          source_url: postUrl,
+          published_at: publishedIso,
+        },
+      });
+    }
+    if (YOUTUBE_API_KEY) {
+      console.log("[sync] Optional YouTube Data API key detected (available for trailer enrichment).");
+    }
+    return out;
+  } catch {
+    return [];
+  }
 }
 
 function toIsoDateTime(rawDate) {
@@ -866,6 +990,7 @@ async function fetchRssFeeds() {
           1
         );
         if (!response) {
+          recordSourceFailure(feed.name, "Feed unreachable or non-200 response");
           console.warn(`[sync] Skipping RSS feed "${feed.name}" (unavailable).`);
           return;
         }
@@ -882,6 +1007,7 @@ async function fetchRssFeeds() {
             const title = sanitizeText(item.title?.["#text"] ?? item.title, 250);
             const sourceUrl = extractRssLink(item);
             if (!title || !sourceUrl) continue;
+            if (feed.category === "movie" && !isCleanMediaTitle(title)) continue;
 
             const publishedIso = toIsoDateTime(
               item.pubDate ?? item.published ?? item.updated ?? item["dc:date"]
@@ -919,6 +1045,7 @@ async function fetchRssFeeds() {
           if (added > 0) succeededFeeds += 1;
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
+          recordSourceFailure(feed.name, message);
           console.warn(`[sync] Failed parsing RSS "${feed.name}": ${message}`);
         }
       })
@@ -1109,6 +1236,8 @@ function writeStepSummary({
   seriesCount,
   animeCount,
   newsCount,
+  duplicatesSkipped = 0,
+  datesChanged = 0,
   syncedCount,
   failedCount,
   prunedCount,
@@ -1127,12 +1256,37 @@ function writeStepSummary({
     `| Anime | ${animeCount} |`,
     "| Sports | Live client-side |",
     `| News | ${newsCount} |`,
+    `| Duplicates Filtered | ${duplicatesSkipped} |`,
+    `| Dates Changed | ${datesChanged} |`,
     `| Synced Rows | ${syncedCount}${failedCount > 0 ? ` (${failedCount} failed)` : ""} |`,
     `| Pruned Expired | ${prunedCount} |`,
+    `| Source Warnings | ${sourceFailures.length} |`,
     "",
   ];
+  if (sourceFailures.length > 0) {
+    lines.push("#### Source Warnings (compact)");
+    for (const item of sourceFailures.slice(0, 10)) {
+      lines.push(`- **${item.source}:** ${item.reason}`);
+    }
+    lines.push("");
+  }
   const markdown = lines.join("\n");
   console.log("\n" + markdown);
+  console.log(
+    `[sync-json] ${JSON.stringify({
+      status: sourceFailures.length === 0 && failedCount === 0 ? "healthy" : "partial",
+      counts: {
+        movies: moviesCount,
+        series: seriesCount,
+        anime: animeCount,
+        news: newsCount,
+        duplicatesRemoved: duplicatesSkipped,
+        datesChanged,
+        expiredPruned: prunedCount,
+      },
+      failures: sourceFailures.slice(0, 10),
+    })}`
+  );
 
   const summaryPath = (process.env.GITHUB_STEP_SUMMARY ?? "").trim();
   if (summaryPath) {
@@ -1151,12 +1305,13 @@ async function run() {
     `[sync] Starting keyless SpotIn feed sync at ${startedIst} (TVmaze +${TVMAZE_LOOKAHEAD_DAYS}d, AniList, Jikan, Kitsu, ${RSS_FEEDS.length} public feeds${OMDB_API_KEY ? ", optional OMDb enabled" : ""})...`
   );
 
-  const [tvmazeResult, anilistResult, jikanAnime, kitsuAnime, rssNews] = await Promise.all([
+  const [tvmazeResult, anilistResult, jikanAnime, kitsuAnime, rssNews, blueskyBuzz] = await Promise.all([
     fetchTVmazeData(),
     fetchAniListData(),
     fetchJikanAnime(),
     fetchKitsuAnime(),
     fetchRssFeeds(),
+    fetchBlueskyBuzz(),
   ]);
 
   // Deduplicate anime across AniList (primary) + Jikan + Kitsu by normalized title.
@@ -1178,6 +1333,7 @@ async function run() {
   const movieEntertainmentRecords = [];
   for (const article of rssNews) {
     if (article.data.category !== "movie" || movieEntertainmentRecords.length >= 18) continue;
+    if (!isCleanMediaTitle(article.data.title)) continue;
     const normTitle = normalizeTitleKey(article.data.title);
     if (!normTitle || seenMovieTitles.has(normTitle)) continue;
     seenMovieTitles.add(normTitle);
@@ -1208,12 +1364,27 @@ async function run() {
     `[sync] Promoted ${movieEntertainmentRecords.length} fresh movie items into entertainment_items.`
   );
 
-  const entertainmentRecords = [
+  const dedupHashes = new Set();
+  let duplicatesSkipped = 0;
+  const entertainmentRecords = [];
+  for (const record of [
     ...movieEntertainmentRecords,
     ...tvmazeResult.entertainment,
     ...animeEntertainmentRecords,
-  ];
-  const newsRecords = [...tvmazeResult.news, ...anilistResult.news, ...rssNews];
+  ]) {
+    const hash = createEventDedupHash(
+      record.data.title,
+      record.data.release_date || "",
+      record.data.type || ""
+    );
+    if (dedupHashes.has(hash)) {
+      duplicatesSkipped += 1;
+      continue;
+    }
+    dedupHashes.add(hash);
+    entertainmentRecords.push(record);
+  }
+  const newsRecords = [...tvmazeResult.news, ...anilistResult.news, ...rssNews, ...blueskyBuzz];
 
   if (!APPWRITE_ENDPOINT || !APPWRITE_PROJECT_ID || !APPWRITE_API_KEY) {
     const finishedIst = formatIstTimestamp(new Date());
@@ -1226,6 +1397,8 @@ async function run() {
       seriesCount: tvmazeResult.entertainment.length,
       animeCount: animeEntertainmentRecords.length,
       newsCount: newsRecords.length,
+      duplicatesSkipped,
+      datesChanged: 0,
       syncedCount: 0,
       failedCount: 0,
       prunedCount: 0,
@@ -1239,6 +1412,25 @@ async function run() {
     .setKey(APPWRITE_API_KEY);
 
   const tablesDB = new TablesDB(client);
+
+  // Detect date changes against existing stored entertainment_items rows (compact count).
+  let datesChanged = 0;
+  try {
+    const existingEnt = await listAllRows(tablesDB, TABLE_IDS.entertainmentItems);
+    const existingDates = new Map(
+      existingEnt.map((r) => [r.$id, String(r.release_date ?? "").slice(0, 10)])
+    );
+    for (const record of entertainmentRecords) {
+      const prevDate = existingDates.get(record.rowId);
+      const nextDate = String(record.data.release_date ?? "").slice(0, 10);
+      if (prevDate && nextDate && prevDate !== nextDate) {
+        datesChanged += 1;
+      }
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    recordSourceFailure("date_change_check", msg);
+  }
 
   let syncedCount = 0;
   let failedCount = 0;
@@ -1255,6 +1447,7 @@ async function run() {
     } catch (error) {
       failedCount += 1;
       const msg = error instanceof Error ? error.message : String(error);
+      recordSourceFailure(`upsert:${TABLE_IDS.entertainmentItems}`, msg);
       console.warn(`[sync] Failed upserting entertainment row ${record.rowId}: ${msg}`);
     }
   }
@@ -1266,6 +1459,7 @@ async function run() {
     } catch (error) {
       failedCount += 1;
       const msg = error instanceof Error ? error.message : String(error);
+      recordSourceFailure(`upsert:${TABLE_IDS.newsFeed}`, msg);
       console.warn(`[sync] Failed upserting news_feed row ${record.rowId}: ${msg}`);
     }
   }
@@ -1282,6 +1476,8 @@ async function run() {
     seriesCount: tvmazeResult.entertainment.length,
     animeCount: animeEntertainmentRecords.length,
     newsCount: newsRecords.length,
+    duplicatesSkipped,
+    datesChanged,
     syncedCount,
     failedCount,
     prunedCount,

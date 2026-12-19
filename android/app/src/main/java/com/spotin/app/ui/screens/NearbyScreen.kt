@@ -1,5 +1,9 @@
 package com.spotin.app.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -44,8 +49,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.spotin.app.data.Formatting
 import com.spotin.app.model.DetailContent
 import com.spotin.app.model.SpotinUiState
@@ -69,11 +76,42 @@ fun NearbyScreen(
     onOpenHostEvent: () -> Unit = {},
     onLookupInviteCode: (String) -> NearbyItem? = { null },
 ) {
+    val context = LocalContext.current
     var selectedCity by remember { mutableStateOf("All") }
     var radiusKm by remember { mutableFloatStateOf(25f) }
     var showInviteDialog by remember { mutableStateOf(false) }
     var inviteInput by remember { mutableStateOf("") }
     var inviteError by remember { mutableStateOf<String?>(null) }
+    var showLocationRationale by remember { mutableStateOf(false) }
+    var locationNotice by remember { mutableStateOf<String?>(null) }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { permissions ->
+        val granted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        locationNotice = if (granted) {
+            "Location enabled for this session. Showing listings within ${radiusKm.toInt()} km."
+        } else {
+            "Location permission declined. Choose your city manually below."
+        }
+    }
+
+    fun requestUserLocation() {
+        val hasFine = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+        ) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (hasFine || hasCoarse) {
+            locationNotice = "Location active for this session. Adjust radius or pick any city below."
+        } else {
+            showLocationRationale = true
+        }
+    }
 
     val filtered = remember(state.nearbyItems, selectedCity, radiusKm) {
         state.nearbyItems.filter { item ->
@@ -132,6 +170,25 @@ fun NearbyScreen(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Invite Code", color = SpotinTextPrimary)
                     }
+                }
+                OutlinedButton(
+                    onClick = { requestUserLocation() },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Icon(Icons.Rounded.MyLocation, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Use My Location", color = SpotinTextPrimary, fontWeight = FontWeight.Medium)
+                }
+                locationNotice?.let { note ->
+                    Text(
+                        text = note,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ElectricCyan,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                 }
             }
         }
@@ -344,6 +401,47 @@ fun NearbyScreen(
             dismissButton = {
                 TextButton(onClick = { showInviteDialog = false }) {
                     Text("Cancel", color = SpotinTextMuted)
+                }
+            },
+        )
+    }
+
+    if (showLocationRationale) {
+        AlertDialog(
+            onDismissRequest = { showLocationRationale = false },
+            containerColor = ObsidianSurface,
+            title = { Text("Find Events Near You", color = SpotinTextPrimary) },
+            text = {
+                Text(
+                    "Allow location to find events, movies, and meetups near you. Background tracking stays off, and you can always pick a city manually.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SpotinTextMuted,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showLocationRationale = false
+                        locationPermissionLauncher.launch(
+                            arrayOf(
+                                Manifest.permission.ACCESS_COARSE_LOCATION,
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                            ),
+                        )
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
+                ) {
+                    Text("Allow Location")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showLocationRationale = false
+                        locationNotice = "Manual city selection active. Choose a city below."
+                    },
+                ) {
+                    Text("Not Now", color = SpotinTextMuted)
                 }
             },
         )

@@ -12,6 +12,7 @@ import {
   PlusCircle,
   Search,
   ShieldCheck,
+  Sparkles,
   Sun,
   Trophy,
   User,
@@ -36,6 +37,9 @@ interface TopNavProps {
   onOpenAuth: () => void;
   onOpenSearch: () => void;
   onOpenSubmitEvent: () => void;
+  onOpenInterestPicker?: () => void;
+  userInterestsCount?: number;
+  onOpenLegalSection?: (section: "terms" | "privacy" | "sources") => void;
   onSignOut: () => Promise<void>;
 }
 
@@ -77,6 +81,9 @@ export function TopNav({
   onOpenAuth,
   onOpenSearch,
   onOpenSubmitEvent,
+  onOpenInterestPicker,
+  userInterestsCount = 0,
+  onOpenLegalSection,
   onSignOut,
 }: TopNavProps) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -329,6 +336,28 @@ export function TopNav({
                       </span>
                     </button>
 
+                    {onOpenInterestPicker && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onOpenInterestPicker();
+                        }}
+                        className="flex min-h-[44px] w-full items-center justify-between rounded-xl px-3 py-2 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-elevated)]"
+                      >
+                        <span className="inline-flex items-center gap-3">
+                          <Sparkles className="h-4 w-4 text-[var(--accent-community)]" aria-hidden={true} />
+                          <span>Personalise Feed</span>
+                        </span>
+                        {userInterestsCount > 0 && (
+                          <span className="font-mono text-xs tabular-nums text-[var(--muted)]">
+                            {userInterestsCount}
+                          </span>
+                        )}
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       role="menuitem"
@@ -372,14 +401,56 @@ export function TopNav({
                       <span>Install App (Android APK)</span>
                     </button>
 
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => handleSelectRoute("legal")}
-                      className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)]"
-                    >
-                      <span>Terms &amp; Privacy</span>
-                    </button>
+                    <div className="mt-1 border-t border-[var(--border)] pt-1.5">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          if (onOpenLegalSection) {
+                            onOpenLegalSection("terms");
+                          } else {
+                            handleSelectRoute("legal");
+                          }
+                        }}
+                        className="flex min-h-[38px] w-full items-center gap-3 rounded-xl px-3 py-1.5 text-xs font-medium text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)]"
+                      >
+                        <span>Terms &amp; Conditions</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          if (onOpenLegalSection) {
+                            onOpenLegalSection("privacy");
+                          } else {
+                            handleSelectRoute("legal");
+                          }
+                        }}
+                        className="flex min-h-[38px] w-full items-center gap-3 rounded-xl px-3 py-1.5 text-xs font-medium text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)]"
+                      >
+                        <span>Privacy Policy</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          if (onOpenLegalSection) {
+                            onOpenLegalSection("sources");
+                          } else {
+                            handleSelectRoute("legal");
+                          }
+                        }}
+                        className="flex min-h-[38px] w-full items-center gap-3 rounded-xl px-3 py-1.5 text-xs font-medium text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)]"
+                      >
+                        <span>Sources &amp; Acknowledgements</span>
+                      </button>
+                      <p className="px-3 pb-1 pt-1.5 text-[10px] font-medium text-[var(--muted)]">
+                        Discover. Rate. Gather. · © 2026 Spotin. All rights reserved.
+                      </p>
+                    </div>
 
                     {user && (
                       <button

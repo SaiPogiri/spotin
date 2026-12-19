@@ -1,11 +1,29 @@
 import { useMemo, useState } from "react";
-import { Bookmark, Check, ExternalLink, Search, Star } from "lucide-react";
+import {
+  Bell,
+  BellRing,
+  Bookmark,
+  Check,
+  ExternalLink,
+  MapPin,
+  Search,
+  Sparkles,
+  Star,
+} from "lucide-react";
 import type { DetailModalItem } from "../components/DetailModal";
 import { PosterArtwork } from "../components/PosterArtwork";
 import { PREVIEW_ENTERTAINMENT } from "../data/curatedPreview";
-import { formatRating, isSafeHttpsUrl } from "../lib/url";
+import { ANIME_SUB_TAGS, matchesIndiaCategory } from "../lib/categories";
+import {
+  cleanDisplayText,
+  formatRating,
+  formatShortDate,
+  isCleanMediaTitle,
+  isSafeHttpsUrl,
+} from "../lib/url";
 import type {
   EntertainmentItemRow,
+  LocalEventRow,
   NewsFeedRow,
   WatchlistRow,
 } from "../types/spotin";
@@ -13,9 +31,12 @@ import type {
 interface EntertainmentPageProps {
   items: EntertainmentItemRow[];
   newsFeed?: NewsFeedRow[];
+  events?: LocalEventRow[];
   watchlist: WatchlistRow[];
   loading: boolean;
   isFallback?: boolean;
+  followAnimeHub?: boolean;
+  onToggleFollowAnimeHub?: () => void;
   onSearchSubmit: (query: string) => void;
   onAddToWatchlist: (itemId: string) => void;
   onOpenDetail: (item: DetailModalItem) => void;
@@ -38,7 +59,10 @@ function friendlySourceName(source: string): string {
   return source;
 }
 
-function newsMovieToEntertainment(article: NewsFeedRow): EntertainmentItemRow {
+function newsMovieToEntertainment(article: NewsFeedRow): EntertainmentItemRow | null {
+  const cleanTitle = cleanDisplayText(article.title, 180);
+  if (!isCleanMediaTitle(cleanTitle)) return null;
+  const cleanSummary = cleanDisplayText(article.summary, 240);
   const releaseDate = article.published_at ? article.published_at.slice(0, 10) : null;
   return {
     $id: `news_movie_${article.$id}`,
@@ -51,13 +75,13 @@ function newsMovieToEntertainment(article: NewsFeedRow): EntertainmentItemRow {
     external_id: article.external_id,
     source: article.source_name || "Film News",
     type: "movie",
-    title: article.title,
+    title: cleanTitle,
     poster_url: article.image_url ?? null,
     backdrop_url: article.image_url ?? null,
     release_date: releaseDate,
     rating: null,
     genres: ["Movies", article.source_name || "Theatrical"],
-    synopsis: article.summary || "Latest film release coverage and theatrical updates.",
+    synopsis: cleanSummary || "Latest theatrical update from official film publishers.",
     official_url: article.source_url,
   };
 }
@@ -65,9 +89,12 @@ function newsMovieToEntertainment(article: NewsFeedRow): EntertainmentItemRow {
 export function EntertainmentPage({
   items,
   newsFeed = [],
+  events = [],
   watchlist,
   loading,
   isFallback = false,
+  followAnimeHub = false,
+  onToggleFollowAnimeHub,
   onSearchSubmit,
   onAddToWatchlist,
   onOpenDetail,
@@ -75,30 +102,62 @@ export function EntertainmentPage({
   const [searchInput, setSearchInput] = useState("");
   const [selectedType, setSelectedType] = useState<string>("all");
   const [selectedGenre, setSelectedGenre] = useState<string>("all");
+  const [selectedAnimeTag, setSelectedAnimeTag] = useState<string>("all");
   const todayDate = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
-  // Merge catalog titles with fresh movie headlines (`category === 'movie'`)
-  // and guarantee genuine movie picks appear so the Movies tab is never empty.
+  const animeLocalEvents = useMemo(() => {
+    const matched = events.filter(
+      (evt) =>
+        matchesIndiaCategory(evt.category, "Anime & Manga") ||
+        (evt.anime_tags && evt.anime_tags.length > 0) ||
+        /\b(anime|manga|cosplay|otaku|japanese)\b/i.test(
+          `${evt.title} ${evt.category} ${evt.venue}`
+        )
+    );
+    if (selectedAnimeTag === "all") return matched;
+    const tagLower = selectedAnimeTag.toLowerCase();
+    return matched.filter(
+      (evt) =>
+        (evt.anime_tags ?? []).some((t) => t.toLowerCase() === tagLower) ||
+        `${evt.title} ${evt.category}`
+          .toLowerCase()
+          .includes(tagLower.split(" ")[0] ?? tagLower)
+    );
+  }, [events, selectedAnimeTag]);
+
+  // Keep real catalog movies clean and readable; avoid listicles/raw codes in movie cards.
   const enrichedItems = useMemo(() => {
-    const merged: EntertainmentItemRow[] = [...items];
-    const seenTitles = new Set(items.map((item) => item.title.trim().toLowerCase()));
+    const merged: EntertainmentItemRow[] = items
+      .map((item) => ({
+        ...item,
+        title: cleanDisplayText(item.title, 180),
+        synopsis: cleanDisplayText(item.synopsis, 420) || item.synopsis,
+      }))
+      .filter((item) => isCleanMediaTitle(item.title));
+    const seenTitles = new Set(merged.map((item) => item.title.trim().toLowerCase()));
 
-    for (const article of newsFeed) {
-      if ((article.category || "").toLowerCase() !== "movie") continue;
-      const key = article.title.trim().toLowerCase();
-      if (!key || seenTitles.has(key)) continue;
-      seenTitles.add(key);
-      merged.push(newsMovieToEntertainment(article));
-    }
-
+    // Ensure genuine catalog movie picks always appear without dumping news listicles into Movies.
     const movieCount = merged.filter((item) => item.type.toLowerCase() === "movie").length;
-    if (movieCount === 0) {
+    if (movieCount < 4) {
       for (const pick of PREVIEW_ENTERTAINMENT) {
         if (pick.type.toLowerCase() !== "movie") continue;
         const key = pick.title.trim().toLowerCase();
         if (seenTitles.has(key)) continue;
         seenTitles.add(key);
         merged.push(pick);
+      }
+    }
+
+    // Keep clean movie headlines available only when the catalog still lacks movie rows.
+    if (merged.filter((item) => item.type.toLowerCase() === "movie").length === 0) {
+      for (const article of newsFeed) {
+        if ((article.category || "").toLowerCase() !== "movie") continue;
+        const converted = newsMovieToEntertainment(article);
+        if (!converted) continue;
+        const key = converted.title.trim().toLowerCase();
+        if (seenTitles.has(key)) continue;
+        seenTitles.add(key);
+        merged.push(converted);
       }
     }
 
@@ -248,6 +307,111 @@ export function EntertainmentPage({
           </select>
         </div>
       </div>
+
+      {(selectedType === "all" || selectedType === "anime") && (
+        <section
+          aria-labelledby="anime-hub-heading"
+          className="space-y-4 rounded-2xl border border-violet-500/25 bg-gradient-to-br from-violet-500/10 via-[var(--surface)] to-cyan-500/5 p-5"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-violet-400">
+                <Sparkles className="h-3.5 w-3.5" aria-hidden={true} />
+                <span>Dedicated Hub</span>
+              </div>
+              <h2
+                id="anime-hub-heading"
+                className="font-display text-xl font-bold text-[var(--text)]"
+              >
+                Anime &amp; Manga Hub
+              </h2>
+              <p className="text-xs text-[var(--muted)]">
+                Explore conventions, cosplay meets, manga exhibitions, merch pop-ups, and watch parties across India.
+              </p>
+            </div>
+
+            {onToggleFollowAnimeHub && (
+              <button
+                type="button"
+                onClick={onToggleFollowAnimeHub}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
+                  followAnimeHub
+                    ? "border-violet-400/60 bg-violet-500/20 text-violet-200"
+                    : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--text)] hover:border-violet-400/50"
+                }`}
+              >
+                {followAnimeHub ? (
+                  <BellRing className="h-3.5 w-3.5" aria-hidden={true} />
+                ) : (
+                  <Bell className="h-3.5 w-3.5" aria-hidden={true} />
+                )}
+                <span>{followAnimeHub ? "Following" : "Follow Interest"}</span>
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedAnimeTag("all")}
+              className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                selectedAnimeTag === "all"
+                  ? "border-violet-400/60 bg-violet-500/25 text-violet-100"
+                  : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] hover:text-[var(--text)]"
+              }`}
+            >
+              All Hub Topics
+            </button>
+            {ANIME_SUB_TAGS.map((tag) => {
+              const active = selectedAnimeTag === tag;
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => setSelectedAnimeTag(tag)}
+                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
+                    active
+                      ? "border-violet-400/60 bg-violet-500/25 text-violet-100"
+                      : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] hover:text-[var(--text)]"
+                  }`}
+                >
+                  {tag}
+                </button>
+              );
+            })}
+          </div>
+
+          {animeLocalEvents.length > 0 ? (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {animeLocalEvents.slice(0, 6).map((evt) => (
+                <button
+                  key={evt.$id}
+                  type="button"
+                  onClick={() => onOpenDetail({ kind: "event", data: evt })}
+                  className="flex flex-col items-start gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)]/80 p-3.5 text-left transition hover:border-violet-400/50"
+                >
+                  <span className="text-[11px] font-semibold text-violet-400">
+                    {evt.anime_tags?.[0] ?? evt.category}
+                  </span>
+                  <span className="line-clamp-1 text-sm font-semibold text-[var(--text)]">
+                    {evt.title}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[11px] text-[var(--muted)]">
+                    <MapPin className="h-3 w-3 text-cyan-400" aria-hidden={true} />
+                    <span className="truncate">
+                      {evt.city} · {formatShortDate(evt.start_date)}
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-[var(--muted)]">
+              No local meetups match &ldquo;{selectedAnimeTag}&rdquo; yet — try another sub-tag or submit one from Explore Nearby.
+            </p>
+          )}
+        </section>
+      )}
 
       {loading ? (
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">

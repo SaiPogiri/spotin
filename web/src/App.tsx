@@ -4,6 +4,7 @@ import { AuthModal } from "./components/AuthModal";
 import { DetailModal, type DetailModalItem } from "./components/DetailModal";
 import { GlobalSearchModal } from "./components/GlobalSearchModal";
 import { InstallAppModal } from "./components/InstallAppModal";
+import { InterestPickerModal } from "./components/InterestPickerModal";
 import { SpotinAssistant } from "./components/SpotinAssistant";
 import { SpotinLogo } from "./components/SpotinLogo";
 import {
@@ -11,29 +12,44 @@ import {
   type SubmitDiscoveryOutcome,
 } from "./components/SubmitDiscoveryModal";
 import { TopNav } from "./components/TopNav";
+import { INDIA_FEATURED_EVENTS } from "./data/indiaEventsSeed";
 import { LOCAL_SPORTS_EVENTS } from "./data/localSportsEvents";
 import { SITE_METADATA } from "./lib/appConfig";
 import { useAuth } from "./lib/auth";
 import {
   SpotinDataAdapter,
   generateInviteCode,
+  getEventStatusOverrides,
+  getListingReports,
+  getManagedEvents,
   getPendingSubmissions,
   getPrivateEventByInviteCode,
   getPublicLists,
   getSmartRemindersEnabled,
+  getSyncHealthSnapshot,
+  getUserInterests,
+  hasCompletedInterestOnboarding,
+  isFollowingAnimeHub,
   recordPendingSubmission,
+  resolveListingReport,
   savePrivateEvent,
+  setEventStatusOverride,
+  setFollowAnimeHub,
+  setInterestOnboardingDone,
   setSmartRemindersEnabled,
+  setUserInterests,
+  submitListingReport,
   updateSubmissionQueueStatus,
 } from "./lib/data/SpotinDataAdapter";
 import { useOnlineStatus } from "./lib/pwa";
+import { applyDefaultSeo, applyItemSeo } from "./lib/seo";
 import { useWatchlist } from "./lib/watchlist";
 import { CalendarPage } from "./pages/CalendarPage";
 import { CommunitiesPage } from "./pages/Communities";
 import { EntertainmentPage } from "./pages/EntertainmentPage";
 import { ExploreNearbyPage } from "./pages/ExploreNearbyPage";
 import { HomePage } from "./pages/HomePage";
-import { LegalPage } from "./pages/Legal";
+import { LegalPage, type LegalSectionId } from "./pages/Legal";
 import { ProfilePage } from "./pages/ProfilePage";
 import { ReviewQueuePage } from "./pages/ReviewQueuePage";
 import { SportsPage } from "./pages/Sports";
@@ -42,6 +58,8 @@ import type { CatalogFallbackFlags } from "./services/spotinService";
 import type {
   DiscoveryCategory,
   EntertainmentItemRow,
+  ListingIssueReason,
+  ListingReport,
   LocalEventRow,
   NewsFeedRow,
   PendingSubmission,
@@ -49,6 +67,7 @@ import type {
   ReviewQueueStatus,
   SpotinRoute,
   SubmitDiscoveryInput,
+  SyncHealthLog,
   ThemeMode,
   UpdateWatchlistInput,
   VerificationStatus,
@@ -80,6 +99,10 @@ function parseInitialRoute(): SpotinRoute {
   if (path.startsWith("/legal") || path.startsWith("/privacy") || path.startsWith("/terms")) {
     return "legal";
   }
+  if (typeof window !== "undefined") {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("view") === "legal") return "legal";
+  }
   return "home";
 }
 
@@ -107,15 +130,33 @@ function normalizeEventKey(title: string, city: string): string {
 }
 
 function mergeEventsWithLocalSports(incoming: LocalEventRow[]): LocalEventRow[] {
+  const overrides = getEventStatusOverrides();
+  const managed = getManagedEvents();
   const seenIds = new Set<string>();
   const seenKeys = new Set<string>();
   const merged: LocalEventRow[] = [];
-  for (const row of [...incoming, ...LOCAL_SPORTS_EVENTS]) {
+  for (const row of [
+    ...managed,
+    ...incoming,
+    ...INDIA_FEATURED_EVENTS,
+    ...LOCAL_SPORTS_EVENTS,
+  ]) {
     const key = normalizeEventKey(row.title, row.city);
     if (seenIds.has(row.$id) || (key !== "::" && seenKeys.has(key))) continue;
     seenIds.add(row.$id);
     if (key !== "::") seenKeys.add(key);
-    merged.push(row);
+    const override = overrides[row.$id];
+    merged.push(
+      override
+        ? {
+            ...row,
+            verification_status: override.status,
+            previous_start_date:
+              override.previousStartDate ?? row.previous_start_date,
+            last_checked_at: override.updatedAt,
+          }
+        : row
+    );
   }
   return merged;
 }
@@ -140,6 +181,17 @@ export function App() {
   const [submissions, setSubmissions] = useState<PendingSubmission[]>(() =>
     getPendingSubmissions()
   );
+  const [listingReports, setListingReports] = useState<ListingReport[]>(() =>
+    getListingReports()
+  );
+  const [syncHealth] = useState<SyncHealthLog>(() => getSyncHealthSnapshot());
+  const [userInterests, setUserInterestsState] = useState<string[]>(() =>
+    getUserInterests()
+  );
+  const [followAnimeHub, setFollowAnimeHubState] = useState<boolean>(() =>
+    isFollowingAnimeHub()
+  );
+  const [interestModalOpen, setInterestModalOpen] = useState<boolean>(false);
   const [deepLinkHandled, setDeepLinkHandled] = useState(false);
 
   const [entertainment, setEntertainment] = useState<EntertainmentItemRow[]>([]);
@@ -159,9 +211,29 @@ export function App() {
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
 
   const pendingReviewCount = useMemo(
-    () => submissions.filter((s) => s.status === "pending_review").length,
-    [submissions]
+    () =>
+      submissions.filter((s) => s.status === "pending_review").length +
+      listingReports.filter((r) => r.status === "open").length,
+    [submissions, listingReports]
   );
+
+  useEffect(() => {
+    if (selectedDetail) {
+      applyItemSeo(selectedDetail);
+    } else {
+      applyDefaultSeo();
+    }
+  }, [selectedDetail]);
+
+  useEffect(() => {
+    if (!hasCompletedInterestOnboarding() && userInterests.length === 0) {
+      const timer = window.setTimeout(() => {
+        setInterestModalOpen(true);
+      }, 900);
+      return () => window.clearTimeout(timer);
+    }
+    return undefined;
+  }, [userInterests.length]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -230,10 +302,22 @@ export function App() {
   const navigate = useCallback((route: SpotinRoute) => {
     setActiveRoute(route);
     const targetPath = ROUTE_PATHS[route];
-    if (window.location.pathname !== targetPath) {
+    if (window.location.pathname !== targetPath || window.location.hash) {
       window.history.pushState(null, "", targetPath);
     }
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
+
+  const openLegalSection = useCallback((section: LegalSectionId) => {
+    setActiveRoute("legal");
+    try {
+      window.history.pushState(null, "", `/legal#${section}`);
+    } catch {
+      // Ignore history restriction in embedded frames
+    }
+    window.setTimeout(() => {
+      document.getElementById(section)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 60);
   }, []);
 
   useEffect(() => {
@@ -298,6 +382,27 @@ export function App() {
   useEffect(() => {
     if (deepLinkHandled) return;
     const params = new URLSearchParams(window.location.search);
+    const authParam = (params.get("auth") || "").toLowerCase();
+    const currentPath = window.location.pathname.toLowerCase();
+    if (
+      authParam === "signin" ||
+      authParam === "login" ||
+      authParam === "signup" ||
+      currentPath === "/login" ||
+      currentPath === "/signin" ||
+      currentPath === "/auth" ||
+      currentPath === "/signup"
+    ) {
+      setAuthModalOpen(true);
+      try {
+        window.history.replaceState(null, "", "/");
+      } catch {
+        // Ignore history restrictions
+      }
+      setDeepLinkHandled(true);
+      return;
+    }
+
     const inviteCode = params.get("invite");
     if (inviteCode) {
       const privateEvent = getPrivateEventByInviteCode(inviteCode);
@@ -305,14 +410,16 @@ export function App() {
         setSelectedDetail({ kind: "event", data: privateEvent });
         showToast(`Opened private invite: ${privateEvent.title}`);
       } else {
-        showToast("Invite not found on this device. Check the code with your host.");
+        showToast("Invite not found or revoked. Check the code with your host.");
       }
       setDeepLinkHandled(true);
       return;
     }
 
     if (loadingCatalog) return;
-    const sharedId = params.get("item");
+    const pathMatch = /^\/event\/([^/?#]+)/i.exec(window.location.pathname);
+    const pathEventId = pathMatch?.[1] ? decodeURIComponent(pathMatch[1]) : null;
+    const sharedId = params.get("item") || pathEventId;
     if (!sharedId) {
       setDeepLinkHandled(true);
       return;
@@ -478,6 +585,8 @@ export function App() {
             visibility: "public",
             max_guests: input.maxGuests ?? null,
             what_to_bring: input.whatToBring?.trim() || null,
+            mode: input.mode ?? "offline",
+            anime_tags: input.anime_tags,
             review_status: "pending_review",
             base_going_count: 1,
           } as LocalEventRow)
@@ -608,14 +717,80 @@ export function App() {
       );
     }
     showToast(
-      status === "community_confirmed"
+      status === "community_confirmed" || status === "source_verified"
         ? savedTo === "appwrite"
           ? "Confirmed active and saved."
-          : "Marked Community Confirmed for this session."
+          : "Marked verified for this session."
         : savedTo === "appwrite"
-          ? "Reported expired and saved."
-          : "Marked Expired for this session."
+          ? "Updated status and saved."
+          : "Status updated for this session."
     );
+  };
+
+  const handleSaveInterests = (ids: string[]) => {
+    const saved = setUserInterests(ids);
+    setUserInterestsState(saved);
+    setInterestOnboardingDone(true);
+    setInterestModalOpen(false);
+    showToast(
+      saved.length > 0
+        ? `Feed personalized with ${saved.length} topic${saved.length === 1 ? "" : "s"}.`
+        : "Preferences saved."
+    );
+  };
+
+  const handleSkipInterests = () => {
+    setInterestOnboardingDone(true);
+    setInterestModalOpen(false);
+  };
+
+  const handleToggleFollowAnimeHub = () => {
+    const next = setFollowAnimeHub(!followAnimeHub);
+    setFollowAnimeHubState(next);
+    showToast(
+      next
+        ? "Following Anime & Manga Hub — matching events boosted on Home."
+        : "Unfollowed Anime & Manga Hub."
+    );
+  };
+
+  const handleSubmitReport = (input: {
+    targetId: string;
+    targetTitle: string;
+    targetKind: "event" | "promotion" | "entertainment";
+    reason: ListingIssueReason;
+    details?: string;
+  }) => {
+    submitListingReport(input);
+    setListingReports(getListingReports());
+  };
+
+  const handleResolveReport = (reportId: string) => {
+    const next = resolveListingReport(reportId, "resolved");
+    setListingReports(next);
+    showToast("Report marked as resolved.");
+  };
+
+  const handleUpdateEventStatus = (
+    eventId: string,
+    status: VerificationStatus,
+    previousStartDate?: string
+  ) => {
+    setEventStatusOverride(eventId, status, previousStartDate);
+    const nowIso = new Date().toISOString();
+    setEvents((prev) =>
+      prev.map((row) =>
+        row.$id === eventId
+          ? {
+              ...row,
+              verification_status: status,
+              previous_start_date: previousStartDate ?? row.previous_start_date,
+              last_checked_at: nowIso,
+            }
+          : row
+      )
+    );
+    showToast(`Event status updated to ${status.replace(/_/g, " ")}.`);
   };
 
   return (
@@ -634,6 +809,9 @@ export function App() {
         onOpenAuth={() => setAuthModalOpen(true)}
         onOpenSearch={() => setSearchModalOpen(true)}
         onOpenSubmitEvent={() => openSubmitModal("Events")}
+        onOpenInterestPicker={() => setInterestModalOpen(true)}
+        userInterestsCount={userInterests.length}
+        onOpenLegalSection={openLegalSection}
         onSignOut={handleSignOut}
       />
 
@@ -664,6 +842,9 @@ export function App() {
             watchlist={watchlistState.items}
             loading={loadingCatalog}
             fallbackFlags={fallbackFlags}
+            userInterests={userInterests}
+            followAnimeHub={followAnimeHub}
+            onOpenInterestPicker={() => setInterestModalOpen(true)}
             onNavigate={navigate}
             onAddToWatchlist={handleAddToWatchlist}
             onOpenInstall={() => setInstallModalOpen(true)}
@@ -677,9 +858,12 @@ export function App() {
           <EntertainmentPage
             items={entertainment}
             newsFeed={newsFeed}
+            events={events}
             watchlist={watchlistState.items}
             loading={loadingCatalog}
             isFallback={fallbackFlags.entertainment}
+            followAnimeHub={followAnimeHub}
+            onToggleFollowAnimeHub={handleToggleFollowAnimeHub}
             onSearchSubmit={(query) => void loadCatalog(query)}
             onAddToWatchlist={handleAddToWatchlist}
             onOpenDetail={setSelectedDetail}
@@ -747,10 +931,12 @@ export function App() {
           <ProfilePage
             user={user}
             watchlistCount={watchlistState.items.length}
+            userInterests={userInterests}
             onSignIn={handleSignIn}
             onSignUp={handleSignUp}
             onSignOut={handleSignOut}
             onOpenInstall={() => setInstallModalOpen(true)}
+            onOpenInterestPicker={() => setInterestModalOpen(true)}
             onOpenLegal={() => navigate("legal")}
           />
         )}
@@ -761,14 +947,21 @@ export function App() {
             promotions={promotions}
             entertainmentCount={entertainment.length}
             submissions={submissions}
+            reports={listingReports}
+            syncHealth={syncHealth}
             onModerate={handleModerateSubmission}
+            onResolveReport={handleResolveReport}
+            onUpdateEventStatus={handleUpdateEventStatus}
             onOpenSubmitEvent={() => openSubmitModal("Events")}
             onBack={() => navigate("home")}
           />
         )}
 
         {activeRoute === "legal" && (
-          <LegalPage onBack={() => navigate("home")} />
+          <LegalPage
+            onBack={() => navigate("home")}
+            onOpenCommunities={() => navigate("communities")}
+          />
         )}
       </main>
 
@@ -793,7 +986,15 @@ export function App() {
         onUpdateVerification={(kind, rowId, status) =>
           void handleUpdateVerification(kind, rowId, status)
         }
+        onSubmitReport={handleSubmitReport}
         onNotify={showToast}
+      />
+
+      <InterestPickerModal
+        open={interestModalOpen}
+        initialInterests={userInterests}
+        onSave={handleSaveInterests}
+        onSkip={handleSkipInterests}
       />
 
       <SubmitDiscoveryModal
@@ -847,8 +1048,8 @@ export function App() {
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-col gap-1.5">
               <SpotinLogo size="sm" />
-              <p className="text-xs text-[var(--muted)]">
-                Entertainment &amp; Local Discovery · Official metadata &amp; verified venues
+              <p className="text-xs font-medium text-[var(--muted)]">
+                Discover. Rate. Gather. · © 2026 Spotin. All rights reserved.
               </p>
             </div>
 
@@ -904,10 +1105,24 @@ export function App() {
               </button>
               <button
                 type="button"
-                onClick={() => navigate("legal")}
+                onClick={() => openLegalSection("terms")}
                 className="transition-colors hover:text-[var(--text)]"
               >
-                Terms &amp; Privacy
+                Terms &amp; Conditions
+              </button>
+              <button
+                type="button"
+                onClick={() => openLegalSection("privacy")}
+                className="transition-colors hover:text-[var(--text)]"
+              >
+                Privacy Policy
+              </button>
+              <button
+                type="button"
+                onClick={() => openLegalSection("sources")}
+                className="transition-colors hover:text-[var(--text)]"
+              >
+                Sources &amp; Acknowledgements
               </button>
               <button
                 type="button"
@@ -922,14 +1137,32 @@ export function App() {
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-4 text-[11px] text-[var(--muted)]">
             <p>
-              Credits:{" "}
+              Data Sources:{" "}
+              <a
+                href="https://www.openstreetmap.org/copyright"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-[var(--text)] underline-offset-2 hover:text-[var(--accent)] hover:underline"
+              >
+                OpenStreetMap contributors
+              </a>
+              ,{" "}
+              <a
+                href="https://openfreemap.org/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-[var(--text)] underline-offset-2 hover:text-[var(--accent)] hover:underline"
+              >
+                OpenFreeMap
+              </a>
+              ,{" "}
               <a
                 href="https://www.tvmaze.com/"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="font-medium text-[var(--text)] underline-offset-2 hover:text-[var(--accent)] hover:underline"
               >
-                TVmaze (CC BY-SA)
+                TVmaze
               </a>
               ,{" "}
               <a
@@ -942,23 +1175,32 @@ export function App() {
               </a>
               ,{" "}
               <a
-                href="https://www.openstreetmap.org/copyright"
+                href="https://jikan.moe/"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="font-medium text-[var(--text)] underline-offset-2 hover:text-[var(--accent)] hover:underline"
               >
-                OpenStreetMap
+                Jikan
               </a>
-              , and official entertainment publishers.
+              , and{" "}
+              <a
+                href="https://kitsu.io/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-[var(--text)] underline-offset-2 hover:text-[var(--accent)] hover:underline"
+              >
+                Kitsu
+              </a>
+              .
             </p>
             <p>
-              Updated regularly. Discovery only — no unauthorized streams.{" "}
+              © 2026 Spotin. All rights reserved. ·{" "}
               <button
                 type="button"
-                onClick={() => navigate("legal")}
+                onClick={() => openLegalSection("sources")}
                 className="font-medium text-[var(--text)] underline underline-offset-2 hover:text-[var(--accent)]"
               >
-                Terms &amp; Privacy
+                Sources &amp; Acknowledgements
               </button>
             </p>
           </div>

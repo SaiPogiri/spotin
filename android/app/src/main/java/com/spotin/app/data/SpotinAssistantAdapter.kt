@@ -60,6 +60,36 @@ class LocalSpotinAssistantAdapter : SpotinAssistantAdapter {
         val cityFilter = detectCity(lower)
         val msgId = "a_${System.currentTimeMillis()}"
 
+        // 0. Greetings & fresh-start menu
+        val greetingSet = setOf("hi", "hello", "hey", "start", "menu", "help", "namaste")
+        if (greetingSet.contains(lower) || lower.startsWith("hi ") || lower.startsWith("hello ")) {
+            return AssistantMessage(
+                id = msgId,
+                isUser = false,
+                text = "Hello! I'm Spotin's guide. Discover movies, airing anime, nearby events, live sports, or host your own gathering — pick a quick option below or ask me anything.",
+                cards = listOf(
+                    AssistantCard(
+                        id = "greet_nearby",
+                        badge = "Explore",
+                        categoryKey = "event",
+                        title = "Browse Nearby Events",
+                        subtitle = "Free & ticketed gatherings across your city",
+                        actionType = AssistantActionType.OPEN_NEARBY,
+                        actionLabel = "Open Nearby Events",
+                    ),
+                    AssistantCard(
+                        id = "greet_host",
+                        badge = "Quick Action",
+                        categoryKey = "community",
+                        title = "Host a Public or Private Event",
+                        subtitle = "Share openly or with a private invite code",
+                        actionType = AssistantActionType.OPEN_HOST_EVENT,
+                        actionLabel = "Open Host Form",
+                    ),
+                ),
+            )
+        }
+
         // 1. Host / private invite-only guide
         if (containsAny(lower, listOf("host", "create", "submit", "organize", "invite", "private event"))) {
             return AssistantMessage(
@@ -86,6 +116,29 @@ class LocalSpotinAssistantAdapter : SpotinAssistantAdapter {
                         actionLabel = "Explore Nearby",
                     ),
                 ),
+            )
+        }
+
+        // 1b. Nearby Events quick chip
+        if (containsAny(lower, listOf("nearby", "local event", "events near")) && !lower.contains("free")) {
+            val eventCards = filterNearby(state.nearbyItems, cityFilter).take(4).map(::nearbyToCard)
+            return AssistantMessage(
+                id = msgId,
+                isUser = false,
+                text = if (eventCards.isNotEmpty()) "Here are nearby events and gatherings:" else "Explore your city in Nearby Events:",
+                cards = eventCards.ifEmpty {
+                    listOf(
+                        AssistantCard(
+                            id = "act_nearby_only",
+                            badge = "Nearby Events",
+                            categoryKey = "event",
+                            title = "Open Nearby Events",
+                            subtitle = "Pick a city or tap Use My Location",
+                            actionType = AssistantActionType.OPEN_NEARBY,
+                            actionLabel = "Open Nearby",
+                        ),
+                    )
+                },
             )
         }
 

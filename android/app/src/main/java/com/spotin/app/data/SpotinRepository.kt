@@ -257,24 +257,29 @@ class SpotinRepository {
     private fun fetchEventRows(): List<NearbyItem> {
         val rows = fetchPublicTableRows("local_events")
         val items = mutableListOf<NearbyItem>()
+        val seenKeys = mutableSetOf<String>()
         for (i in 0 until rows.length()) {
             val obj = rows.optJSONObject(i) ?: continue
             val id = obj.optString("\$id")
             if (id.isEmpty()) continue
             val title = obj.optString("title").trim()
             if (title.isEmpty()) continue
+            val city = obj.optString("city", "Visakhapatnam")
+            val startRaw = obj.optString("start_date")
+            val dedupKey = "${title.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()}::${startRaw.take(10)}::${city.lowercase().trim()}"
+            if (!seenKeys.add(dedupKey)) continue
             items.add(
                 NearbyItem(
                     id = id,
                     title = title,
                     subtitle = obj.optString("venue", "Local venue"),
                     category = obj.optString("category", "Events"),
-                    city = obj.optString("city", "Visakhapatnam"),
+                    city = city,
                     venueOrBrand = obj.optString("venue", "Venue"),
-                    dateLabel = Formatting.formatShortDate(obj.optString("start_date")),
+                    dateLabel = Formatting.formatShortDate(startRaw),
                     minBill = 0.0,
                     distanceKm = 2.0 + (i % 15) * 1.1,
-                    verificationStatus = obj.optString("verification_status", "community_reported"),
+                    verificationStatus = obj.optString("verification_status", "community_submitted"),
                     sourceUrl = obj.optString("source_url").takeIf { Formatting.isSafeHttpsUrl(it) },
                     details = obj.optString("address").takeIf { it.isNotBlank() && it != "null" }
                         ?: "Verify event timings directly with the venue before visiting.",

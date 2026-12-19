@@ -1,31 +1,92 @@
-import { ShieldCheck, FileText, MapPin, Trash2, Tag, Users, ArrowLeft } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  ArrowLeft,
+  BookOpen,
+  CheckCircle2,
+  Database,
+  FileText,
+  Flag,
+  Lock,
+  MapPin,
+  ShieldCheck,
+  Sparkles,
+  Users,
+} from "lucide-react";
+
+export type LegalSectionId = "terms" | "privacy" | "sources";
 
 interface LegalPageProps {
+  initialSection?: LegalSectionId;
   onBack?: () => void;
+  onOpenCommunities?: () => void;
 }
 
-const SECTIONS = [
-  { id: "attribution", label: "Sources & Attribution" },
-  { id: "community", label: "Community Guidelines" },
-  { id: "privacy", label: "Privacy & Location" },
-  { id: "account", label: "Account Data & Deletion" },
-  { id: "offers", label: "Local Offers Disclaimer" },
-] as const;
+const SECTIONS: Array<{ id: LegalSectionId; label: string }> = [
+  { id: "terms", label: "Terms & Conditions" },
+  { id: "privacy", label: "Privacy Policy" },
+  { id: "sources", label: "Sources & Acknowledgements" },
+];
 
-export function LegalPage({ onBack }: LegalPageProps) {
+export function LegalPage({
+  initialSection,
+  onBack,
+  onOpenCommunities,
+}: LegalPageProps) {
+  const [activeSection, setActiveSection] = useState<LegalSectionId>(
+    initialSection ?? "terms"
+  );
+  const [reportSubmitted, setReportSubmitted] = useState(false);
+
+  useEffect(() => {
+    const hash = window.location.hash.replace("#", "").toLowerCase();
+    const target: LegalSectionId | null =
+      hash === "privacy" || hash === "sources" || hash === "terms"
+        ? hash
+        : initialSection ?? null;
+
+    if (target) {
+      setActiveSection(target);
+      const timer = window.setTimeout(() => {
+        document.getElementById(target)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 60);
+      return () => window.clearTimeout(timer);
+    }
+
+    const path = window.location.pathname.toLowerCase();
+    if (path.startsWith("/privacy")) {
+      setActiveSection("privacy");
+      document.getElementById("privacy")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else if (path.startsWith("/terms")) {
+      setActiveSection("terms");
+      document.getElementById("terms")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    return undefined;
+  }, [initialSection]);
+
+  const jumpTo = (id: LegalSectionId) => {
+    setActiveSection(id);
+    try {
+      window.history.replaceState({}, "", `/legal#${id}`);
+    } catch {
+      // Ignore history restriction in embedded frames
+    }
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   return (
     <div className="mx-auto w-full max-w-4xl space-y-6 pb-12">
+      {/* Header Card */}
       <div className="spotin-card rounded-3xl p-6 sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--accent)]">
-            <FileText className="h-4 w-4" aria-hidden="true" />
-            <span>Terms &amp; Privacy</span>
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+            <span>Built by Spotin</span>
           </div>
           {onBack && (
             <button
               type="button"
               onClick={onBack}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-1.5 text-xs font-medium text-[var(--text)] transition hover:border-[var(--accent)] active:scale-[0.98]"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-1.5 text-xs font-medium text-[var(--text)] transition hover:border-[var(--accent)] active:scale-[0.98]"
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               Back
@@ -34,191 +95,348 @@ export function LegalPage({ onBack }: LegalPageProps) {
         </div>
 
         <h1 className="mt-3 font-display text-2xl font-bold tracking-tight text-[var(--text)] sm:text-3xl">
-          Terms of Use &amp; Privacy Policy
+          Terms, Privacy &amp; Sources
         </h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[var(--muted)]">
-          Spotin helps you discover movies, TV series, anime, sports schedules, and verified local
-          deals in one clean place. Below is how we treat third-party content, community
-          contributions, your location, and your account data.
+          Discover. Rate. Gather. Spotin is an independent discovery, ratings, reviews, and
+          community event platform built and owned by Spotin. Below are our plain-English terms,
+          privacy commitments, and data source acknowledgements.
         </p>
-        <p className="mt-2 text-xs text-[var(--muted)]">Last updated: December 2026</p>
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--muted)]">
+          <span className="font-medium text-[var(--text)]">
+            © 2026 Spotin. All rights reserved.
+          </span>
+          <span>Last updated: December 2026</span>
+        </div>
 
         <nav aria-label="Legal sections" className="mt-5 flex flex-wrap gap-2">
-          {SECTIONS.map((section) => (
-            <a
-              key={section.id}
-              href={`#${section.id}`}
-              className="rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-1.5 text-xs font-medium text-[var(--muted)] transition hover:border-[var(--accent)] hover:text-[var(--text)]"
-            >
-              {section.label}
-            </a>
-          ))}
+          {SECTIONS.map((section) => {
+            const isActive = activeSection === section.id;
+            return (
+              <button
+                key={section.id}
+                type="button"
+                onClick={() => jumpTo(section.id)}
+                className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition active:scale-[0.98] ${
+                  isActive
+                    ? "border-[var(--accent)] bg-[var(--accent)]/12 text-[var(--accent)]"
+                    : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--text)]"
+                }`}
+              >
+                {section.label}
+              </button>
+            );
+          })}
         </nav>
       </div>
 
-      <section id="attribution" className="spotin-card scroll-mt-24 rounded-3xl p-6 sm:p-8">
-        <div className="flex items-center gap-2.5">
-          <ShieldCheck className="h-5 w-5 text-[var(--accent)]" aria-hidden="true" />
-          <h2 className="font-display text-lg font-semibold text-[var(--text)]">
-            1. Source Attribution &amp; No Unauthorized Streams
-          </h2>
+      {/* 1. Terms & Conditions */}
+      <section id="terms" className="spotin-card scroll-mt-24 rounded-3xl p-6 sm:p-8">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <FileText className="h-5 w-5 text-[var(--accent)]" aria-hidden="true" />
+            <h2 className="font-display text-xl font-semibold text-[var(--text)]">
+              Terms &amp; Conditions
+            </h2>
+          </div>
+          <span className="text-[11px] font-medium text-[var(--muted)]">
+            Last updated: December 2026
+          </span>
         </div>
-        <div className="mt-3 space-y-3 text-sm leading-relaxed text-[var(--muted)]">
-          <p>
-            Spotin is a discovery and schedule guide—not a streaming host. We do not host, mirror,
-            or link to unauthorized video streams, pirated downloads, or copyrighted media files.
-            Every external link opens the original publisher or official catalog page in a new tab.
-          </p>
-          <p>Entertainment listings and news are credited directly to their original sources:</p>
-          <ul className="list-disc space-y-1.5 pl-5">
-            <li>
-              TV listings and episode schedules provided by{" "}
-              <a
-                href="https://www.tvmaze.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-medium text-[var(--accent)] underline underline-offset-2 hover:opacity-80"
+
+        <div className="mt-5 space-y-5 text-sm leading-relaxed text-[var(--muted)]">
+          <div>
+            <h3 className="flex items-center gap-2 font-semibold text-[var(--text)]">
+              <ShieldCheck className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+              About Spotin
+            </h3>
+            <p className="mt-1.5">
+              Spotin is an independent discovery, ratings, reviews, and community event platform
+              built by Spotin for audiences across India and beyond. Spotin does{" "}
+              <strong className="text-[var(--text)]">not</strong> host or stream full movies,
+              shows, or anime episodes, and does <strong className="text-[var(--text)]">not</strong>{" "}
+              sell event tickets directly.
+            </p>
+          </div>
+
+          <div>
+            <h3 className="font-semibold text-[var(--text)]">Listings &amp; Accuracy</h3>
+            <p className="mt-1.5">
+              Event dates, venues, prices, offers, and release schedules come from public sources
+              and organiser or community submissions and may change or be cancelled at any time.
+              Always verify final details, entry fees, and eligibility on the official source page
+              or directly with the venue before attending or paying.
+            </p>
+          </div>
+
+          <div>
+            <h3 className="flex items-center gap-2 font-semibold text-[var(--text)]">
+              <Users className="h-4 w-4 text-violet-400" aria-hidden="true" />
+              User Content &amp; Conduct
+            </h3>
+            <p className="mt-1.5">
+              You retain ownership of the reviews, comments, saved lists, and submitted events you
+              create on Spotin, while granting Spotin a non-exclusive permission to display and
+              organize them inside the platform. Keep the community respectful: no spam, hate
+              speech, harassment, illegal content, unauthorized stream links, or fake and misleading
+              event listings. Never post phone numbers, payment details, or private home addresses
+              in public fields.
+            </p>
+          </div>
+
+          <div>
+            <h3 className="flex items-center gap-2 font-semibold text-[var(--text)]">
+              <Lock className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
+              Private &amp; Group Events
+            </h3>
+            <p className="mt-1.5">
+              Organisers of private, invite-only events (such as apartments, gated societies,
+              friend groups, families, or clubs) are solely responsible for whom they share invite
+              links or codes with, guest screening, and venue safety.
+            </p>
+          </div>
+
+          <div>
+            <h3 className="font-semibold text-[var(--text)]">Moderation &amp; Takedown</h3>
+            <p className="mt-1.5">
+              Spotin may review submissions, update listing statuses (such as verification pending,
+              date changed, or cancelled), or hide and remove reported or policy-violating listings,
+              reviews, and comments to keep discovery accurate and safe for everyone.
+            </p>
+          </div>
+
+          <div>
+            <h3 className="font-semibold text-[var(--text)]">External Links &amp; Liability</h3>
+            <p className="mt-1.5">
+              Links to official booking platforms, trailers, publisher articles, and Google Maps
+              directions are governed by those third-party sites. Spotin is provided &ldquo;as
+              is&rdquo; without warranties regarding third-party venues, pricing, transactions, or
+              event outcomes.
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-4">
+            <h3 className="flex items-center gap-2 font-semibold text-[var(--text)]">
+              <Flag className="h-4 w-4 text-rose-400" aria-hidden="true" />
+              Changes &amp; Contact
+            </h3>
+            <p className="mt-1.5 text-xs leading-relaxed text-[var(--muted)]">
+              We may update these terms as Spotin grows. The latest version date is always listed
+              at the top of this page (Last updated: December 2026). To report an inaccurate
+              listing, request a takedown, or reach Spotin, use the{" "}
+              <strong className="text-[var(--text)]">Report Issue</strong> option inside any event
+              or title card, or report directly from Communities.
+            </p>
+            <div className="mt-3 flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setReportSubmitted(true);
+                  if (onOpenCommunities) {
+                    onOpenCommunities();
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 py-2 text-xs font-semibold text-[#061018] transition hover:opacity-90 active:scale-[0.98]"
               >
-                TVmaze
-              </a>{" "}
-              (licensed under CC BY-SA).
-            </li>
-            <li>
-              Anime catalog and airing schedules provided by{" "}
-              <a
-                href="https://anilist.co"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-medium text-[var(--accent)] underline underline-offset-2 hover:opacity-80"
-              >
-                AniList
-              </a>
-              .
-            </li>
-            <li>
-              Movie, entertainment, and anime news headlines link directly to their respective
-              publishers, including Variety, Deadline, The Hollywood Reporter, IndieWire,
-              FirstShowing, Collider, Screen Rant, Anime News Network, and MyAnimeList.
-            </li>
-          </ul>
-          <p>
-            All trademarks, posters, titles, and editorial summaries remain the property of their
-            respective owners.
-          </p>
+                <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Report / Contact Spotin</span>
+              </button>
+              {reportSubmitted && !onOpenCommunities && (
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-400">
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Open any listing and tap &ldquo;Report Issue&rdquo; to send details straight to our team.
+                </span>
+              )}
+            </div>
+          </div>
         </div>
       </section>
 
-      <section id="community" className="spotin-card scroll-mt-24 rounded-3xl p-6 sm:p-8">
-        <div className="flex items-center gap-2.5">
-          <Users className="h-5 w-5 text-[var(--accent)]" aria-hidden="true" />
-          <h2 className="font-display text-lg font-semibold text-[var(--text)]">
-            2. Community Guidelines &amp; Reporting
-          </h2>
-        </div>
-        <div className="mt-3 space-y-3 text-sm leading-relaxed text-[var(--muted)]">
-          <p>
-            By posting discussions or submitting local discoveries on Spotin, you agree to keep the
-            community safe, helpful, and respectful:
-          </p>
-          <ul className="list-disc space-y-1.5 pl-5">
-            <li>
-              No piracy links, unauthorized stream URLs, spam, scams, harassment, or hateful
-              content.
-            </li>
-            <li>
-              Mark plot twists and episode endings using the spoiler toggle so others can enjoy
-              titles at their own pace.
-            </li>
-            <li>
-              Never include phone numbers, payment details, home addresses, or other personal
-              information in posts, descriptions, or proof photos.
-            </li>
-            <li>
-              Only submit genuine, accurate local deals and events that you have firsthand
-              knowledge of.
-            </li>
-          </ul>
-          <p>
-            You can report or mute unwanted posts directly inside the Communities tab. Reported
-            items and copyright or takedown requests are reviewed promptly, and content that
-            violates these guidelines may be hidden or removed without notice.
-          </p>
-        </div>
-      </section>
-
+      {/* 2. Privacy Policy */}
       <section id="privacy" className="spotin-card scroll-mt-24 rounded-3xl p-6 sm:p-8">
-        <div className="flex items-center gap-2.5">
-          <MapPin className="h-5 w-5 text-[var(--accent)]" aria-hidden="true" />
-          <h2 className="font-display text-lg font-semibold text-[var(--text)]">
-            3. Privacy-First Location Usage
-          </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <MapPin className="h-5 w-5 text-emerald-400" aria-hidden="true" />
+            <h2 className="font-display text-xl font-semibold text-[var(--text)]">
+              Privacy Policy
+            </h2>
+          </div>
+          <span className="text-[11px] font-medium text-[var(--muted)]">
+            Last updated: December 2026
+          </span>
         </div>
-        <div className="mt-3 space-y-3 text-sm leading-relaxed text-[var(--muted)]">
-          <p>
-            Spotin works completely without sharing your location. You can pick any city manually in
-            Explore Nearby at any time.
-          </p>
-          <p>
-            We never request your device location automatically when you open the app. Only when you
-            explicitly tap <strong className="text-[var(--text)]">Use My Location</strong> will
-            your browser ask for permission. Those coordinates stay strictly in your current
-            session to calculate nearby distances and are never tracked in the background or saved
-            as location history.
-          </p>
-          <p>
-            We do not sell your personal information or track you across third-party advertising
-            networks.
-          </p>
+
+        <div className="mt-5 space-y-5 text-sm leading-relaxed text-[var(--muted)]">
+          <div>
+            <h3 className="font-semibold text-[var(--text)]">Location Data</h3>
+            <p className="mt-1.5">
+              Spotin does <strong className="text-[var(--text)]">not</strong> continuously track
+              your GPS in the background. Your device location is requested only when you explicitly
+              tap <strong className="text-[var(--text)]">Use My Location</strong> to discover nearby
+              events and calculate distances for your current session. Manual city selection is
+              always available at any time.
+            </p>
+          </div>
+
+          <div>
+            <h3 className="font-semibold text-[var(--text)]">What We Store</h3>
+            <p className="mt-1.5">
+              You can browse Spotin as a guest without creating an account. When you sign in or
+              interact with features, we store only what powers your experience: account/profile
+              details, saved watchlists and custom lists, RSVPs (Interested / Going), ratings,
+              reviews, comments, submitted events, and your chosen city and interests.
+            </p>
+          </div>
+
+          <div>
+            <h3 className="font-semibold text-[var(--text)]">Private Invite-Only Events</h3>
+            <p className="mt-1.5">
+              Private events created for apartments, friend groups, families, or clubs are excluded
+              from public feeds, public maps, and public search results. They are accessible only to
+              people who have the event&rsquo;s invite link or code.
+            </p>
+          </div>
+
+          <div>
+            <h3 className="font-semibold text-[var(--text)]">Cookies &amp; Local Storage</h3>
+            <p className="mt-1.5">
+              Spotin uses lightweight local storage and caching for your theme preference (dark or
+              light mode), selected city, guest watchlists, interest choices, and faster loading.
+              We do not run invasive advertising trackers or sell personal information.
+            </p>
+          </div>
+
+          <div>
+            <h3 className="font-semibold text-[var(--text)]">Notifications</h3>
+            <p className="mt-1.5">
+              Reminders and updates are strictly opt-in. You can enable or turn them off at any
+              time from your menu or profile preferences.
+            </p>
+          </div>
+
+          <div>
+            <h3 className="font-semibold text-[var(--text)]">Your Controls</h3>
+            <p className="mt-1.5">
+              You can edit or delete your own reviews, comments, saved lists, and preferences at
+              any time. To request permanent removal of your account or submitted event data, use
+              the in-app Report / Contact option so our team can verify and remove it.
+            </p>
+          </div>
+
+          <div>
+            <h3 className="font-semibold text-[var(--text)]">Third-Party Services</h3>
+            <p className="mt-1.5">
+              When you open an external link—such as Google Maps directions, official booking
+              pages, trailers, or news publisher articles—that site&rsquo;s own privacy policy
+              applies.
+            </p>
+          </div>
         </div>
       </section>
 
-      <section id="account" className="spotin-card scroll-mt-24 rounded-3xl p-6 sm:p-8">
+      {/* 3. Sources & Acknowledgements */}
+      <section id="sources" className="spotin-card scroll-mt-24 rounded-3xl p-6 sm:p-8">
         <div className="flex items-center gap-2.5">
-          <Trash2 className="h-5 w-5 text-[var(--accent)]" aria-hidden="true" />
-          <h2 className="font-display text-lg font-semibold text-[var(--text)]">
-            4. Account Data &amp; Deletion Rights
+          <Database className="h-5 w-5 text-violet-400" aria-hidden="true" />
+          <h2 className="font-display text-xl font-semibold text-[var(--text)]">
+            Sources &amp; Acknowledgements
           </h2>
         </div>
-        <div className="mt-3 space-y-3 text-sm leading-relaxed text-[var(--muted)]">
-          <p>
-            You can browse Spotin as a guest without creating an account. In guest mode, any items
-            you save to your Watchlist stay on your current device only.
-          </p>
-          <p>
-            If you choose to create an account, we store only what is needed to run your experience:
-            your display name, email address, saved watchlist items, and favourites. Your personal
-            lists are private to your account and are never shared publicly. Passwords are never
-            stored on your device.
-          </p>
-          <p>
-            You may remove saved items, sign out, or clear device-only lists at any time from your
-            Profile and Watchlist pages. To request permanent deletion of your account and
-            associated saved data, sign out and contact the Spotin administrator with your
-            registered email address; your account records will be permanently removed upon
-            verification.
-          </p>
-        </div>
-      </section>
 
-      <section id="offers" className="spotin-card scroll-mt-24 rounded-3xl p-6 sm:p-8">
-        <div className="flex items-center gap-2.5">
-          <Tag className="h-5 w-5 text-[var(--accent)]" aria-hidden="true" />
-          <h2 className="font-display text-lg font-semibold text-[var(--text)]">
-            5. Local Offers &amp; Events Disclaimer
-          </h2>
-        </div>
-        <div className="mt-3 space-y-3 text-sm leading-relaxed text-[var(--muted)]">
-          <p>
-            Local promotions, restaurant offers, store sales, and community events shown on Spotin
-            may be submitted by venues or community members. Prices, minimum bills, availability,
-            and expiry dates can change without warning.
-          </p>
-          <p>
-            Always verify eligibility, final pricing, and terms directly with the venue before
-            visiting or making a purchase. Spotin is not responsible for expired promotions, venue
-            changes, or third-party transactions.
+        <div className="mt-4 rounded-2xl border border-[var(--accent)]/30 bg-[var(--accent)]/8 p-4">
+          <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text)]">
+            <BookOpen className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
+            <span>Built by Spotin</span>
+          </div>
+          <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">
+            Spotin is designed, engineered, and operated independently by Spotin. © 2026
+            Spotin. All rights reserved.
           </p>
         </div>
+
+        <p className="mt-4 text-sm leading-relaxed text-[var(--muted)]">
+          To keep schedules, maps, and entertainment metadata open and accurate, Spotin gratefully
+          acknowledges the following open-source projects and public data sources. None of these
+          third parties built, own, or endorse Spotin, and all trademarks remain the property of
+          their respective owners.
+        </p>
+
+        <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+          <li className="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3.5 text-xs">
+            <a
+              href="https://www.openstreetmap.org/copyright"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-[var(--text)] underline-offset-2 hover:text-[var(--accent)] hover:underline"
+            >
+              OpenStreetMap contributors
+            </a>
+            <p className="mt-1 text-[var(--muted)]">Open map data powering local venue pins.</p>
+          </li>
+          <li className="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3.5 text-xs">
+            <a
+              href="https://openfreemap.org/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-[var(--text)] underline-offset-2 hover:text-[var(--accent)] hover:underline"
+            >
+              OpenFreeMap
+            </a>
+            <p className="mt-1 text-[var(--muted)]">Open-source map styling and tile ecosystem.</p>
+          </li>
+          <li className="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3.5 text-xs">
+            <a
+              href="https://www.tvmaze.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-[var(--text)] underline-offset-2 hover:text-[var(--accent)] hover:underline"
+            >
+              TVmaze
+            </a>
+            <p className="mt-1 text-[var(--muted)]">
+              TV series metadata and episode schedules (CC BY-SA).
+            </p>
+          </li>
+          <li className="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3.5 text-xs">
+            <a
+              href="https://anilist.co"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-[var(--text)] underline-offset-2 hover:text-[var(--accent)] hover:underline"
+            >
+              AniList
+            </a>
+            <p className="mt-1 text-[var(--muted)]">Anime catalog and airing schedules.</p>
+          </li>
+          <li className="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3.5 text-xs">
+            <a
+              href="https://jikan.moe"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-[var(--text)] underline-offset-2 hover:text-[var(--accent)] hover:underline"
+            >
+              Jikan
+            </a>
+            <p className="mt-1 text-[var(--muted)]">Public anime and manga discovery catalog.</p>
+          </li>
+          <li className="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3.5 text-xs">
+            <a
+              href="https://kitsu.io"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-[var(--text)] underline-offset-2 hover:text-[var(--accent)] hover:underline"
+            >
+              Kitsu
+            </a>
+            <p className="mt-1 text-[var(--muted)]">Community anime and manga metadata.</p>
+          </li>
+        </ul>
+
+        <p className="mt-4 text-xs leading-relaxed text-[var(--muted)]">
+          Movie, series, and anime news headlines link directly out to their original publishers,
+          including Variety, Deadline, The Hollywood Reporter, IndieWire, FirstShowing, Collider,
+          Screen Rant, Anime News Network, and MyAnimeList.
+        </p>
       </section>
     </div>
   );

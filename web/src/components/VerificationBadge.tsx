@@ -1,6 +1,8 @@
 import {
   AlertCircle,
   BadgeCheck,
+  Ban,
+  CalendarClock,
   Clock,
   MessageSquareText,
   ShieldCheck,
@@ -19,6 +21,42 @@ interface StatusStyle {
 }
 
 const STATUS_MAP: Record<string, StatusStyle> = {
+  officially_listed: {
+    label: "Officially Listed",
+    className:
+      "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/25",
+    Icon: ShieldCheck,
+  },
+  source_verified: {
+    label: "Source Verified",
+    className:
+      "bg-cyan-500/12 text-cyan-700 dark:text-cyan-300 border-cyan-500/25",
+    Icon: BadgeCheck,
+  },
+  community_submitted: {
+    label: "Community Submitted",
+    className:
+      "bg-indigo-500/12 text-indigo-700 dark:text-indigo-300 border-indigo-500/25",
+    Icon: MessageSquareText,
+  },
+  verification_pending: {
+    label: "Verification Pending",
+    className:
+      "bg-violet-500/12 text-violet-700 dark:text-violet-300 border-violet-500/25",
+    Icon: AlertCircle,
+  },
+  date_changed: {
+    label: "Date Changed",
+    className:
+      "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/25",
+    Icon: CalendarClock,
+  },
+  cancelled: {
+    label: "Cancelled",
+    className:
+      "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30",
+    Icon: Ban,
+  },
   officially_confirmed: {
     label: "Officially Confirmed",
     className:

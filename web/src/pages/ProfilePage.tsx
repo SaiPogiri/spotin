@@ -1,26 +1,45 @@
 import { useState } from "react";
-import { FileText, LogOut, Shield, Smartphone, UserCheck } from "lucide-react";
+import { Bell, Eye, FileText, Globe, LogOut, RotateCcw, Shield, Smartphone, Sparkles, UserCheck } from "lucide-react";
 import { isAppwriteConfigured } from "../lib/appwrite";
 import { ANDROID_APP_RELEASE } from "../lib/appConfig";
-import type { AuthUser } from "../types/spotin";
+import { SUPPORTED_LANGUAGES, USER_INTEREST_OPTIONS } from "../lib/categories";
+import {
+  getAttendanceVisibility,
+  getEventDigestFrequency,
+  getPreferredLanguage,
+  resetPersonalization,
+  setAttendanceVisibility,
+  setEventDigestFrequency,
+  setPreferredLanguage,
+} from "../lib/data/SpotinDataAdapter";
+import type {
+  AttendanceVisibility,
+  AuthUser,
+  EventDigestFrequency,
+  LanguagePreference,
+} from "../types/spotin";
 
 interface ProfilePageProps {
   user: AuthUser | null;
   watchlistCount: number;
+  userInterests?: string[];
   onSignIn: (email: string, password: string) => Promise<void>;
   onSignUp: (name: string, email: string, password: string) => Promise<void>;
   onSignOut: () => Promise<void>;
   onOpenInstall: () => void;
+  onOpenInterestPicker?: () => void;
   onOpenLegal?: () => void;
 }
 
 export function ProfilePage({
   user,
   watchlistCount,
+  userInterests = [],
   onSignIn,
   onSignUp,
   onSignOut,
   onOpenInstall,
+  onOpenInterestPicker,
   onOpenLegal,
 }: ProfilePageProps) {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
@@ -29,6 +48,42 @@ export function ProfilePage({
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [preferredLanguage, setLangState] = useState<LanguagePreference>(() =>
+    getPreferredLanguage()
+  );
+  const [digestFrequency, setDigestState] = useState<EventDigestFrequency>(() =>
+    getEventDigestFrequency()
+  );
+  const [attendanceVisibility, setVisibilityState] = useState<AttendanceVisibility>(() =>
+    getAttendanceVisibility()
+  );
+  const [resetNotice, setResetNotice] = useState<string | null>(null);
+
+  const handleLanguageChange = (lang: LanguagePreference) => {
+    setLangState(lang);
+    setPreferredLanguage(lang);
+    setResetNotice(null);
+  };
+
+  const handleDigestChange = (freq: EventDigestFrequency) => {
+    setDigestState(freq);
+    setEventDigestFrequency(freq);
+    setResetNotice(null);
+  };
+
+  const handleVisibilityChange = (vis: AttendanceVisibility) => {
+    setVisibilityState(vis);
+    setAttendanceVisibility(vis);
+    setResetNotice(null);
+  };
+
+  const handleResetPersonalization = () => {
+    resetPersonalization();
+    setLangState("en");
+    setDigestState("off");
+    setVisibilityState("public");
+    setResetNotice("Personalisation reset to defaults.");
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -281,9 +336,174 @@ export function ProfilePage({
                 className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)] hover:underline underline-offset-2"
               >
                 <FileText className="h-3.5 w-3.5" aria-hidden={true} />
-                <span>Read Terms &amp; Privacy Policy</span>
+                <span>Terms, Privacy &amp; Sources</span>
               </button>
             )}
+          </div>
+
+          {onOpenInterestPicker && (
+            <div className="spotin-card rounded-2xl p-6">
+              <div className="flex items-center gap-2 text-xs font-semibold text-violet-400">
+                <Sparkles className="h-4 w-4" aria-hidden={true} />
+                <span>Personalization</span>
+              </div>
+              <h3 className="mt-2 font-display text-lg font-semibold text-[var(--text)]">
+                Your Interests
+              </h3>
+              <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">
+                Boost matching events, anime meetups, and entertainment picks on Home.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {userInterests.length > 0 ? (
+                  userInterests.map((id) => {
+                    const label =
+                      USER_INTEREST_OPTIONS.find((opt) => opt.id === id)?.label ?? id;
+                    return (
+                      <span
+                        key={id}
+                        className="rounded-md border border-cyan-400/35 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-medium text-cyan-300"
+                      >
+                        {label}
+                      </span>
+                    );
+                  })
+                ) : (
+                  <span className="text-xs text-[var(--muted)]">
+                    No interests selected yet.
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={onOpenInterestPicker}
+                className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-4 py-2 text-xs font-semibold text-[var(--text)] transition-colors hover:border-[var(--accent)]/60"
+              >
+                Edit Interests
+              </button>
+            </div>
+          )}
+
+          <div className="spotin-card rounded-2xl p-6 space-y-5">
+            <div>
+              <div className="flex items-center gap-2 text-xs font-semibold text-[var(--accent)]">
+                <Globe className="h-4 w-4" aria-hidden={true} />
+                <span>Region &amp; Preferences</span>
+              </div>
+              <h3 className="mt-2 font-display text-lg font-semibold text-[var(--text)]">
+                Personalisation Settings
+              </h3>
+              <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">
+                Tailor language discovery, optional event digests, and how your attendance appears.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <span className="block text-xs font-semibold text-[var(--text)]">
+                Preferred Language
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {SUPPORTED_LANGUAGES.map((lang) => {
+                  const active = preferredLanguage === lang.code;
+                  return (
+                    <button
+                      key={lang.code}
+                      type="button"
+                      onClick={() => handleLanguageChange(lang.code)}
+                      aria-pressed={active}
+                      className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
+                        active
+                          ? "border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]"
+                          : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] hover:text-[var(--text)]"
+                      }`}
+                    >
+                      {lang.nativeLabel}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2 border-t border-[var(--border)] pt-4">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text)]">
+                <Bell className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
+                <span>Event Digest Summary</span>
+              </span>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { id: "off", label: "Off" },
+                    { id: "daily", label: "Daily" },
+                    { id: "weekly", label: "Weekly" },
+                  ] as const
+                ).map((opt) => {
+                  const active = digestFrequency === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => handleDigestChange(opt.id)}
+                      aria-pressed={active}
+                      className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                        active
+                          ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
+                          : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] hover:text-[var(--text)]"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2 border-t border-[var(--border)] pt-4">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text)]">
+                <Eye className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
+                <span>Attendance Visibility</span>
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: "public", label: "Public" },
+                    { id: "invite_group", label: "Invite Group Only" },
+                    { id: "hidden", label: "Hidden" },
+                  ] as const
+                ).map((opt) => {
+                  const active = attendanceVisibility === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => handleVisibilityChange(opt.id)}
+                      aria-pressed={active}
+                      className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
+                        active
+                          ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"
+                          : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] hover:text-[var(--text)]"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-4">
+              <button
+                type="button"
+                onClick={handleResetPersonalization}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text)] transition-colors hover:border-rose-500/50 hover:text-rose-500 dark:hover:text-rose-300"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden={true} />
+                <span>Reset Personalisation</span>
+              </button>
+              {resetNotice && (
+                <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-300">
+                  {resetNotice}
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="spotin-card rounded-2xl p-6">

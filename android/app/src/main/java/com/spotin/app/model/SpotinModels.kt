@@ -125,3 +125,33 @@ data class SpotinUiState(
     val commentsByTarget: Map<String, List<EpisodeComment>> = emptyMap(),
     val statusBanner: String? = null,
 )
+
+val INDIA_EVENT_CATEGORIES = listOf(
+    "Anime & Manga",
+    "Gaming & Esports",
+    "Music & Concerts",
+    "Movies & Screenings",
+    "Food Festivals",
+    "Tech & Hackathons",
+    "College Festivals",
+    "Stand-up Comedy",
+    "Theatre & Arts",
+    "Community Meetups",
+    "Exhibitions",
+    "Sports Activities",
+    "Photography & Workshops",
+    "Family & Kids",
+    "Lifestyle & Auto Meets",
+)
+
+val ANIME_SUB_TAGS = listOf(
+    "Conventions",
+    "Cosplay",
+    "Screenings",
+    "Manga Exhibitions",
+    "Merch Pop-ups",
+    "Fan Meetups",
+    "Watch Parties",
+    "Japanese Cultural",
+    "Anime Gaming",
+)

@@ -43,6 +43,12 @@ export interface WatchlistRow extends Models.Row {
 }
 
 export type VerificationStatus =
+  | "officially_listed"
+  | "source_verified"
+  | "community_submitted"
+  | "verification_pending"
+  | "date_changed"
+  | "cancelled"
   | "officially_confirmed"
   | "community_confirmed"
   | "community_reported"
@@ -60,6 +66,8 @@ export type ReviewQueueStatus =
 
 export type EventVisibility = "public" | "private";
 
+export type EventMode = "offline" | "online" | "hybrid";
+
 export type OrganizerType =
   | "Friend Group"
   | "Apartment / Society"
@@ -67,7 +75,25 @@ export type OrganizerType =
   | "College Group"
   | "Independent Host";
 
+export type IndiaEventCategory =
+  | "Anime & Manga"
+  | "Gaming & Esports"
+  | "Music & Concerts"
+  | "Movies & Screenings"
+  | "Food Festivals"
+  | "Tech & Hackathons"
+  | "College Festivals"
+  | "Stand-up Comedy"
+  | "Theatre & Arts"
+  | "Community Meetups"
+  | "Exhibitions"
+  | "Sports Activities"
+  | "Photography & Workshops"
+  | "Family & Kids"
+  | "Lifestyle & Auto Meets";
+
 export type DiscoveryCategory =
+  | IndiaEventCategory
   | "Events"
   | "Sports Events"
   | "Movie Night"
@@ -85,6 +111,20 @@ export type DiscoveryCategory =
   | "Places"
   | "Community";
 
+export type LanguagePreference = "en" | "te" | "ta" | "hi" | "ml" | "kn";
+
+export type AttendanceVisibility = "public" | "invite_group" | "hidden";
+
+export type EventDigestFrequency = "off" | "daily" | "weekly";
+
+export interface EventVerificationChecklist {
+  officialSourceAvailable: boolean;
+  venueConfirmed: boolean;
+  dateTimeConfirmed: boolean;
+  registrationLinkStatus: "active" | "missing" | "check_needed";
+  lastVerifiedAt: string;
+}
+
 export interface LocalEventRow extends Models.Row {
   title: string;
   category: string;
@@ -95,16 +135,26 @@ export interface LocalEventRow extends Models.Row {
   lng?: number | null;
   start_date: string;
   end_date?: string | null;
+  registration_deadline?: string | null;
+  previous_start_date?: string | null;
+  mode?: EventMode;
+  anime_tags?: string[];
+  language?: LanguagePreference | string;
   source_url?: string | null;
+  social_post_url?: string | null;
   verification_status: VerificationStatus | string;
+  verification_checklist?: EventVerificationChecklist;
   last_checked_at?: string | null;
   entry_fee?: number | null;
   is_verified_host?: boolean;
+  organizer_verified?: boolean;
+  is_promoted?: boolean;
   review_status?: ReviewQueueStatus;
   organizer_name?: string | null;
   organizer_type?: OrganizerType | string | null;
   visibility?: EventVisibility;
   invite_code?: string | null;
+  invite_revoked?: boolean;
   max_guests?: number | null;
   what_to_bring?: string | null;
   base_going_count?: number;
@@ -144,6 +194,10 @@ export interface SubmitDiscoveryInput {
   whatToBring?: string;
   terms?: string;
   sourceUrl?: string;
+  socialPostUrl?: string;
+  mode?: EventMode;
+  anime_tags?: string[];
+  language?: LanguagePreference;
 }
 
 export interface NewsFeedRow extends Models.Row {
@@ -315,4 +369,45 @@ export interface PendingSubmission {
   row: LocalEventRow | PromotionRow;
   status: ReviewQueueStatus;
   submittedAt: string;
+}
+
+export type ListingIssueReason =
+  | "Incorrect info"
+  | "Cancelled"
+  | "Wrong date"
+  | "Broken link"
+  | "Duplicate";
+
+export interface ListingReport {
+  id: string;
+  targetId: string;
+  targetTitle: string;
+  targetKind: "event" | "promotion" | "entertainment";
+  reason: ListingIssueReason;
+  details?: string;
+  status: "open" | "resolved";
+  createdAt: string;
+}
+
+export interface SyncSourceFailure {
+  source: string;
+  reason: string;
+  timestamp: string;
+}
+
+export interface SyncHealthLog {
+  lastSyncAt: string;
+  status: "healthy" | "partial" | "degraded";
+  counts: {
+    movies: number;
+    series: number;
+    anime: number;
+    events: number;
+    news: number;
+    sports: number;
+    duplicatesRemoved: number;
+    datesChanged: number;
+    expiredPruned: number;
+  };
+  failures: SyncSourceFailure[];
 }

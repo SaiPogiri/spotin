@@ -239,7 +239,7 @@ export function AuthModal({
                   }}
                   className="font-medium text-[var(--text)] underline-offset-2 hover:text-[var(--accent)] hover:underline"
                 >
-                  Terms &amp; Privacy
+                  Terms &amp; Privacy Policy
                 </button>
               )}
             </span>

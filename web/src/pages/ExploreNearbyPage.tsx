@@ -23,6 +23,15 @@ import {
   type SubmitDiscoveryOutcome,
 } from "../components/SubmitDiscoveryModal";
 import { VerificationBadge } from "../components/VerificationBadge";
+import {
+  DATE_FILTER_OPTIONS,
+  type DateFilterId,
+  INDIA_EVENT_CATEGORIES,
+  type ModeFilterId,
+  type PriceFilterId,
+  matchesDateFilter,
+  matchesIndiaCategory,
+} from "../lib/categories";
 import { formatLocalCurrency } from "../lib/currency";
 import {
   getAllRsvps,
@@ -40,7 +49,6 @@ import {
 import {
   buildGoogleMapsDirectionsUrl,
   formatDateTime,
-  formatRelativeTime,
   formatShortDate,
   sanitizeExternalUrl,
 } from "../lib/url";
@@ -69,16 +77,13 @@ const CITY_PILLS = [
   { id: "Bengaluru", label: "Bengaluru" },
 ] as const;
 
-const RADIUS_OPTIONS = [1, 5, 10, 25, 50] as const;
+const RADIUS_OPTIONS = [2, 5, 10, 25, 50] as const;
 
 const CATEGORY_PILLS = [
   { id: "all", label: "All" },
-  { id: "Events", label: "Events" },
-  { id: "Sports Events", label: "Sports Events" },
+  ...INDIA_EVENT_CATEGORIES.map((name) => ({ id: name, label: name })),
   { id: "Restaurant Offers", label: "Restaurant Offers" },
   { id: "Goodies", label: "Goodies" },
-  { id: "Places", label: "Places" },
-  { id: "Community", label: "Community" },
 ] as const;
 
 interface UnifiedDiscoveryCard {
@@ -86,6 +91,7 @@ interface UnifiedDiscoveryCard {
   target: DetailModalItem;
   title: string;
   category: string;
+  rawCategory: string;
   city: string;
   venueOrBrand: string;
   address: string | null;
@@ -102,6 +108,7 @@ interface UnifiedDiscoveryCard {
   verificationStatus: string;
   sourceUrl: string | null;
   distanceKm: number | null;
+  mode: "offline" | "online" | "hybrid" | null;
 }
 
 function normalizeDiscoveryCategory(raw: string, isPromo: boolean): string {
@@ -149,6 +156,9 @@ export function ExploreNearbyPage({
   const [areaSearch, setAreaSearch] = useState("");
   const [selectedCity, setSelectedCity] = useState<string>("all");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [dateFilter, setDateFilter] = useState<DateFilterId>("all");
+  const [priceFilter, setPriceFilter] = useState<PriceFilterId>("all");
+  const [modeFilter, setModeFilter] = useState<ModeFilterId>("all");
   const [selectedRadiusKm, setSelectedRadiusKm] = useState<number>(25);
   const [viewMode, setViewMode] = useState<"list" | "map">("list");
   // Restore only tab-scoped sessionStorage coords; never triggers geolocation on load.
@@ -232,6 +242,7 @@ export function ExploreNearbyPage({
         target: { kind: "event", data: evt },
         title: evt.title,
         category: normalizeDiscoveryCategory(evt.category, false),
+        rawCategory: evt.category,
         city: evt.city,
         venueOrBrand: evt.venue,
         address: evt.address ?? null,
@@ -248,6 +259,7 @@ export function ExploreNearbyPage({
         verificationStatus: evt.verification_status,
         sourceUrl: evt.source_url ?? null,
         distanceKm,
+        mode: evt.mode ?? "offline",
       };
     });
 
@@ -260,6 +272,7 @@ export function ExploreNearbyPage({
         target: { kind: "promotion", data: promo },
         title: promo.title,
         category: normalizeDiscoveryCategory(promo.category, true),
+        rawCategory: promo.category,
         city: promo.city,
         venueOrBrand: promo.brand,
         address: promo.address ?? null,
@@ -276,6 +289,7 @@ export function ExploreNearbyPage({
         verificationStatus: promo.verification_status,
         sourceUrl: promo.source_url ?? null,
         distanceKm,
+        mode: "offline",
       };
     });
 
@@ -286,18 +300,48 @@ export function ExploreNearbyPage({
         card.city.toLowerCase() === selectedCity.toLowerCase();
       const matchesCategory =
         selectedCategory === "all" ||
-        card.category.toLowerCase() === selectedCategory.toLowerCase();
+        card.category.toLowerCase() === selectedCategory.toLowerCase() ||
+        matchesIndiaCategory(card.rawCategory, selectedCategory);
+      const matchesDate = matchesDateFilter(
+        card.primaryDateIso ?? card.expiryDateIso,
+        dateFilter
+      );
+      const isFree =
+        card.target.kind === "event"
+          ? (card.entryFee ?? 0) === 0
+          : (card.minBill ?? 0) === 0;
+      const matchesPrice =
+        priceFilter === "all" ||
+        (priceFilter === "free" && isFree) ||
+        (priceFilter === "paid" && !isFree);
+      const matchesMode =
+        modeFilter === "all" ||
+        (modeFilter === "online" &&
+          (card.mode === "online" || card.mode === "hybrid")) ||
+        (modeFilter === "offline" &&
+          (card.mode === "offline" || card.mode === "hybrid" || !card.mode));
       const matchesSearch =
         !query ||
         card.city.toLowerCase().includes(query) ||
         card.title.toLowerCase().includes(query) ||
         card.venueOrBrand.toLowerCase().includes(query) ||
-        (card.address ?? "").toLowerCase().includes(query);
+        (card.address ?? "").toLowerCase().includes(query) ||
+        card.rawCategory.toLowerCase().includes(query);
       const matchesRadius =
         !userLocation ||
         card.distanceKm === null ||
         card.distanceKm <= selectedRadiusKm;
-      if (!(matchesCity && matchesCategory && matchesSearch && matchesRadius)) {
+      if (
+        !(
+          matchesCity &&
+          matchesCategory &&
+          matchesDate &&
+          matchesPrice &&
+          matchesMode &&
+          matchesSearch &&
+          matchesRadius
+        )
+      ) {
         return false;
       }
       const key = `${card.target.kind}::${card.title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()}::${card.city.toLowerCase().trim()}`;
@@ -328,6 +372,9 @@ export function ExploreNearbyPage({
     promotions,
     selectedCity,
     selectedCategory,
+    dateFilter,
+    priceFilter,
+    modeFilter,
     areaSearch,
     userLocation,
     selectedRadiusKm,
@@ -503,6 +550,91 @@ export function ExploreNearbyPage({
 
         <div className="flex flex-col gap-2 border-t border-[var(--border)] pt-4 sm:flex-row sm:items-center sm:justify-between">
           <span className="text-xs font-semibold text-[var(--muted)] shrink-0">
+            Date
+          </span>
+          <div
+            role="group"
+            aria-label="Filter by date window"
+            className="flex flex-wrap items-center gap-2"
+          >
+            {DATE_FILTER_OPTIONS.map((opt) => {
+              const active = dateFilter === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setDateFilter(opt.id)}
+                  className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
+                    active
+                      ? "border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]"
+                      : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2 border-t border-[var(--border)] pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <span className="text-xs font-semibold text-[var(--muted)] shrink-0">
+            Entry &amp; Mode
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                { id: "free", label: "Free Entry" },
+                { id: "paid", label: "Paid" },
+              ] as const
+            ).map((opt) => {
+              const active = priceFilter === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() =>
+                    setPriceFilter((prev) => (prev === opt.id ? "all" : opt.id))
+                  }
+                  className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
+                    active
+                      ? "border-emerald-400/60 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"
+                      : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] hover:text-[var(--text)]"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+            {(
+              [
+                { id: "online", label: "Online" },
+                { id: "offline", label: "Offline" },
+              ] as const
+            ).map((opt) => {
+              const active = modeFilter === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() =>
+                    setModeFilter((prev) => (prev === opt.id ? "all" : opt.id))
+                  }
+                  className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
+                    active
+                      ? "border-violet-400/60 bg-violet-500/15 text-violet-600 dark:text-violet-300"
+                      : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] hover:text-[var(--text)]"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2 border-t border-[var(--border)] pt-4 sm:flex-row sm:items-start sm:justify-between">
+          <span className="text-xs font-semibold text-[var(--muted)] shrink-0 sm:pt-1.5">
             Category
           </span>
           <div
@@ -517,7 +649,7 @@ export function ExploreNearbyPage({
                   key={cat.id}
                   type="button"
                   onClick={() => setSelectedCategory(cat.id)}
-                  className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
+                  className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                     active
                       ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
                       : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
@@ -599,6 +731,9 @@ export function ExploreNearbyPage({
                 onClick={() => {
                   setSelectedCity("all");
                   setSelectedCategory("all");
+                  setDateFilter("all");
+                  setPriceFilter("all");
+                  setModeFilter("all");
                   setAreaSearch("");
                   setSelectedRadiusKm(50);
                 }}
@@ -725,10 +860,13 @@ export function ExploreNearbyPage({
                     <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
                       <Clock className="h-3.5 w-3.5" aria-hidden={true} />
                       <span>
-                        Checked{" "}
+                        Last checked{" "}
                         {card.lastCheckedIso
-                          ? formatRelativeTime(card.lastCheckedIso)
+                          ? formatShortDate(card.lastCheckedIso)
                           : "recently"}
+                        {card.mode && card.mode !== "offline"
+                          ? ` · ${card.mode === "online" ? "Online" : "Hybrid"}`
+                          : ""}
                       </span>
                     </span>
 

@@ -28,7 +28,8 @@ export const ANDROID_APP_RELEASE: AndroidAppReleaseConfig = {
 
 export const SITE_METADATA = {
   name: "Spotin",
-  tagline: "Entertainment & Local Discovery",
+  tagline: "Discover. Rate. Gather.",
+  copyright: "© 2026 Spotin. All rights reserved.",
   liveUrl: "https://spotin.spotinmyapps.workers.dev",
   themeStorageKey: "spotin-theme",
 } as const;
