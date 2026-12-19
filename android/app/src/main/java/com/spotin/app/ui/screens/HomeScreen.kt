@@ -306,7 +306,7 @@ fun HomeScreen(
                                 .border(1.dp, SpotinBorder, RoundedCornerShape(24.dp))
                                 .background(
                                     Brush.linearGradient(
-                                        colors = listOf(Color(0xFF161D2E), Color(0xFF0E3A47), Color(0xFF0F1420))
+                                        colors = listOf(Color(0xFF1C1433), Color(0xFF2E1E59), Color(0xFF140E24))
                                     )
                                 )
                                 .clickable { onOpenDetail(hero.detail) }
@@ -324,7 +324,7 @@ fun HomeScreen(
                                     .fillMaxSize()
                                     .background(
                                         Brush.verticalGradient(
-                                            colors = listOf(Color(0x3307090F), Color(0xEC07090F))
+                                            colors = listOf(Color(0x330B0714), Color(0xEC0B0714))
                                         )
                                     )
                             )
@@ -380,7 +380,7 @@ fun HomeScreen(
                                         onClick = { onOpenDetail(hero.detail) },
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = ElectricCyan,
-                                            contentColor = ObsidianBg,
+                                            contentColor = Color.White,
                                         ),
                                         shape = RoundedCornerShape(12.dp),
                                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -401,7 +401,7 @@ fun HomeScreen(
                                         modifier = Modifier
                                             .size(38.dp)
                                             .clip(CircleShape)
-                                            .background(Color(0x8807090F)),
+                                            .background(Color(0x880B0714)),
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Share,

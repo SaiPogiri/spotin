@@ -2,53 +2,112 @@ package com.spotin.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.spotin.app.model.DetailContent
+import com.spotin.app.model.EntertainmentItem
 import com.spotin.app.model.SpotinUiState
 import com.spotin.app.ui.components.PosterCard
-import com.spotin.app.ui.theme.ElectricCyan
+import com.spotin.app.ui.theme.AccentViolet
 import com.spotin.app.ui.theme.ObsidianBg
 import com.spotin.app.ui.theme.ObsidianSurface
 import com.spotin.app.ui.theme.SpotinBorder
+import com.spotin.app.ui.theme.SpotinChipInactiveBg
+import com.spotin.app.ui.theme.SpotinChipInactiveText
 import com.spotin.app.ui.theme.SpotinTextMuted
 import com.spotin.app.ui.theme.SpotinTextPrimary
+import com.spotin.app.ui.theme.SpotinViolet
+import kotlinx.coroutines.delay
 
 private val EntertainmentFilters = listOf("All", "Movies", "Series", "Anime")
 
 @Composable
 fun EntertainmentScreen(
     state: SpotinUiState,
+    onSearchLiveMedia: suspend (String) -> List<EntertainmentItem> = { emptyList() },
     onOpenDetail: (DetailContent) -> Unit,
 ) {
     var selectedFilter by remember { mutableStateOf("All") }
+    var searchQuery by remember { mutableStateOf("") }
+    var liveResults by remember { mutableStateOf<List<EntertainmentItem>>(emptyList()) }
+    var isSearchingLive by remember { mutableStateOf(false) }
 
-    val filtered = remember(state.entertainment, selectedFilter) {
+    LaunchedEffect(searchQuery) {
+        val clean = searchQuery.trim()
+        if (clean.length < 2) {
+            liveResults = emptyList()
+            isSearchingLive = false
+            return@LaunchedEffect
+        }
+        isSearchingLive = true
+        delay(320)
+        liveResults = try {
+            onSearchLiveMedia(clean)
+        } catch (_: Exception) {
+            emptyList()
+        }
+        isSearchingLive = false
+    }
+
+    val combined = remember(state.entertainment, liveResults, searchQuery, selectedFilter) {
+        val q = searchQuery.trim().lowercase()
+        val baseList = if (q.length >= 2) {
+            val localMatches = state.entertainment.filter { item ->
+                item.title.lowercase().contains(q) ||
+                    item.synopsis.lowercase().contains(q) ||
+                    item.genres.any { it.lowercase().contains(q) } ||
+                    (item.language?.lowercase()?.contains(q) == true)
+            }
+            val seen = mutableSetOf<String>()
+            buildList {
+                for (item in localMatches + liveResults) {
+                    val key = "${item.type.lowercase()}::${item.title.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()}"
+                    if (seen.add(key)) add(item)
+                }
+            }
+        } else {
+            state.entertainment
+        }
+
         when (selectedFilter) {
-            "Movies" -> state.entertainment.filter { it.type.equals("movie", ignoreCase = true) }
-            "Series" -> state.entertainment.filter { it.type.equals("series", ignoreCase = true) }
-            "Anime" -> state.entertainment.filter { it.type.equals("anime", ignoreCase = true) }
-            else -> state.entertainment
+            "Movies" -> baseList.filter { it.type.equals("movie", ignoreCase = true) }
+            "Series" -> baseList.filter { it.type.equals("series", ignoreCase = true) }
+            "Anime" -> baseList.filter { it.type.equals("anime", ignoreCase = true) }
+            else -> baseList
         }
     }
 
@@ -61,12 +120,12 @@ fun EntertainmentScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
                 text = "Watch & Discover",
                 style = MaterialTheme.typography.labelSmall,
-                color = ElectricCyan,
+                color = AccentViolet,
             )
             Text(
                 text = "Entertainment",
@@ -74,53 +133,113 @@ fun EntertainmentScreen(
                 color = SpotinTextPrimary,
             )
             Text(
-                text = "Tap any title for synopsis, release dates, and official links.",
+                text = "Search English, Telugu, Tamil, Hindi, Malayalam, Kannada & anime.",
                 style = MaterialTheme.typography.bodySmall,
                 color = SpotinTextMuted,
             )
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("Search movies, series, anime...", color = SpotinTextMuted) },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = AccentViolet) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = SpotinTextMuted)
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = ObsidianSurface,
+                    unfocusedContainerColor = ObsidianSurface,
+                    focusedBorderColor = SpotinViolet,
+                    unfocusedBorderColor = SpotinBorder,
+                    focusedTextColor = SpotinTextPrimary,
+                    unfocusedTextColor = SpotinTextPrimary,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
 
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(bottom = 12.dp),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            items(EntertainmentFilters) { label ->
-                val active = selectedFilter == label
-                FilterChip(
-                    selected = active,
-                    onClick = { selectedFilter = label },
-                    label = { Text(label) },
-                    shape = RoundedCornerShape(50),
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = ObsidianSurface,
-                        labelColor = SpotinTextMuted,
-                        selectedContainerColor = ElectricCyan,
-                        selectedLabelColor = ObsidianBg,
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                items(EntertainmentFilters) { label ->
+                    val active = selectedFilter == label
+                    FilterChip(
                         selected = active,
-                        borderColor = SpotinBorder,
-                        selectedBorderColor = ElectricCyan,
-                    ),
+                        onClick = { selectedFilter = label },
+                        label = { Text(label) },
+                        shape = RoundedCornerShape(50),
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = SpotinChipInactiveBg,
+                            labelColor = SpotinChipInactiveText,
+                            selectedContainerColor = SpotinViolet,
+                            selectedLabelColor = Color.White,
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = active,
+                            borderColor = SpotinBorder,
+                            selectedBorderColor = SpotinViolet,
+                        ),
+                    )
+                }
+            }
+            if (isSearchingLive) {
+                CircularProgressIndicator(
+                    color = AccentViolet,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier
+                        .padding(end = 16.dp)
+                        .size(18.dp),
                 )
             }
         }
 
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            items(filtered, key = { it.id }) { item ->
-                PosterCard(
-                    item = item,
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { onOpenDetail(DetailContent.TitleDetail(item)) },
+        if (combined.isEmpty() && !isSearchingLive) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = if (searchQuery.trim().length >= 2) {
+                        "No titles matched \"${searchQuery.trim()}\". Try another spelling or filter."
+                    } else {
+                        "No titles available right now."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = SpotinTextMuted,
                 )
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                items(combined, key = { it.id }) { item ->
+                    PosterCard(
+                        item = item,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { onOpenDetail(DetailContent.TitleDetail(item)) },
+                    )
+                }
             }
         }
     }

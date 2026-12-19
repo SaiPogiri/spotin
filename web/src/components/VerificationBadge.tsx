@@ -30,7 +30,7 @@ const STATUS_MAP: Record<string, StatusStyle> = {
   source_verified: {
     label: "Source Verified",
     className:
-      "bg-cyan-500/12 text-cyan-700 dark:text-cyan-300 border-cyan-500/25",
+      "bg-violet-500/15 text-violet-700 dark:text-violet-200 border-violet-400/35",
     Icon: BadgeCheck,
   },
   community_submitted: {
@@ -72,7 +72,7 @@ const STATUS_MAP: Record<string, StatusStyle> = {
   community_confirmed: {
     label: "Community Confirmed",
     className:
-      "bg-sky-500/12 text-sky-700 dark:text-sky-300 border-sky-500/25",
+      "bg-purple-500/15 text-purple-700 dark:text-purple-200 border-purple-400/35",
     Icon: BadgeCheck,
   },
   community_reported: {

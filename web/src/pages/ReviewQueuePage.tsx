@@ -469,7 +469,7 @@ export function ReviewQueuePage({
                 <button
                   type="button"
                   onClick={() => onUpdateEventStatus(evt.$id, "source_verified")}
-                  className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-cyan-400 hover:bg-cyan-500/20"
+                  className="spotin-btn-secondary rounded-lg px-2.5 py-1.5 text-[11px] font-semibold"
                 >
                   Verify
                 </button>

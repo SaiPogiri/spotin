@@ -317,6 +317,8 @@ object Formatting {
         return when (clean.lowercase(Locale.ROOT)) {
             "tvmaze" -> "TVmaze"
             "anilist" -> "AniList"
+            "jikan" -> "Jikan"
+            "itunes", "itunes_in" -> "iTunes IN"
             "manual" -> "Spotin Picks"
             else -> clean
         }

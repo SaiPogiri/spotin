@@ -14,39 +14,57 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-val ObsidianBg = Color(0xFF07090F)
-val ObsidianSurface = Color(0xFF0E131F)
-val ObsidianSurfaceElevated = Color(0xFF151C2C)
-val ElectricCyan = Color(0xFF22D3EE)
-val ElectricIndigo = Color(0xFF818CF8)
+// Core Dark Violet palette
+val ObsidianBg = Color(0xFF0B0714)
+val ObsidianSurface = Color(0xFF140E24)
+val ObsidianSurfaceElevated = Color(0xFF1C1433)
+
+// Primary & secondary violet accents (ElectricCyan aliased to violet for zero breakages)
+val SpotinViolet = Color(0xFF8B5CF6)
+val SpotinVioletHover = Color(0xFF7C3AED)
+val ElectricCyan = SpotinViolet
+val ElectricIndigo = Color(0xFFA78BFA)
 val AccentViolet = Color(0xFFA78BFA)
+
+// Category accents
 val AccentLiveCoral = Color(0xFFFB7185)
 val AccentMoviesAmber = Color(0xFFFBBF24)
 val AccentAnimeMagenta = Color(0xFFF472B6)
-val AccentSeriesIndigo = Color(0xFF818CF8)
+val AccentSeriesIndigo = Color(0xFFA78BFA)
 val AccentEventsEmerald = Color(0xFF34D399)
-val AccentCommunityViolet = Color(0xFFC084FC)
-val SpotinTextPrimary = Color(0xFFF4F7FB)
-val SpotinTextMuted = Color(0xFF8B9BB4)
-val SpotinBorder = Color(0x14FFFFFF)
+val AccentCommunityViolet = Color(0xFFC4B5FD)
+
+// High-contrast text & borders
+val SpotinTextPrimary = Color(0xFFF5F3FF)
+val SpotinTextMuted = Color(0xFFB8B0D4)
+val SpotinBorder = Color(0x2EA78BFA) // rgba(167, 139, 250, 0.18)
+val SpotinBorderHover = Color(0x73A78BFA) // rgba(167, 139, 250, 0.45)
+
+// Crisp button & chip surface tokens
+val SpotinSecondaryButtonBg = Color(0x1F8B5CF6) // rgba(139, 92, 246, 0.12)
+val SpotinSecondaryButtonBorder = Color(0x59A78BFA) // rgba(167, 139, 250, 0.35)
+val SpotinSecondaryButtonText = Color(0xFFEDE9FE)
+val SpotinChipInactiveBg = Color(0xFF1A1230)
+val SpotinChipInactiveText = Color(0xFFD6CEFA)
+
 val SpotinSuccess = Color(0xFF34D399)
 val SpotinWarning = Color(0xFFFBBF24)
 val SpotinDanger = Color(0xFFFB7185)
 
 val SpotinAccentBrush = Brush.linearGradient(
-    colors = listOf(ElectricCyan, AccentViolet)
+    colors = listOf(SpotinViolet, SpotinVioletHover, AccentViolet)
 )
 
 private val SpotinDarkColorScheme = darkColorScheme(
-    primary = ElectricCyan,
-    onPrimary = ObsidianBg,
-    primaryContainer = Color(0xFF0E3A47),
+    primary = SpotinViolet,
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFF2E1E59),
     onPrimaryContainer = SpotinTextPrimary,
-    secondary = ElectricIndigo,
+    secondary = AccentViolet,
     onSecondary = ObsidianBg,
-    secondaryContainer = Color(0xFF232853),
-    onSecondaryContainer = SpotinTextPrimary,
-    tertiary = ElectricIndigo,
+    secondaryContainer = Color(0xFF241845),
+    onSecondaryContainer = SpotinSecondaryButtonText,
+    tertiary = AccentCommunityViolet,
     background = ObsidianBg,
     onBackground = SpotinTextPrimary,
     surface = ObsidianSurface,
@@ -54,7 +72,7 @@ private val SpotinDarkColorScheme = darkColorScheme(
     surfaceVariant = ObsidianSurfaceElevated,
     onSurfaceVariant = SpotinTextMuted,
     outline = SpotinBorder,
-    outlineVariant = Color(0x1894A3B8),
+    outlineVariant = Color(0x3DA78BFA),
     error = SpotinDanger,
     onError = ObsidianBg,
 )

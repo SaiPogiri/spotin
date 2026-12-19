@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -40,6 +41,7 @@ import com.spotin.app.data.SpotinPreviewData
 import com.spotin.app.data.SpotinRepository
 import com.spotin.app.model.CommunityReview
 import com.spotin.app.model.DetailContent
+import com.spotin.app.model.EntertainmentItem
 import com.spotin.app.model.EpisodeComment
 import com.spotin.app.model.NearbyItem
 import com.spotin.app.model.SpotinUiState
@@ -134,7 +136,23 @@ class SpotinViewModel(
         }
     }
 
-    fun addReview(targetId: String, rating: Int, body: String) {
+    fun setWatchStatus(itemId: String, status: String) {
+        _uiState.update { current ->
+            val next = current.watchStatuses.toMutableMap()
+            if (next[itemId] == status) {
+                next.remove(itemId)
+            } else {
+                next[itemId] = status
+            }
+            current.copy(watchStatuses = next)
+        }
+    }
+
+    suspend fun searchLiveMedia(query: String): List<EntertainmentItem> {
+        return repository.searchLiveMedia(query)
+    }
+
+    fun addReview(targetId: String, rating: Int, body: String, tag: String? = null) {
         _uiState.update { current ->
             val existing = current.reviewsByTarget[targetId].orEmpty()
             val created = CommunityReview(
@@ -142,6 +160,7 @@ class SpotinViewModel(
                 authorName = "You",
                 rating = rating.coerceIn(1, 5),
                 body = body,
+                tag = tag?.takeIf { it.isNotBlank() },
             )
             val next = current.reviewsByTarget.toMutableMap()
             next[targetId] = listOf(created) + existing
@@ -234,7 +253,7 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
             FloatingActionButton(
                 onClick = { showAssistant = true },
                 containerColor = ElectricCyan,
-                contentColor = ObsidianBg,
+                contentColor = Color.White,
             ) {
                 Icon(
                     imageVector = Icons.Rounded.AutoAwesome,
@@ -252,8 +271,8 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
                         icon = { Icon(tab.icon, contentDescription = tab.label) },
                         label = { Text(tab.label) },
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = ObsidianBg,
-                            selectedTextColor = ElectricCyan,
+                            selectedIconColor = Color.White,
+                            selectedTextColor = Color(0xFFA78BFA),
                             indicatorColor = ElectricCyan,
                             unselectedIconColor = SpotinTextMuted,
                             unselectedTextColor = SpotinTextMuted,
@@ -292,6 +311,7 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
                     composable(SpotinTab.ENTERTAINMENT.route) {
                         EntertainmentScreen(
                             state = state,
+                            onSearchLiveMedia = { query -> viewModel.searchLiveMedia(query) },
                             onOpenDetail = { activeDetail = it },
                         )
                     }
@@ -347,14 +367,16 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
             isSaved = state.savedIds.contains(targetId),
             isGoing = state.rsvpEventIds.contains(targetId),
             isReminded = state.reminderIds.contains(targetId),
+            watchStatus = state.watchStatuses[targetId],
             watchedEpisode = state.watchedEpisodes[targetId] ?: 0,
             reviews = state.reviewsByTarget[targetId].orEmpty(),
             comments = state.commentsByTarget[targetId].orEmpty(),
             onToggleSave = { viewModel.toggleSaved(it) },
             onToggleRsvp = { viewModel.toggleRsvp(it) },
             onToggleReminder = { viewModel.toggleReminder(it) },
+            onSetWatchStatus = { id, status -> viewModel.setWatchStatus(id, status) },
             onMarkEpisodeWatched = { id, ep -> viewModel.markEpisodeWatched(id, ep) },
-            onAddReview = { id, stars, text -> viewModel.addReview(id, stars, text) },
+            onAddReview = { id, stars, text, tag -> viewModel.addReview(id, stars, text, tag) },
             onAddComment = { id, text, ep -> viewModel.addComment(id, text, ep) },
             onDismiss = { activeDetail = null },
         )

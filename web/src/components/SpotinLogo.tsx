@@ -83,11 +83,11 @@ export function SpotinLogo({
                 y2="53"
                 gradientUnits="userSpaceOnUse"
               >
-                <stop offset="0%" stopColor="#22D3EE" />
-                <stop offset="100%" stopColor="#818CF8" />
+                <stop offset="0%" stopColor="#8B5CF6" />
+                <stop offset="100%" stopColor="#A78BFA" />
               </linearGradient>
             </defs>
-            <rect width="64" height="64" rx="16" fill="#0F1420" />
+            <rect width="64" height="64" rx="16" fill="#140E24" />
             <rect
               x="0.75"
               y="0.75"
@@ -95,7 +95,7 @@ export function SpotinLogo({
               height="62.5"
               rx="15.25"
               fill="none"
-              stroke="rgba(148,163,184,0.22)"
+              stroke="rgba(167,139,250,0.28)"
               strokeWidth="1.5"
             />
             <g className="spotin-logo-pin">
@@ -105,7 +105,7 @@ export function SpotinLogo({
               />
               <path
                 d="M27.75 21.85c0-1.18 1.29-1.91 2.3-1.3l9.25 5.6c.97.59.97 2.01 0 2.6l-9.25 5.6c-1.01.61-2.3-.12-2.3-1.3V21.85Z"
-                fill="#0F1420"
+                fill="#140E24"
                 className="transition-transform duration-200 ease-out origin-center group-hover:translate-x-[1px] group-hover:scale-105"
               />
             </g>

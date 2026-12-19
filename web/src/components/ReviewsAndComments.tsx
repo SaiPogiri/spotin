@@ -27,7 +27,19 @@ import {
   toggleReviewHelpful,
 } from "../lib/data/SpotinDataAdapter";
 import { formatRelativeTime } from "../lib/url";
-import type { SocialTargetType, ThreadedComment, UserReview } from "../types/spotin";
+import type {
+  ReviewTag,
+  SocialTargetType,
+  ThreadedComment,
+  UserReview,
+} from "../types/spotin";
+
+const REVIEW_TAGS: ReadonlyArray<ReviewTag> = [
+  "Must Watch",
+  "Regional Gem",
+  "Rewatch",
+  "Skip",
+];
 
 interface ReviewsAndCommentsProps {
   targetType: SocialTargetType;
@@ -35,6 +47,8 @@ interface ReviewsAndCommentsProps {
   currentUserId: string;
   currentUserName: string;
   onNotify?: (message: string) => void;
+  onBeforePersist?: () => void;
+  onRatingChange?: (average: number | null, count: number) => void;
 }
 
 export function ReviewsAndComments({
@@ -43,6 +57,8 @@ export function ReviewsAndComments({
   currentUserId,
   currentUserName,
   onNotify,
+  onBeforePersist,
+  onRatingChange,
 }: ReviewsAndCommentsProps) {
   const [reviews, setReviews] = useState<UserReview[]>([]);
   const [comments, setComments] = useState<ThreadedComment[]>([]);
@@ -51,6 +67,7 @@ export function ReviewsAndComments({
   // Review composer
   const [editingReviewId, setEditingReviewId] = useState<string | null>(null);
   const [rating, setRating] = useState<number>(5);
+  const [reviewTag, setReviewTag] = useState<ReviewTag | null>(null);
   const [reviewBody, setReviewBody] = useState("");
   const [reviewSpoiler, setReviewSpoiler] = useState(false);
 
@@ -73,14 +90,19 @@ export function ReviewsAndComments({
     setWatchedEp(isEpisodic ? getWatchedEpisode(targetId) : 0);
     setEditingReviewId(null);
     setReviewBody("");
+    setReviewTag(null);
     setCommentBody("");
     setReplyingToId(null);
   }, [targetType, targetId, isEpisodic]);
 
   const averageRating = useMemo(() => {
     if (reviews.length === 0) return null;
-    return (reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1);
+    return Number((reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1));
   }, [reviews]);
+
+  useEffect(() => {
+    onRatingChange?.(averageRating, reviews.length);
+  }, [averageRating, reviews.length, onRatingChange]);
 
   const totalCommentCount = useMemo(
     () => comments.reduce((acc, c) => acc + 1 + c.replies.length, 0),
@@ -99,7 +121,7 @@ export function ReviewsAndComments({
   const handleSaveReview = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = reviewBody.trim();
-    if (!clean) return;
+    onBeforePersist?.();
     saveReview({
       id: editingReviewId ?? undefined,
       targetType,
@@ -108,18 +130,27 @@ export function ReviewsAndComments({
       authorName: currentUserName,
       rating,
       body: clean,
+      tag: reviewTag,
       isSpoiler: reviewSpoiler,
     });
     setReviews(getReviewsForTarget(targetType, targetId));
     setReviewBody("");
+    setReviewTag(null);
     setReviewSpoiler(false);
     setEditingReviewId(null);
-    onNotify?.(editingReviewId ? "Review updated." : "Thanks for sharing your review!");
+    onNotify?.(
+      editingReviewId
+        ? "Rating & review updated."
+        : clean
+          ? "Thanks for sharing your review!"
+          : `Saved your ${rating}/5 rating!`
+    );
   };
 
   const handleEditReview = (review: UserReview) => {
     setEditingReviewId(review.id);
     setRating(review.rating);
+    setReviewTag(review.tag ?? null);
     setReviewBody(review.body);
     setReviewSpoiler(review.isSpoiler);
   };
@@ -207,9 +238,9 @@ export function ReviewsAndComments({
 
         {averageRating !== null && (
           <p className="inline-flex items-center gap-1.5 font-mono text-xs tabular-nums text-[var(--text)]">
-            <Star className="h-3.5 w-3.5 fill-[var(--accent)] text-[var(--accent)]" aria-hidden={true} />
-            <span className="font-semibold">{averageRating} / 5</span>
-            <span className="text-[var(--muted)]">({reviews.length})</span>
+            <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" aria-hidden={true} />
+            <span className="font-semibold">{averageRating.toFixed(1)} / 5</span>
+            <span className="text-[var(--muted)]">({(averageRating * 2).toFixed(1)}/10 · {reviews.length})</span>
           </p>
         )}
       </div>
@@ -267,10 +298,10 @@ export function ReviewsAndComments({
                     className="inline-flex h-8 w-8 items-center justify-center rounded-lg transition-transform hover:scale-110"
                   >
                     <Star
-                      className={`h-4 w-4 ${
+                      className={`h-5 w-5 ${
                         star <= rating
-                          ? "fill-[var(--accent)] text-[var(--accent)]"
-                          : "text-[var(--muted)]"
+                          ? "fill-amber-400 text-amber-400"
+                          : "text-[var(--muted)]/60"
                       }`}
                       aria-hidden={true}
                     />
@@ -279,13 +310,32 @@ export function ReviewsAndComments({
               </div>
             </div>
 
+            {/* Optional quick reaction tag */}
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Optional review tag">
+              {REVIEW_TAGS.map((tag) => {
+                const active = reviewTag === tag;
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => setReviewTag((prev) => (prev === tag ? null : tag))}
+                    className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                      active ? "spotin-chip-active" : "spotin-chip-inactive"
+                    }`}
+                  >
+                    {tag}
+                  </button>
+                );
+              })}
+            </div>
+
             <textarea
               rows={2}
               value={reviewBody}
               maxLength={1200}
               onChange={(e) => setReviewBody(e.target.value)}
-              placeholder="Share what stood out, how it felt, or a tip for others..."
-              className="w-full resize-none rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none sm:text-xs"
+              placeholder="Optional: share what stood out, acting, music, or a quick tip..."
+              className="w-full resize-none rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent-soft)] focus:outline-none sm:text-xs"
             />
 
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -305,19 +355,23 @@ export function ReviewsAndComments({
                     type="button"
                     onClick={() => {
                       setEditingReviewId(null);
+                      setReviewTag(null);
                       setReviewBody("");
                     }}
-                    className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs font-medium text-[var(--muted)]"
+                    className="spotin-btn-secondary rounded-lg px-3 py-1.5 text-xs font-semibold"
                   >
                     Cancel
                   </button>
                 )}
                 <button
                   type="submit"
-                  disabled={!reviewBody.trim()}
-                  className="spotin-btn-primary rounded-lg px-4 py-1.5 text-xs font-semibold disabled:opacity-50"
+                  className="spotin-btn-primary rounded-lg px-4 py-1.5 text-xs font-semibold"
                 >
-                  {editingReviewId ? "Save Changes" : "Post Review"}
+                  {editingReviewId
+                    ? "Save Changes"
+                    : reviewBody.trim()
+                      ? "Post Review"
+                      : `Submit ${rating}★ Rating`}
                 </button>
               </div>
             </div>
@@ -338,30 +392,39 @@ export function ReviewsAndComments({
                     className="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3.5 text-xs"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="font-semibold text-[var(--text)]">
-                        {review.authorName}
-                        <span className="ml-2 font-mono font-normal tabular-nums text-[var(--muted)]">
-                          {formatRelativeTime(review.createdAt)}
-                        </span>
-                      </p>
-                      <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[var(--accent)]">
-                        <Star className="h-3.5 w-3.5 fill-[var(--accent)]" aria-hidden={true} />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-semibold text-[var(--text)]">
+                          {review.authorName}
+                          <span className="ml-2 font-mono font-normal tabular-nums text-[var(--muted)]">
+                            {formatRelativeTime(review.createdAt)}
+                          </span>
+                        </p>
+                        {review.tag && (
+                          <span className="rounded-full border border-[var(--btn-secondary-border)] bg-[var(--btn-secondary-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--btn-secondary-text)]">
+                            {review.tag}
+                          </span>
+                        )}
+                      </div>
+                      <span className="inline-flex items-center gap-1 font-mono tabular-nums text-amber-400">
+                        <Star className="h-3.5 w-3.5 fill-amber-400" aria-hidden={true} />
                         <span>{review.rating}/5</span>
                       </span>
                     </div>
 
-                    {blurred ? (
-                      <button
-                        type="button"
-                        onClick={() => toggleReveal(review.id)}
-                        className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-[11px] font-medium text-[var(--muted)] hover:text-[var(--text)]"
-                      >
-                        <Eye className="h-3.5 w-3.5" aria-hidden={true} />
-                        <span>Spoiler hidden — tap to reveal</span>
-                      </button>
-                    ) : (
-                      <p className="mt-2 leading-relaxed text-[var(--text)]/90">{review.body}</p>
-                    )}
+                    {review.body ? (
+                      blurred ? (
+                        <button
+                          type="button"
+                          onClick={() => toggleReveal(review.id)}
+                          className="spotin-btn-secondary mt-2 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-semibold"
+                        >
+                          <Eye className="h-3.5 w-3.5" aria-hidden={true} />
+                          <span>Spoiler hidden — tap to reveal</span>
+                        </button>
+                      ) : (
+                        <p className="mt-2 leading-relaxed text-[var(--text)]/90">{review.body}</p>
+                      )
+                    ) : null}
 
                     <div className="mt-3 flex flex-wrap items-center gap-3 text-[11px] text-[var(--muted)]">
                       <button

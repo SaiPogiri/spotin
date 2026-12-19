@@ -12,8 +12,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -32,6 +34,7 @@ data class CatalogPayload(
  */
 interface SpotinDataProvider {
     suspend fun loadCatalog(): CatalogPayload
+    suspend fun searchLiveMedia(query: String): List<EntertainmentItem>
 }
 
 /**
@@ -459,6 +462,337 @@ class SpotinRepository : SpotinDataProvider {
         }
 
         return highlights
+    }
+
+    private val searchCache = mutableMapOf<String, List<EntertainmentItem>>()
+
+    override suspend fun searchLiveMedia(query: String): List<EntertainmentItem> = withContext(Dispatchers.IO) {
+        val clean = query.trim().replace(Regex("\\s+"), " ")
+        if (clean.length < 2) return@withContext emptyList()
+        val cacheKey = clean.lowercase()
+        searchCache[cacheKey]?.let { return@withContext it }
+
+        val expanded = expandTransliterationQuery(clean)
+
+        val results = coroutineScope {
+            val anilistDeferred = async { searchAniList(expanded) }
+            val tvmazeDeferred = async { searchTvmaze(expanded) }
+            val moviesDeferred = async { searchItunesMovies(expanded) }
+
+            val animePrimary = anilistDeferred.await()
+            val animeItems = if (animePrimary.isNotEmpty()) animePrimary else searchJikanAnime(expanded)
+            val seriesItems = tvmazeDeferred.await()
+            val movieItems = moviesDeferred.await()
+
+            dedupeMediaItems(movieItems + seriesItems + animeItems).take(24)
+        }
+
+        if (searchCache.size > 40) {
+            searchCache.clear()
+        }
+        searchCache[cacheKey] = results
+        results
+    }
+
+    private fun expandTransliterationQuery(query: String): String {
+        val lower = query.lowercase()
+        val aliases = mapOf(
+            "bahubali" to "Baahubali",
+            "aot" to "Attack on Titan",
+            "jjk" to "Jujutsu Kaisen",
+            "mha" to "My Hero Academia",
+            "ds" to "Demon Slayer",
+            "op" to "One Piece",
+            "kgf" to "K.G.F",
+            "sankranthiki" to "Sankranthiki Vasthunam",
+        )
+        return aliases[lower] ?: query
+    }
+
+    private fun cleanDisplayText(raw: String?): String {
+        if (raw.isNullOrBlank() || raw == "null") return ""
+        return raw
+            .replace(Regex("<[^>]+>"), " ")
+            .replace("&amp;", "&")
+            .replace("&quot;", "\"")
+            .replace("&#039;", "'")
+            .replace("&apos;", "'")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&nbsp;", " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
+    private fun inferLanguage(rawLang: String?, textHint: String = ""): String {
+        val combined = "${rawLang.orEmpty()} $textHint".lowercase()
+        return when {
+            combined.contains("telugu") || combined == "te" -> "Telugu"
+            combined.contains("tamil") || combined == "ta" -> "Tamil"
+            combined.contains("hindi") || combined == "hi" -> "Hindi"
+            combined.contains("malayalam") || combined == "ml" -> "Malayalam"
+            combined.contains("kannada") || combined == "kn" -> "Kannada"
+            combined.contains("japanese") || combined == "ja" -> "Japanese"
+            combined.contains("korean") || combined == "ko" -> "Korean"
+            combined.contains("english") || combined == "en" -> "English"
+            !rawLang.isNullOrBlank() && rawLang != "null" -> rawLang.trim()
+            else -> "Global"
+        }
+    }
+
+    private fun dedupeMediaItems(items: List<EntertainmentItem>): List<EntertainmentItem> {
+        val seen = mutableSetOf<String>()
+        val out = mutableListOf<EntertainmentItem>()
+        for (item in items) {
+            val normTitle = item.title.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()
+            val year = item.releaseDate?.take(4).orEmpty()
+            val exactKey = "${item.type.lowercase()}::$normTitle::$year"
+            val looseKey = "${item.type.lowercase()}::$normTitle"
+            if (seen.contains(exactKey) || (year.isEmpty() && seen.contains(looseKey))) continue
+            seen.add(exactKey)
+            seen.add(looseKey)
+            out.add(item)
+        }
+        return out
+    }
+
+    private fun searchAniList(query: String): List<EntertainmentItem> {
+        return try {
+            val gql = JSONObject().apply {
+                put(
+                    "query",
+                    "query(\$s:String){Page(page:1,perPage:8){media(search:\$s,type:ANIME,isAdult:false,sort:[POPULARITY_DESC]){id title{english romaji} coverImage{large medium} startDate{year month day} averageScore genres description(asHtml:false) siteUrl}}}"
+                )
+                put("variables", JSONObject().put("s", query))
+            }
+            val body = gql.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+            val req = Request.Builder()
+                .url("https://graphql.anilist.co")
+                .post(body)
+                .header("Accept", "application/json")
+                .build()
+            httpClient.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return emptyList()
+                val text = res.body?.string() ?: return emptyList()
+                val arr = JSONObject(text)
+                    .optJSONObject("data")
+                    ?.optJSONObject("Page")
+                    ?.optJSONArray("media")
+                    ?: return emptyList()
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val titleObj = obj.optJSONObject("title")
+                        val title = titleObj?.optString("english")?.takeIf { it.isNotBlank() && it != "null" }
+                            ?: titleObj?.optString("romaji")?.takeIf { it.isNotBlank() && it != "null" }
+                            ?: continue
+                        val start = obj.optJSONObject("startDate")
+                        val year = start?.optInt("year", 0) ?: 0
+                        val month = start?.optInt("month", 1)?.coerceIn(1, 12) ?: 1
+                        val day = start?.optInt("day", 1)?.coerceIn(1, 28) ?: 1
+                        val dateStr = if (year > 0) String.format("%04d-%02d-%02d", year, month, day) else null
+                        val avg = obj.optInt("averageScore", 0)
+                        val genresArr = obj.optJSONArray("genres")
+                        val genres = buildList {
+                            add("Anime")
+                            if (genresArr != null) {
+                                for (g in 0 until genresArr.length()) {
+                                    val gn = genresArr.optString(g).trim()
+                                    if (gn.isNotEmpty() && size < 4) add(gn)
+                                }
+                            }
+                        }
+                        val cover = obj.optJSONObject("coverImage")
+                        val poster = cover?.optString("large")?.takeIf { Formatting.isSafeHttpsUrl(it) }
+                            ?: cover?.optString("medium")?.takeIf { Formatting.isSafeHttpsUrl(it) }
+                        add(
+                            EntertainmentItem(
+                                id = "live_anilist_${obj.optInt("id")}",
+                                title = title,
+                                type = "anime",
+                                source = "anilist",
+                                posterUrl = poster,
+                                releaseDate = dateStr,
+                                rating = if (avg > 0) Math.round(avg / 10.0 * 10.0) / 10.0 else null,
+                                genres = genres,
+                                synopsis = cleanDisplayText(obj.optString("description")).take(420),
+                                officialUrl = obj.optString("siteUrl").takeIf { Formatting.isSafeHttpsUrl(it) },
+                                language = "Japanese",
+                            )
+                        )
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun searchJikanAnime(query: String): List<EntertainmentItem> {
+        return try {
+            val encoded = URLEncoder.encode(query, "UTF-8")
+            val req = Request.Builder()
+                .url("https://api.jikan.moe/v4/anime?q=$encoded&limit=6&sfw=true")
+                .header("Accept", "application/json")
+                .build()
+            httpClient.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return emptyList()
+                val text = res.body?.string() ?: return emptyList()
+                val arr = JSONObject(text).optJSONArray("data") ?: return emptyList()
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val title = obj.optString("title_english").takeIf { it.isNotBlank() && it != "null" }
+                            ?: obj.optString("title").takeIf { it.isNotBlank() && it != "null" }
+                            ?: continue
+                        val score = if (!obj.isNull("score")) obj.optDouble("score").takeIf { !it.isNaN() && it > 0.0 } else null
+                        val poster = obj.optJSONObject("images")
+                            ?.optJSONObject("jpg")
+                            ?.optString("large_image_url")
+                            ?.takeIf { Formatting.isSafeHttpsUrl(it) }
+                        val airedFrom = obj.optJSONObject("aired")?.optString("from")?.take(10)?.takeIf { it.length == 10 }
+                        val genresArr = obj.optJSONArray("genres")
+                        val genres = buildList {
+                            add("Anime")
+                            if (genresArr != null) {
+                                for (g in 0 until genresArr.length()) {
+                                    val gn = genresArr.optJSONObject(g)?.optString("name")?.trim().orEmpty()
+                                    if (gn.isNotEmpty() && size < 4) add(gn)
+                                }
+                            }
+                        }
+                        add(
+                            EntertainmentItem(
+                                id = "live_jikan_${obj.optInt("mal_id")}",
+                                title = title,
+                                type = "anime",
+                                source = "jikan",
+                                posterUrl = poster,
+                                releaseDate = airedFrom,
+                                rating = score,
+                                genres = genres,
+                                synopsis = cleanDisplayText(obj.optString("synopsis")).take(420),
+                                officialUrl = obj.optString("url").takeIf { Formatting.isSafeHttpsUrl(it) },
+                                language = "Japanese",
+                            )
+                        )
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun searchTvmaze(query: String): List<EntertainmentItem> {
+        return try {
+            val encoded = URLEncoder.encode(query, "UTF-8")
+            val req = Request.Builder()
+                .url("https://api.tvmaze.com/search/shows?q=$encoded")
+                .header("Accept", "application/json")
+                .build()
+            httpClient.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return emptyList()
+                val text = res.body?.string() ?: return emptyList()
+                val arr = JSONArray(text)
+                buildList {
+                    for (i in 0 until minOf(arr.length(), 8)) {
+                        val show = arr.optJSONObject(i)?.optJSONObject("show") ?: continue
+                        val title = show.optString("name").trim()
+                        if (title.isEmpty()) continue
+                        val rawLang = show.optString("language")
+                        val genresArr = show.optJSONArray("genres")
+                        val genres = buildList {
+                            add("Series")
+                            if (genresArr != null) {
+                                for (g in 0 until genresArr.length()) {
+                                    val gn = genresArr.optString(g).trim()
+                                    if (gn.isNotEmpty() && size < 4) add(gn)
+                                }
+                            }
+                        }
+                        val ratingObj = show.optJSONObject("rating")
+                        val avg = if (ratingObj != null && !ratingObj.isNull("average")) {
+                            ratingObj.optDouble("average").takeIf { !it.isNaN() && it > 0.0 }
+                        } else null
+                        val imgObj = show.optJSONObject("image")
+                        val poster = imgObj?.optString("original")?.takeIf { Formatting.isSafeHttpsUrl(it) }
+                            ?: imgObj?.optString("medium")?.takeIf { Formatting.isSafeHttpsUrl(it) }
+                        add(
+                            EntertainmentItem(
+                                id = "live_tvmaze_${show.optInt("id")}",
+                                title = title,
+                                type = "series",
+                                source = "tvmaze",
+                                posterUrl = poster,
+                                releaseDate = show.optString("premiered").takeIf { it.isNotBlank() && it != "null" },
+                                rating = avg,
+                                genres = genres,
+                                synopsis = cleanDisplayText(show.optString("summary")).take(420),
+                                officialUrl = show.optString("officialSite").takeIf { Formatting.isSafeHttpsUrl(it) }
+                                    ?: show.optString("url").takeIf { Formatting.isSafeHttpsUrl(it) },
+                                language = inferLanguage(rawLang, title),
+                            )
+                        )
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun searchItunesMovies(query: String): List<EntertainmentItem> {
+        return try {
+            val encoded = URLEncoder.encode(query, "UTF-8")
+            val req = Request.Builder()
+                .url("https://itunes.apple.com/search?term=$encoded&entity=movie&country=IN&limit=8")
+                .header("Accept", "application/json")
+                .build()
+            httpClient.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return emptyList()
+                val text = res.body?.string() ?: return emptyList()
+                val arr = JSONObject(text).optJSONArray("results") ?: return emptyList()
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val title = obj.optString("trackName").trim()
+                        if (title.isEmpty()) continue
+                        val rawArt = obj.optString("artworkUrl100")
+                            .replace("100x100bb", "600x600bb")
+                            .takeIf { Formatting.isSafeHttpsUrl(it) }
+                        val desc = cleanDisplayText(
+                            obj.optString("longDescription").takeIf { it.isNotBlank() && it != "null" }
+                                ?: obj.optString("shortDescription")
+                        )
+                        val primaryGenre = obj.optString("primaryGenreName").takeIf { it.isNotBlank() && it != "null" }
+                        val genres = buildList {
+                            add("Movies")
+                            if (primaryGenre != null && !primaryGenre.equals("Movies", ignoreCase = true)) {
+                                add(primaryGenre)
+                            }
+                        }
+                        add(
+                            EntertainmentItem(
+                                id = "live_itunes_${obj.optLong("trackId")}",
+                                title = title,
+                                type = "movie",
+                                source = "itunes",
+                                posterUrl = rawArt,
+                                releaseDate = obj.optString("releaseDate").take(10).takeIf { it.length == 10 },
+                                rating = null,
+                                genres = genres,
+                                synopsis = desc.take(420),
+                                officialUrl = obj.optString("trackViewUrl").takeIf { Formatting.isSafeHttpsUrl(it) },
+                                language = inferLanguage(primaryGenre, "$title $desc"),
+                            )
+                        )
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 
     private val privateEventStore = mutableListOf<NearbyItem>()

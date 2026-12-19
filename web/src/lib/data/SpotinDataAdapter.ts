@@ -19,7 +19,9 @@ import type {
   PendingSubmission,
   PromotionRow,
   PublicCollectionList,
+  QuickTitleStatus,
   ReviewQueueStatus,
+  ReviewTag,
   RsvpStatus,
   SocialTargetType,
   SubmitDiscoveryInput,
@@ -31,6 +33,7 @@ import type {
   VerificationStatus,
   WatchlistRow,
 } from "../../types/spotin";
+import type { EntertainmentItemRow } from "../../types/spotin";
 
 /**
  * Database-swappable data adapter contract.
@@ -108,6 +111,8 @@ const LANGUAGE_PREF_KEY = "spotin-language-pref-v1";
 const DIGEST_FREQ_KEY = "spotin-event-digest-v1";
 const ATTENDANCE_VIS_KEY = "spotin-attendance-visibility-v1";
 const REDEEMED_PASSES_KEY = "spotin-redeemed-qr-passes-v1";
+const LIVE_ITEMS_CACHE_KEY = "spotin-live-items-cache-v1";
+const QUICK_STATUS_KEY = "spotin-quick-title-status-v1";
 
 function readJson<T>(key: string, fallback: T): T {
   try {
@@ -159,12 +164,14 @@ export function saveReview(params: {
   authorName: string;
   rating: number;
   body: string;
+  tag?: ReviewTag | null;
   isSpoiler: boolean;
 }): UserReview {
   const all = getAllReviews();
   const now = new Date().toISOString();
   const safeRating = Math.max(1, Math.min(5, Math.round(params.rating)));
   const cleanBody = params.body.trim().slice(0, 1200);
+  const cleanTag = params.tag ?? null;
 
   if (params.id) {
     const next = all.map((r) =>
@@ -173,6 +180,7 @@ export function saveReview(params: {
             ...r,
             rating: safeRating,
             body: cleanBody,
+            tag: cleanTag,
             isSpoiler: params.isSpoiler,
             updatedAt: now,
           }
@@ -191,6 +199,7 @@ export function saveReview(params: {
     authorName: params.authorName.trim() || "Spotin Member",
     rating: safeRating,
     body: cleanBody,
+    tag: cleanTag,
     isSpoiler: params.isSpoiler,
     helpfulCount: 0,
     helpfulByMe: false,
@@ -200,6 +209,39 @@ export function saveReview(params: {
   };
   writeJson(REVIEWS_KEY, [created, ...all]);
   return created;
+}
+
+// --- Cached Live-Searched Titles & Quick Title Status ---
+export function getCachedLiveEntertainmentItems(): EntertainmentItemRow[] {
+  return readJson<EntertainmentItemRow[]>(LIVE_ITEMS_CACHE_KEY, []);
+}
+
+export function cacheLiveEntertainmentItem(item: EntertainmentItemRow): void {
+  if (!item.$id.startsWith("live-")) return;
+  const current = getCachedLiveEntertainmentItems().filter((row) => row.$id !== item.$id);
+  writeJson(LIVE_ITEMS_CACHE_KEY, [item, ...current].slice(0, 80));
+}
+
+export function getAllQuickTitleStatuses(): Record<string, QuickTitleStatus> {
+  return readJson<Record<string, QuickTitleStatus>>(QUICK_STATUS_KEY, {});
+}
+
+export function getQuickTitleStatus(itemId: string): QuickTitleStatus | null {
+  return getAllQuickTitleStatuses()[itemId] ?? null;
+}
+
+export function setQuickTitleStatus(
+  itemId: string,
+  status: QuickTitleStatus | null
+): QuickTitleStatus | null {
+  const all = getAllQuickTitleStatuses();
+  if (!status) {
+    delete all[itemId];
+  } else {
+    all[itemId] = status;
+  }
+  writeJson(QUICK_STATUS_KEY, all);
+  return status;
 }
 
 export function toggleReviewHelpful(reviewId: string): UserReview[] {

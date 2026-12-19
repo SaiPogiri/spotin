@@ -19,6 +19,7 @@ import { useAuth } from "./lib/auth";
 import {
   SpotinDataAdapter,
   generateInviteCode,
+  getCachedLiveEntertainmentItems,
   getEventStatusOverrides,
   getListingReports,
   getManagedEvents,
@@ -247,7 +248,7 @@ export function App() {
     if (themeColorMeta) {
       themeColorMeta.setAttribute(
         "content",
-        theme === "dark" ? "#07090f" : "#f4f7fb"
+        theme === "dark" ? "#0B0714" : "#F6F4FB"
       );
     }
 
@@ -915,7 +916,12 @@ export function App() {
           <WatchlistPage
             user={user}
             watchlist={watchlistState.items}
-            entertainment={entertainment}
+            entertainment={[
+              ...entertainment,
+              ...getCachedLiveEntertainmentItems().filter(
+                (live) => !entertainment.some((e) => e.$id === live.$id)
+              ),
+            ]}
             storageMode={watchlistState.storageMode}
             pendingLocalCount={watchlistState.pendingLocalCount}
             onUpdateRow={handleUpdateWatchlist}

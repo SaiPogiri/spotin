@@ -201,7 +201,7 @@ fun SpotinAssistantSheet(
                         Icon(
                             imageVector = Icons.Rounded.AutoAwesome,
                             contentDescription = null,
-                            tint = ObsidianBg,
+                            tint = Color.White,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -257,7 +257,7 @@ fun SpotinAssistantSheet(
                             Text(
                                 text = msg.text,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (msg.isUser) ObsidianBg else SpotinTextPrimary,
+                                color = if (msg.isUser) Color.White else SpotinTextPrimary,
                                 fontWeight = if (msg.isUser) FontWeight.SemiBold else FontWeight.Normal,
                             )
                         }
@@ -465,7 +465,7 @@ fun SpotinAssistantSheet(
                     Icon(
                         imageVector = Icons.Rounded.Send,
                         contentDescription = "Send message",
-                        tint = ObsidianBg,
+                        tint = Color.White,
                     )
                 }
             }

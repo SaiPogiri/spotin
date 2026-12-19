@@ -200,7 +200,7 @@ export function SpotinAssistant({
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Ask Spotin"
-          className="group fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-40 inline-flex items-center gap-2 rounded-full px-4 py-3 text-sm font-bold text-[#07090f] shadow-2xl transition-transform hover:-translate-y-0.5 active:scale-95 sm:right-6 md:bottom-6"
+          className="group fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-40 inline-flex items-center gap-2 rounded-full border border-white/20 px-4 py-3 text-sm font-bold text-white shadow-2xl transition-transform hover:-translate-y-0.5 active:scale-95 sm:right-6 md:bottom-6"
           style={{ background: "var(--accent-gradient)" }}
         >
           <span
@@ -225,7 +225,7 @@ export function SpotinAssistant({
           <div className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--surface-elevated)] px-4 py-3">
             <div className="flex items-center gap-2.5">
               <span
-                className="flex h-8 w-8 items-center justify-center rounded-xl text-[#07090f]"
+                className="flex h-8 w-8 items-center justify-center rounded-xl text-white shadow-sm"
                 style={{ background: "var(--accent-gradient)" }}
               >
                 <Sparkles className="h-4 w-4" aria-hidden={true} />
@@ -281,7 +281,7 @@ export function SpotinAssistant({
                 <div
                   className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
                     msg.role === "user"
-                      ? "font-semibold text-[#07090f]"
+                      ? "font-semibold text-white"
                       : "border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--text)]"
                   }`}
                   style={
@@ -395,7 +395,7 @@ export function SpotinAssistant({
                 type="button"
                 disabled={isThinking}
                 onClick={() => void sendPrompt(chip)}
-                className="shrink-0 rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-1 text-[11px] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent)] disabled:opacity-50 whitespace-nowrap"
+                className="spotin-chip-inactive shrink-0 rounded-full px-3 py-1.5 text-[11px] font-semibold disabled:opacity-50 whitespace-nowrap"
               >
                 {chip}
               </button>
@@ -422,8 +422,7 @@ export function SpotinAssistant({
               type="submit"
               disabled={!input.trim() || isThinking}
               aria-label="Send message"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[#07090f] transition-opacity disabled:opacity-40"
-              style={{ background: "var(--accent-gradient)" }}
+              className="spotin-btn-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-xl disabled:opacity-40"
             >
               <Send className="h-4 w-4" aria-hidden={true} />
             </button>

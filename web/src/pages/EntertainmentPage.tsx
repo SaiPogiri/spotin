@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Bell,
   BellRing,
@@ -13,7 +13,9 @@ import {
 import type { DetailModalItem } from "../components/DetailModal";
 import { PosterArtwork } from "../components/PosterArtwork";
 import { PREVIEW_ENTERTAINMENT } from "../data/curatedPreview";
-import { ANIME_SUB_TAGS, matchesIndiaCategory } from "../lib/categories";
+import { ANIME_SUB_TAGS, expandTransliteratedTokens, matchesIndiaCategory } from "../lib/categories";
+import { cacheLiveEntertainmentItem } from "../lib/data/SpotinDataAdapter";
+import { searchLiveRegionalMedia } from "../lib/liveMediaSearch";
 import {
   cleanDisplayText,
   formatRating,
@@ -103,7 +105,40 @@ export function EntertainmentPage({
   const [selectedType, setSelectedType] = useState<string>("all");
   const [selectedGenre, setSelectedGenre] = useState<string>("all");
   const [selectedAnimeTag, setSelectedAnimeTag] = useState<string>("all");
+  const [liveResults, setLiveResults] = useState<EntertainmentItemRow[]>([]);
+  const [searchingLive, setSearchingLive] = useState(false);
   const todayDate = useMemo(() => new Date().toISOString().slice(0, 10), []);
+
+  useEffect(() => {
+    const trimmed = searchInput.trim();
+    if (trimmed.length < 2) {
+      setLiveResults([]);
+      setSearchingLive(false);
+      return;
+    }
+    const preferred =
+      selectedType === "movie" || selectedType === "series" || selectedType === "anime"
+        ? selectedType
+        : "all";
+    let cancelled = false;
+    setSearchingLive(true);
+    const timer = window.setTimeout(() => {
+      searchLiveRegionalMedia(trimmed, preferred)
+        .then((rows) => {
+          if (!cancelled) setLiveResults(rows);
+        })
+        .catch(() => {
+          if (!cancelled) setLiveResults([]);
+        })
+        .finally(() => {
+          if (!cancelled) setSearchingLive(false);
+        });
+    }, 320);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [searchInput, selectedType]);
 
   const animeLocalEvents = useMemo(() => {
     const matched = events.filter(
@@ -161,8 +196,15 @@ export function EntertainmentPage({
       }
     }
 
+    for (const live of liveResults) {
+      const key = `${live.type.toLowerCase()}::${live.title.trim().toLowerCase()}`;
+      if (seenTitles.has(live.title.trim().toLowerCase()) || seenTitles.has(key)) continue;
+      seenTitles.add(key);
+      merged.push(live);
+    }
+
     return merged;
-  }, [items, newsFeed]);
+  }, [items, newsFeed, liveResults]);
 
   const availableGenres = useMemo(() => {
     const genreSet = new Set<string>();
@@ -187,10 +229,13 @@ export function EntertainmentPage({
       const matchesGenre =
         selectedGenre === "all" ||
         Boolean(item.genres?.some((g) => g === selectedGenre));
+      const hay = `${item.title} ${item.language ?? ""} ${(item.genres ?? []).join(" ")} ${item.synopsis ?? ""}`.toLowerCase();
       const matchesQuery =
         !query ||
-        item.title.toLowerCase().includes(query) ||
-        (item.synopsis ?? "").toLowerCase().includes(query);
+        query.split(/\s+/).filter(Boolean).every((term) => {
+          const expanded = expandTransliteratedTokens(term);
+          return expanded.some((tok) => hay.includes(tok));
+        });
       return matchesType && matchesGenre && matchesQuery;
     });
 
@@ -277,10 +322,10 @@ export function EntertainmentPage({
                 key={typeOption.id}
                 type="button"
                 onClick={() => setSelectedType(typeOption.id)}
-                className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition-all active:scale-[0.98] whitespace-nowrap shrink-0 ${
+                className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-all active:scale-[0.98] whitespace-nowrap shrink-0 ${
                   active
-                    ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
-                    : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
+                    ? "spotin-chip-active"
+                    : "spotin-chip-inactive"
                 }`}
               >
                 {typeOption.label}
@@ -311,7 +356,7 @@ export function EntertainmentPage({
       {(selectedType === "all" || selectedType === "anime") && (
         <section
           aria-labelledby="anime-hub-heading"
-          className="space-y-4 rounded-2xl border border-violet-500/25 bg-gradient-to-br from-violet-500/10 via-[var(--surface)] to-cyan-500/5 p-5"
+          className="space-y-4 rounded-2xl border border-violet-400/25 bg-gradient-to-br from-violet-500/12 via-[var(--surface)] to-purple-500/8 p-5"
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1">
@@ -354,10 +399,10 @@ export function EntertainmentPage({
             <button
               type="button"
               onClick={() => setSelectedAnimeTag("all")}
-              className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+              className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
                 selectedAnimeTag === "all"
-                  ? "border-violet-400/60 bg-violet-500/25 text-violet-100"
-                  : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] hover:text-[var(--text)]"
+                  ? "spotin-chip-active"
+                  : "spotin-chip-inactive"
               }`}
             >
               All Hub Topics
@@ -369,10 +414,10 @@ export function EntertainmentPage({
                   key={tag}
                   type="button"
                   onClick={() => setSelectedAnimeTag(tag)}
-                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
                     active
-                      ? "border-violet-400/60 bg-violet-500/25 text-violet-100"
-                      : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] hover:text-[var(--text)]"
+                      ? "spotin-chip-active"
+                      : "spotin-chip-inactive"
                   }`}
                 >
                   {tag}
@@ -397,7 +442,7 @@ export function EntertainmentPage({
                     {evt.title}
                   </span>
                   <span className="inline-flex items-center gap-1 text-[11px] text-[var(--muted)]">
-                    <MapPin className="h-3 w-3 text-cyan-400" aria-hidden={true} />
+                    <MapPin className="h-3 w-3 text-[var(--accent-soft)]" aria-hidden={true} />
                     <span className="truncate">
                       {evt.city} · {formatShortDate(evt.start_date)}
                     </span>
@@ -432,10 +477,14 @@ export function EntertainmentPage({
       ) : filteredItems.length === 0 ? (
         <div className="spotin-card rounded-2xl p-12 text-center">
           <p className="font-display text-2xl font-semibold text-[var(--text)]">
-            No matching titles found
+            {searchingLive
+              ? "Searching movies, series & anime..."
+              : "No matching titles found"}
           </p>
           <p className="mx-auto mt-2 max-w-md text-sm text-[var(--muted)]">
-            Try clearing your search or switching categories to see more picks.
+            {searchingLive
+              ? "Checking regional and global entertainment catalogs right now."
+              : "Try another spelling or reset filters to browse all picks."}
           </p>
           <button
             type="button"
@@ -443,6 +492,7 @@ export function EntertainmentPage({
               setSearchInput("");
               setSelectedType("all");
               setSelectedGenre("all");
+              setLiveResults([]);
               onSearchSubmit("");
             }}
             className="spotin-btn-primary mt-6 rounded-xl px-5 py-2.5 text-sm font-semibold active:scale-[0.98]"
@@ -526,13 +576,14 @@ export function EntertainmentPage({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
+                        cacheLiveEntertainmentItem(item);
                         onAddToWatchlist(item.$id);
                       }}
                       disabled={Boolean(savedEntry)}
                       className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all active:scale-[0.98] whitespace-nowrap shrink-0 ${
                         savedEntry
-                          ? "border border-[var(--border)] bg-[var(--surface-elevated)] text-emerald-600 dark:text-emerald-300"
-                          : "bg-[var(--accent)] text-[var(--accent-fg)] hover:brightness-110"
+                          ? "border border-emerald-400/40 bg-emerald-500/15 text-emerald-300"
+                          : "spotin-btn-primary"
                       }`}
                     >
                       {savedEntry ? (

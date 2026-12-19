@@ -18,8 +18,10 @@ import {
   parseSmartSearchQuery,
 } from "../lib/categories";
 import { formatLocalCurrency } from "../lib/currency";
+import { cacheLiveEntertainmentItem } from "../lib/data/SpotinDataAdapter";
+import { searchLiveRegionalMedia } from "../lib/liveMediaSearch";
 import { fetchSportsFixtures } from "../lib/sportsAdapter";
-import { formatRating, formatShortDate } from "../lib/url";
+import { formatRating, formatShortDate, isSafeImageSrc } from "../lib/url";
 import type {
   EntertainmentItemRow,
   LocalEventRow,
@@ -37,6 +39,7 @@ interface SearchResultEntry {
   title: string;
   meta: string;
   subtitle?: string;
+  imageUrl?: string | null;
   detail: DetailModalItem;
 }
 
@@ -116,6 +119,8 @@ export function GlobalSearchModal({
   const [sportsFixtures, setSportsFixtures] = useState<SportsFixture[]>([]);
   const [loadingSports, setLoadingSports] = useState(false);
   const [sportsLoaded, setSportsLoaded] = useState(false);
+  const [liveMedia, setLiveMedia] = useState<EntertainmentItemRow[]>([]);
+  const [loadingLive, setLoadingLive] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -158,10 +163,22 @@ export function GlobalSearchModal({
   const allEntries = useMemo<SearchResultEntry[]>(() => {
     const entries: SearchResultEntry[] = [];
 
-    for (const item of entertainment) {
+    const combinedEntertainment: EntertainmentItemRow[] = [...entertainment];
+    const seenEntKeys = new Set(
+      entertainment.map((it) => `${it.type.toLowerCase()}::${it.title.toLowerCase().trim()}`)
+    );
+    for (const live of liveMedia) {
+      const key = `${live.type.toLowerCase()}::${live.title.toLowerCase().trim()}`;
+      if (seenEntKeys.has(key)) continue;
+      seenEntKeys.add(key);
+      combinedEntertainment.push(live);
+    }
+
+    for (const item of combinedEntertainment) {
       const parts: string[] = [
         item.type.charAt(0).toUpperCase() + item.type.slice(1),
       ];
+      if (item.language) parts.push(item.language);
       if (item.release_date) parts.push(formatShortDate(item.release_date));
       if (typeof item.rating === "number") {
         parts.push(`${formatRating(item.rating)}/10`);
@@ -172,11 +189,13 @@ export function GlobalSearchModal({
         title: item.title,
         meta: parts.join(" · "),
         subtitle: [
+          item.language ?? "",
           ...(item.genres ?? []),
           item.synopsis ?? "",
         ]
           .join(" ")
           .trim(),
+        imageUrl: item.poster_url ?? null,
         detail: { kind: "entertainment", data: item },
       });
     }
@@ -251,7 +270,37 @@ export function GlobalSearchModal({
     }
 
     return entries;
-  }, [entertainment, events, promotions, newsFeed, sportsFixtures]);
+  }, [entertainment, liveMedia, events, promotions, newsFeed, sportsFixtures]);
+
+  useEffect(() => {
+    if (!open) return;
+    const trimmed = query.trim();
+    if (trimmed.length < 2 || (scope !== "all" && scope !== "entertainment")) {
+      setLiveMedia([]);
+      setLoadingLive(false);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingLive(true);
+    const timer = window.setTimeout(() => {
+      searchLiveRegionalMedia(trimmed, "all")
+        .then((rows) => {
+          if (!cancelled) setLiveMedia(rows);
+        })
+        .catch(() => {
+          if (!cancelled) setLiveMedia([]);
+        })
+        .finally(() => {
+          if (!cancelled) setLoadingLive(false);
+        });
+    }, 320);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [open, query, scope]);
 
   const parsedQuery = useMemo(() => parseSmartSearchQuery(query), [query]);
 
@@ -375,6 +424,9 @@ export function GlobalSearchModal({
   if (!open) return null;
 
   const handleOpenEntry = (entry: SearchResultEntry) => {
+    if (entry.detail.kind === "entertainment") {
+      cacheLiveEntertainmentItem(entry.detail.data);
+    }
     onSelectDetail(entry.detail);
     onClose();
   };
@@ -467,10 +519,10 @@ export function GlobalSearchModal({
                 key={tab.id}
                 type="button"
                 onClick={() => setScope(tab.id)}
-                className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-colors sm:min-h-[32px] ${
+                className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors sm:min-h-[32px] ${
                   active
-                    ? "bg-[var(--accent)] text-[var(--accent-fg)]"
-                    : "bg-[var(--surface-elevated)] text-[var(--muted)] hover:text-[var(--text)]"
+                    ? "spotin-chip-active"
+                    : "spotin-chip-inactive"
                 }`}
               >
                 {tab.label}
@@ -538,9 +590,11 @@ export function GlobalSearchModal({
           <div className="px-2 pb-1.5 pt-1 text-xs font-medium text-[var(--muted)]">
             {hasQuery
               ? `${filteredResults.length} result${filteredResults.length === 1 ? "" : "s"}${
-                  loadingSports && (scope === "all" || scope === "sports")
-                    ? " · Loading live matches..."
-                    : ""
+                  loadingLive && (scope === "all" || scope === "entertainment")
+                    ? " · Searching live movies, series & anime..."
+                    : loadingSports && (scope === "all" || scope === "sports")
+                      ? " · Loading live matches..."
+                      : ""
                 }`
               : scope === "sports" && loadingSports
                 ? "Loading live matches..."
@@ -584,9 +638,18 @@ export function GlobalSearchModal({
                           : "hover:bg-[var(--surface-elevated)]/70"
                       }`}
                     >
-                      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg)]">
-                        <ScopeIcon entry={entry} />
-                      </span>
+                      {entry.imageUrl && isSafeImageSrc(entry.imageUrl) ? (
+                        <img
+                          src={entry.imageUrl}
+                          alt=""
+                          referrerPolicy="no-referrer"
+                          className="h-11 w-9 shrink-0 rounded-lg border border-[var(--border)] object-cover"
+                        />
+                      ) : (
+                        <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--btn-secondary-border)] bg-[var(--btn-secondary-bg)]">
+                          <ScopeIcon entry={entry} />
+                        </span>
+                      )}
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold text-[var(--text)]">
                           {entry.title}

@@ -11,6 +11,7 @@ data class EntertainmentItem(
     val genres: List<String> = emptyList(),
     val synopsis: String = "",
     val officialUrl: String? = null,
+    val language: String? = null,
 )
 
 data class NewsUpdateItem(
@@ -72,6 +73,7 @@ data class CommunityReview(
     val body: String,
     val isSpoiler: Boolean = false,
     val createdLabel: String = "Just now",
+    val tag: String? = null,
 )
 
 data class EpisodeComment(
@@ -121,9 +123,17 @@ data class SpotinUiState(
     val rsvpEventIds: Set<String> = emptySet(),
     val reminderIds: Set<String> = emptySet(),
     val watchedEpisodes: Map<String, Int> = emptyMap(),
+    val watchStatuses: Map<String, String> = emptyMap(),
     val reviewsByTarget: Map<String, List<CommunityReview>> = emptyMap(),
     val commentsByTarget: Map<String, List<EpisodeComment>> = emptyMap(),
     val statusBanner: String? = null,
+)
+
+val REVIEW_TAGS = listOf(
+    "Must Watch",
+    "Regional Gem",
+    "Rewatch",
+    "Skip",
 )
 
 val INDIA_EVENT_CATEGORIES = listOf(

@@ -30,12 +30,15 @@ import { ReviewsAndComments } from "./ReviewsAndComments";
 import { VerificationBadge } from "./VerificationBadge";
 import { formatLocalCurrency } from "../lib/currency";
 import {
+  cacheLiveEntertainmentItem,
   getEventRsvp,
+  getQuickTitleStatus,
   getReminderIds,
   redeemEventPassCode,
   revokePrivateEventInvite,
   rotatePrivateEventInvite,
   setEventRsvp,
+  setQuickTitleStatus,
   toggleReminderId,
 } from "../lib/data/SpotinDataAdapter";
 import {
@@ -59,6 +62,7 @@ import type {
   LocalEventRow,
   NewsFeedRow,
   PromotionRow,
+  QuickTitleStatus,
   RsvpStatus,
   SocialTargetType,
   SportsFixture,
@@ -220,6 +224,11 @@ export function DetailModal({
   const [passModalOpen, setPassModalOpen] = useState(false);
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [reminderActive, setReminderActive] = useState(false);
+  const [titleStatus, setTitleStatus] = useState<QuickTitleStatus | null>(null);
+  const [liveRating, setLiveRating] = useState<{ average: number | null; count: number }>({
+    average: null,
+    count: 0,
+  });
   const [localInviteCode, setLocalInviteCode] = useState<string | null>(null);
   const [localInviteRevoked, setLocalInviteRevoked] = useState(false);
   const [checkInInput, setCheckInInput] = useState("");
@@ -237,6 +246,8 @@ export function DetailModal({
     if (!item) return;
     const targetId = getTargetId(item);
     setReminderActive(getReminderIds().includes(targetId));
+    setTitleStatus(item.kind === "entertainment" ? getQuickTitleStatus(targetId) : null);
+    setLiveRating({ average: null, count: 0 });
     if (item.kind === "event") {
       setRsvp(getEventRsvp(item.data.$id));
       setLocalInviteCode(item.data.invite_code ?? null);
@@ -480,7 +491,7 @@ export function DetailModal({
           </div>
 
           {/* Visual Header */}
-          <div className="relative h-52 w-full overflow-hidden bg-gradient-to-br from-[#161d2e] via-[#0f1420] to-[#07090f] sm:h-60">
+          <div className="relative h-52 w-full overflow-hidden bg-gradient-to-br from-[#1c1433] via-[#140e24] to-[#0b0714] sm:h-60">
             {showImage && rawImageUrl ? (
               <img
                 src={rawImageUrl}
@@ -507,12 +518,24 @@ export function DetailModal({
               </span>
 
               {item.kind === "entertainment" && typeof item.data.rating === "number" && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/60 px-3 py-1 font-mono text-xs font-medium tabular-nums text-white backdrop-blur-md">
+                <span className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-black/65 px-3 py-1 font-mono text-xs font-medium tabular-nums text-white backdrop-blur-md">
                   <Star
-                    className="h-3.5 w-3.5 fill-[var(--accent)] text-[var(--accent)]"
+                    className="h-3.5 w-3.5 fill-amber-400 text-amber-400"
                     aria-hidden={true}
                   />
                   <span>{formatRating(item.data.rating)} / 10</span>
+                </span>
+              )}
+
+              {liveRating.average !== null && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent-soft)]/50 bg-[var(--surface-elevated)]/90 px-3 py-1 font-mono text-xs font-semibold tabular-nums text-[var(--text)] backdrop-blur-md">
+                  <Star
+                    className="h-3.5 w-3.5 fill-[var(--accent-soft)] text-[var(--accent-soft)]"
+                    aria-hidden={true}
+                  />
+                  <span>
+                    Community {liveRating.average.toFixed(1)}/5 ({liveRating.count})
+                  </span>
                 </span>
               )}
 
@@ -554,7 +577,7 @@ export function DetailModal({
                       ? "border-white/20 bg-black/60 text-slate-300"
                       : eventCountdown.urgent
                         ? "border-rose-400/45 bg-rose-500/25 text-rose-100"
-                        : "border-cyan-400/40 bg-cyan-500/20 text-cyan-100"
+                        : "border-violet-400/45 bg-violet-500/25 text-violet-100"
                   }`}
                 >
                   {eventCountdown.label}
@@ -583,6 +606,11 @@ export function DetailModal({
                     <Calendar className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
                     <span>{formatShortDate(item.data.release_date)}</span>
                   </span>
+                  {item.data.language && (
+                    <span className="font-semibold text-[var(--accent-soft)]">
+                      {item.data.language}
+                    </span>
+                  )}
                   {item.data.genres && item.data.genres.length > 0 && (
                     <span>{item.data.genres.join(" · ")}</span>
                   )}
@@ -908,11 +936,14 @@ export function DetailModal({
               {item.kind === "entertainment" && onAddToWatchlist && (
                 <button
                   type="button"
-                  onClick={() => onAddToWatchlist(item.data.$id)}
+                  onClick={() => {
+                    cacheLiveEntertainmentItem(item.data);
+                    onAddToWatchlist(item.data.$id);
+                  }}
                   disabled={isSaved}
                   className={`inline-flex min-h-[42px] items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-all active:scale-[0.98] whitespace-nowrap shrink-0 ${
                     isSaved
-                      ? "border border-[var(--border)] bg-[var(--surface-elevated)] text-emerald-600 dark:text-emerald-300"
+                      ? "border border-emerald-400/40 bg-emerald-500/15 text-emerald-300"
                       : "spotin-btn-primary"
                   }`}
                 >
@@ -929,6 +960,36 @@ export function DetailModal({
                   )}
                 </button>
               )}
+
+              {item.kind === "entertainment" &&
+                (["watched", "watching", "interested"] as const).map((statusOption) => {
+                  const active = titleStatus === statusOption;
+                  const label =
+                    statusOption === "watched"
+                      ? "Watched"
+                      : statusOption === "watching"
+                        ? "Watching"
+                        : "Interested";
+                  return (
+                    <button
+                      key={statusOption}
+                      type="button"
+                      onClick={() => {
+                        cacheLiveEntertainmentItem(item.data);
+                        const next = active ? null : statusOption;
+                        setQuickTitleStatus(item.data.$id, next);
+                        setTitleStatus(next);
+                        onNotify?.(next ? `Marked as ${label}.` : `${label} cleared.`);
+                      }}
+                      className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
+                        active ? "spotin-chip-active" : "spotin-btn-secondary"
+                      }`}
+                    >
+                      {active && <Check className="h-3.5 w-3.5" aria-hidden={true} />}
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
 
               {item.kind === "event" && (
                 <>
@@ -972,10 +1033,10 @@ export function DetailModal({
               <button
                 type="button"
                 onClick={() => void handleToggleReminder()}
-                className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                   reminderActive
-                    ? "border-[var(--accent)] bg-[var(--accent)]/12 text-[var(--accent)]"
-                    : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--text)] hover:border-[var(--accent)]/60"
+                    ? "spotin-chip-active"
+                    : "spotin-btn-secondary"
                 }`}
               >
                 {reminderActive ? (
@@ -991,9 +1052,9 @@ export function DetailModal({
                   href={directionsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]/60 whitespace-nowrap shrink-0"
+                  className="spotin-btn-secondary inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold whitespace-nowrap shrink-0"
                 >
-                  <Navigation className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
+                  <Navigation className="h-3.5 w-3.5 text-[var(--accent-soft)]" aria-hidden={true} />
                   <span>Get Directions</span>
                 </a>
               )}
@@ -1003,9 +1064,9 @@ export function DetailModal({
                   href={calendarUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]/60 whitespace-nowrap shrink-0"
+                  className="spotin-btn-secondary inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold whitespace-nowrap shrink-0"
                 >
-                  <CalendarPlus className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
+                  <CalendarPlus className="h-3.5 w-3.5 text-[var(--accent-soft)]" aria-hidden={true} />
                   <span>Add to Google Calendar</span>
                 </a>
               )}
@@ -1043,7 +1104,7 @@ export function DetailModal({
                   href={externalUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-4 py-2 text-xs font-semibold text-[var(--text)] transition-colors hover:border-[var(--accent)]/60 hover:text-[var(--accent)] whitespace-nowrap shrink-0"
+                  className="spotin-btn-secondary inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold whitespace-nowrap shrink-0"
                 >
                   <span>Open on {sourceLabel}</span>
                   <ExternalLink className="h-3.5 w-3.5" aria-hidden={true} />
@@ -1062,6 +1123,12 @@ export function DetailModal({
               currentUserId={currentUserId}
               currentUserName={currentUserName}
               onNotify={onNotify}
+              onBeforePersist={() => {
+                if (item.kind === "entertainment") {
+                  cacheLiveEntertainmentItem(item.data);
+                }
+              }}
+              onRatingChange={(average, count) => setLiveRating({ average, count })}
             />
           </div>
         </div>

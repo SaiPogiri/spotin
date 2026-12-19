@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -167,7 +168,7 @@ fun SportsScreen(
                                     onClick = { selectedTab = 1 },
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = ElectricCyan,
-                                        contentColor = ObsidianBg,
+                                        contentColor = Color.White,
                                     ),
                                     shape = RoundedCornerShape(12.dp),
                                 ) {
@@ -383,7 +384,7 @@ fun SportsScreen(
                                     modifier = Modifier.weight(1f),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = ElectricCyan,
-                                        contentColor = ObsidianBg,
+                                        contentColor = Color.White,
                                     ),
                                     shape = RoundedCornerShape(12.dp),
                                 ) {

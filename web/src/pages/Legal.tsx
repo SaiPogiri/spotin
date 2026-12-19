@@ -236,7 +236,7 @@ export function LegalPage({
                     onOpenCommunities();
                   }
                 }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 py-2 text-xs font-semibold text-[#061018] transition hover:opacity-90 active:scale-[0.98]"
+                className="spotin-btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold"
               >
                 <Flag className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Report / Contact Spotin</span>

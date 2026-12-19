@@ -52,7 +52,7 @@ export function PosterArtwork({
 
   return (
     <div
-      className={`relative flex flex-col justify-between overflow-hidden bg-gradient-to-br from-[var(--surface-elevated)] via-[var(--surface)] to-[#161d2e] p-5 text-[var(--text)] ${aspectClass} ${className}`}
+      className={`relative flex flex-col justify-between overflow-hidden bg-gradient-to-br from-[var(--surface-elevated)] via-[var(--surface)] to-[#1c1433] p-5 text-[var(--text)] ${aspectClass} ${className}`}
     >
       <div
         aria-hidden="true"

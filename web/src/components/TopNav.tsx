@@ -174,9 +174,9 @@ export function TopNav({
               onClick={onOpenSearch}
               aria-label="Search Spotin"
               title="Search (Ctrl+K)"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] transition-colors hover:border-[var(--accent)]/60 active:scale-[0.96] sm:h-10 sm:w-10"
+              className="spotin-icon-btn inline-flex h-11 w-11 items-center justify-center rounded-xl sm:h-10 sm:w-10"
             >
-              <Search className="h-[18px] w-[18px] text-[var(--accent)]" aria-hidden={true} />
+              <Search className="h-[18px] w-[18px]" aria-hidden={true} />
             </button>
 
             <button
@@ -184,14 +184,14 @@ export function TopNav({
               onClick={() => setMenuOpen((prev) => !prev)}
               aria-label={menuOpen ? "Close menu" : "Open menu"}
               aria-expanded={menuOpen}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] transition-colors hover:border-[var(--accent)]/60 active:scale-[0.96] sm:h-10 sm:w-10"
+              className="spotin-icon-btn inline-flex h-11 w-11 items-center justify-center rounded-xl sm:h-10 sm:w-10"
             >
               {menuOpen ? (
                 <X className="h-[18px] w-[18px]" aria-hidden={true} />
               ) : (
                 <span aria-hidden="true" className="flex w-[18px] flex-col gap-[5px]">
                   <span className="h-[2px] w-full rounded-full bg-[var(--text)]" />
-                  <span className="h-[2px] w-full rounded-full bg-[var(--accent)]" />
+                  <span className="h-[2px] w-full rounded-full bg-[var(--accent-soft)]" />
                 </span>
               )}
             </button>
@@ -236,10 +236,10 @@ export function TopNav({
                           key={tab.id}
                           type="button"
                           onClick={() => handleSelectRoute(tab.id)}
-                          className={`flex min-h-[42px] items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
+                          className={`flex min-h-[42px] items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
                             isActive
-                              ? "bg-[var(--accent)]/14 text-[var(--accent)]"
-                              : "text-[var(--text)] hover:bg-[var(--surface-elevated)]"
+                              ? "spotin-chip-active"
+                              : "spotin-chip-inactive"
                           }`}
                         >
                           <Icon className="h-4 w-4 shrink-0" aria-hidden={true} />
@@ -488,8 +488,8 @@ export function TopNav({
               type="button"
               onClick={() => handleSelectRoute(tab.id)}
               aria-current={isActive ? "page" : undefined}
-              className={`relative flex min-h-[54px] flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium transition-all active:scale-[0.96] ${
-                isActive ? "text-[var(--accent)]" : "text-[var(--muted)]"
+              className={`relative flex min-h-[54px] flex-col items-center justify-center gap-1 py-2 text-[11px] font-semibold transition-all active:scale-[0.96] ${
+                isActive ? "text-[var(--accent-soft)]" : "text-[var(--muted)] hover:text-[var(--text)]"
               }`}
             >
               {isActive && (
@@ -508,10 +508,10 @@ export function TopNav({
           type="button"
           onClick={() => handleSelectRoute("calendar")}
           aria-current={activeRoute === "calendar" ? "page" : undefined}
-          className={`relative flex min-h-[54px] flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium transition-all active:scale-[0.96] ${
+          className={`relative flex min-h-[54px] flex-col items-center justify-center gap-1 py-2 text-[11px] font-semibold transition-all active:scale-[0.96] ${
             activeRoute === "calendar"
-              ? "text-[var(--accent)]"
-              : "text-[var(--muted)]"
+              ? "text-[var(--accent-soft)]"
+              : "text-[var(--muted)] hover:text-[var(--text)]"
           }`}
         >
           {activeRoute === "calendar" && (

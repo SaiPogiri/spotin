@@ -29,6 +29,7 @@ export interface EntertainmentItemRow extends Models.Row {
   rating?: number | null;
   genres?: string[] | null;
   synopsis?: string | null;
+  language?: string | null;
   official_url?: string | null;
 }
 
@@ -300,6 +301,10 @@ export type SocialTargetType =
   | "promotion"
   | "post";
 
+export type ReviewTag = "Must Watch" | "Regional Gem" | "Rewatch" | "Skip";
+
+export type QuickTitleStatus = "watched" | "watching" | "interested" | "planned";
+
 export interface UserReview {
   id: string;
   targetType: SocialTargetType;
@@ -308,6 +313,7 @@ export interface UserReview {
   authorName: string;
   rating: number;
   body: string;
+  tag?: ReviewTag | null;
   isSpoiler: boolean;
   helpfulCount: number;
   helpfulByMe?: boolean;

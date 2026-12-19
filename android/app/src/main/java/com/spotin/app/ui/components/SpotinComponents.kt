@@ -1,9 +1,11 @@
 package com.spotin.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +36,8 @@ import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -71,6 +75,7 @@ import com.spotin.app.model.CommunityReview
 import com.spotin.app.model.DetailContent
 import com.spotin.app.model.EntertainmentItem
 import com.spotin.app.model.EpisodeComment
+import com.spotin.app.model.REVIEW_TAGS
 import com.spotin.app.ui.theme.AccentAnimeMagenta
 import com.spotin.app.ui.theme.AccentLiveCoral
 import com.spotin.app.ui.theme.AccentMoviesAmber
@@ -83,6 +88,11 @@ import com.spotin.app.ui.theme.ObsidianSurface
 import com.spotin.app.ui.theme.ObsidianSurfaceElevated
 import com.spotin.app.ui.theme.SpotinAccentBrush
 import com.spotin.app.ui.theme.SpotinBorder
+import com.spotin.app.ui.theme.SpotinChipInactiveBg
+import com.spotin.app.ui.theme.SpotinChipInactiveText
+import com.spotin.app.ui.theme.SpotinSecondaryButtonBg
+import com.spotin.app.ui.theme.SpotinSecondaryButtonBorder
+import com.spotin.app.ui.theme.SpotinSecondaryButtonText
 import com.spotin.app.ui.theme.SpotinSuccess
 import com.spotin.app.ui.theme.SpotinTextMuted
 import com.spotin.app.ui.theme.SpotinTextPrimary
@@ -161,7 +171,7 @@ fun PosterCard(
                     .height(185.dp)
                     .background(
                         Brush.linearGradient(
-                            colors = listOf(Color(0xFF161D2E), Color(0xFF0E3A47), Color(0xFF0F1420))
+                            colors = listOf(Color(0xFF1C1433), Color(0xFF2E1E59), Color(0xFF140E24))
                         )
                     )
             ) {
@@ -186,7 +196,7 @@ fun PosterCard(
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                colors = listOf(Color.Transparent, Color(0xCC07090F)),
+                                colors = listOf(Color.Transparent, Color(0xCC0B0714)),
                                 startY = 120f,
                             )
                         )
@@ -256,6 +266,10 @@ fun PosterCard(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = buildString {
+                        item.language?.takeIf { it.isNotBlank() && !it.equals("Global", ignoreCase = true) }?.let {
+                            append(it)
+                            append(" · ")
+                        }
                         append(Formatting.friendlySourceName(item.source))
                         item.releaseDate?.let {
                             append(" · ")
@@ -321,14 +335,16 @@ fun SpotinDetailBottomSheet(
     isSaved: Boolean,
     isGoing: Boolean,
     isReminded: Boolean,
+    watchStatus: String? = null,
     watchedEpisode: Int,
     reviews: List<CommunityReview>,
     comments: List<EpisodeComment>,
     onToggleSave: (String) -> Unit,
     onToggleRsvp: (String) -> Unit,
     onToggleReminder: (String) -> Unit,
+    onSetWatchStatus: (String, String) -> Unit = { _, _ -> },
     onMarkEpisodeWatched: (String, Int) -> Unit,
-    onAddReview: (String, Int, String) -> Unit,
+    onAddReview: (String, Int, String, String?) -> Unit,
     onAddComment: (String, String, Int?) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -351,8 +367,10 @@ fun SpotinDetailBottomSheet(
             detail.item.type.equals("anime", ignoreCase = true))
 
     var selectedStars by remember(targetId) { mutableIntStateOf(5) }
+    var selectedTag by remember(targetId) { mutableStateOf<String?>(null) }
     var reviewText by remember(targetId) { mutableStateOf("") }
     var commentText by remember(targetId) { mutableStateOf("") }
+    val averageRating = if (reviews.isNotEmpty()) reviews.map { it.rating }.average() else null
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -387,17 +405,22 @@ fun SpotinDetailBottomSheet(
                 OutlinedButton(
                     onClick = { onToggleReminder(targetId) },
                     shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = SpotinSecondaryButtonBg,
+                        contentColor = SpotinSecondaryButtonText,
+                    ),
+                    border = BorderStroke(1.dp, SpotinSecondaryButtonBorder),
                 ) {
                     Icon(
                         imageVector = if (isReminded) Icons.Rounded.NotificationsActive else Icons.Rounded.Notifications,
                         contentDescription = null,
-                        tint = if (isReminded) ElectricCyan else SpotinTextMuted,
+                        tint = if (isReminded) AccentViolet else SpotinSecondaryButtonText,
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = if (isReminded) "Reminded" else "Remind Me",
-                        color = SpotinTextPrimary,
+                        color = SpotinSecondaryButtonText,
                         style = MaterialTheme.typography.labelSmall,
                     )
                 }
@@ -438,16 +461,26 @@ fun SpotinDetailBottomSheet(
                             Text(
                                 text = item.type.replaceFirstChar { it.uppercase() },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = ObsidianBg,
+                                color = Color.White,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             )
+                        }
+                        item.language?.takeIf { it.isNotBlank() && !it.equals("Global", true) }?.let { lang ->
+                            Surface(color = SpotinChipInactiveBg, shape = RoundedCornerShape(50)) {
+                                Text(
+                                    text = lang,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SpotinChipInactiveText,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                )
+                            }
                         }
                         item.rating?.let { score ->
                             Text(
                                 text = "★ ${String.format("%.1f", score)} / 10",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = ElectricCyan,
+                                color = AccentMoviesAmber,
                             )
                         }
                     }
@@ -470,26 +503,61 @@ fun SpotinDetailBottomSheet(
                         Text(item.synopsis, style = MaterialTheme.typography.bodyMedium, color = SpotinTextPrimary.copy(alpha = 0.88f))
                     }
 
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        val statuses = listOf("watched" to "Watched", "watching" to "Watching", "interested" to "Interested")
+                        statuses.forEach { (key, label) ->
+                            val active = watchStatus == key
+                            FilterChip(
+                                selected = active,
+                                onClick = { onSetWatchStatus(item.id, key) },
+                                label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                                shape = RoundedCornerShape(50),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = SpotinChipInactiveBg,
+                                    labelColor = SpotinChipInactiveText,
+                                    selectedContainerColor = ElectricCyan,
+                                    selectedLabelColor = Color.White,
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = active,
+                                    borderColor = SpotinBorder,
+                                    selectedBorderColor = ElectricCyan,
+                                ),
+                            )
+                        }
+                    }
+
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedButton(
                             onClick = { onToggleSave(item.id) },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = SpotinSecondaryButtonBg,
+                                contentColor = SpotinSecondaryButtonText,
+                            ),
+                            border = BorderStroke(1.dp, SpotinSecondaryButtonBorder),
                         ) {
                             Icon(
                                 imageVector = if (isSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                                 contentDescription = null,
-                                tint = ElectricCyan,
+                                tint = AccentViolet,
                                 modifier = Modifier.size(18.dp),
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (isSaved) "Saved" else "Save", color = SpotinTextPrimary)
+                            Text(if (isSaved) "Saved" else "Save", color = SpotinSecondaryButtonText)
                         }
                         if (Formatting.isSafeHttpsUrl(item.officialUrl)) {
                             Button(
                                 onClick = { Formatting.openSafeHttpsUrl(context, item.officialUrl) },
                                 modifier = Modifier.weight(1.3f),
-                                colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
+                                colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = Color.White),
                                 shape = RoundedCornerShape(14.dp),
                             ) {
                                 Text("Official Source", fontWeight = FontWeight.SemiBold)
@@ -518,7 +586,7 @@ fun SpotinDetailBottomSheet(
                         Button(
                             onClick = { Formatting.openSafeHttpsUrl(context, item.sourceUrl) },
                             modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
+                            colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = Color.White),
                             shape = RoundedCornerShape(14.dp),
                         ) {
                             Text("Read on ${item.sourceName}", fontWeight = FontWeight.SemiBold)
@@ -674,7 +742,7 @@ fun SpotinDetailBottomSheet(
                         Button(
                             onClick = { Formatting.openMapsDirections(context, "${item.venueOrBrand}, ${item.city}") },
                             modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
+                            colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = Color.White),
                             shape = RoundedCornerShape(14.dp),
                         ) {
                             Icon(Icons.Rounded.Directions, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -687,16 +755,16 @@ fun SpotinDetailBottomSheet(
                 is DetailContent.SportDetail -> {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (detail.isLive) LivePulseDot()
-                        Text(detail.badge, style = MaterialTheme.typography.labelSmall, color = ElectricCyan, fontWeight = FontWeight.Bold)
+                        Text(detail.badge, style = MaterialTheme.typography.labelSmall, color = AccentViolet, fontWeight = FontWeight.Bold)
                     }
                     Text(detail.title, style = MaterialTheme.typography.headlineSmall, color = SpotinTextPrimary)
-                    Text(detail.subtitle, style = MaterialTheme.typography.titleMedium, color = ElectricCyan)
+                    Text(detail.subtitle, style = MaterialTheme.typography.titleMedium, color = AccentViolet)
                     Text("${detail.venue} · ${detail.sourceName}", style = MaterialTheme.typography.bodySmall, color = SpotinTextMuted)
                     if (Formatting.isSafeHttpsUrl(detail.sourceUrl)) {
                         Button(
                             onClick = { Formatting.openSafeHttpsUrl(context, detail.sourceUrl) },
                             modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
+                            colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = Color.White),
                             shape = RoundedCornerShape(14.dp),
                         ) {
                             Text("Open Match Center", fontWeight = FontWeight.SemiBold)
@@ -735,49 +803,106 @@ fun SpotinDetailBottomSheet(
 
             // Community Ratings & Reviews
             HorizontalDivider(color = SpotinBorder)
-            Text("Ratings & Reviews (${reviews.size})", style = MaterialTheme.typography.titleMedium, color = SpotinTextPrimary)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Ratings & Reviews (${reviews.size})", style = MaterialTheme.typography.titleMedium, color = SpotinTextPrimary)
+                if (averageRating != null) {
+                    Text(
+                        text = "★ ${String.format("%.1f", averageRating)} / 5",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = AccentMoviesAmber,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (star in 1..5) {
                     Icon(
                         imageVector = Icons.Rounded.Star,
                         contentDescription = "$star stars",
-                        tint = if (star <= selectedStars) ElectricCyan else SpotinBorder,
+                        tint = if (star <= selectedStars) AccentMoviesAmber else SpotinBorder,
                         modifier = Modifier
-                            .size(26.dp)
+                            .size(28.dp)
                             .clickable { selectedStars = star },
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                REVIEW_TAGS.forEach { tag ->
+                    val active = selectedTag == tag
+                    FilterChip(
+                        selected = active,
+                        onClick = { selectedTag = if (active) null else tag },
+                        label = { Text(tag, style = MaterialTheme.typography.labelSmall) },
+                        shape = RoundedCornerShape(50),
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = SpotinChipInactiveBg,
+                            labelColor = SpotinChipInactiveText,
+                            selectedContainerColor = ElectricCyan,
+                            selectedLabelColor = Color.White,
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = active,
+                            borderColor = SpotinBorder,
+                            selectedBorderColor = ElectricCyan,
+                        ),
                     )
                 }
             }
             OutlinedTextField(
                 value = reviewText,
                 onValueChange = { reviewText = it },
-                placeholder = { Text("Share your quick take...") },
+                placeholder = { Text("Add an optional review or tap Save Rating...") },
                 modifier = Modifier.fillMaxWidth(),
                 maxLines = 3,
             )
             Button(
                 onClick = {
                     val clean = reviewText.trim()
-                    if (clean.isNotEmpty()) {
-                        onAddReview(targetId, selectedStars, clean)
-                        reviewText = ""
-                    }
+                    onAddReview(targetId, selectedStars, clean, selectedTag)
+                    reviewText = ""
+                    selectedTag = null
                 },
-                enabled = reviewText.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
+                colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = Color.White),
                 shape = RoundedCornerShape(12.dp),
             ) {
-                Text("Post Review", fontWeight = FontWeight.SemiBold)
+                Text(if (reviewText.isBlank()) "Save Rating" else "Post Review", fontWeight = FontWeight.SemiBold)
             }
-            for (review in reviews.take(3)) {
+            for (review in reviews.take(4)) {
                 Surface(
                     color = ObsidianSurfaceElevated,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("${review.authorName} · ★ ${review.rating}/5", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
-                        Text(review.body, style = MaterialTheme.typography.bodySmall, color = SpotinTextPrimary)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("${review.authorName} · ★ ${review.rating}/5", style = MaterialTheme.typography.labelSmall, color = AccentMoviesAmber)
+                            review.tag?.takeIf { it.isNotBlank() }?.let { tag ->
+                                Surface(color = SpotinSecondaryButtonBg, shape = RoundedCornerShape(50)) {
+                                    Text(
+                                        text = tag,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = SpotinSecondaryButtonText,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
+                        }
+                        if (review.body.isNotBlank()) {
+                            Text(review.body, style = MaterialTheme.typography.bodySmall, color = SpotinTextPrimary)
+                        }
                     }
                 }
             }

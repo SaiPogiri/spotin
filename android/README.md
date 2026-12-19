@@ -2,7 +2,7 @@
 
 This directory contains the **native Android** companion app for **Spotin** (`com.spotin.app`) built with **Kotlin + Jetpack Compose + Material 3 + Navigation Compose + Coil + OkHttp** (no WebView wrapper).
 
-It shares the same **Obsidian `#07090F` + Electric Cyan `#22D3EE` / Indigo `#818CF8`** identity and public backend (`spotin_db`, Database ID `6b2560ea0007d621f443`) as the web app, with zero admin keys or hardcoded secrets.
+It shares the same **Dark Violet (`#0B0714` background, `#140E24` cards, `#8B5CF6` primary, `#A78BFA` highlight)** identity and public backend (`spotin_db`, Database ID `6b2560ea0007d621f443`) as the web app, with zero admin keys or hardcoded secrets.
 
 ## App Details
 
@@ -12,7 +12,7 @@ It shares the same **Obsidian `#07090F` + Electric Cyan `#22D3EE` / Indigo `#818
 - **SDK Targets:** `minSdk = 24`, `targetSdk = 35`, `compileSdk = 35`
 - **Bottom Navigation (5 Tabs):**
   1. **Home** — Live & Happening Now strip (real Cricket & Football scores + today's releases + nearby picks), 5s auto-sliding `HorizontalPager` Featured Spotlight, Mood / Vibe Picker, Trending carousel, inclusive **"Hosting an Event or Gathering?"** banner, and Latest Updates.
-  2. **Watch (Entertainment)** — `All`, `Movies`, `Series`, and `Anime` filters with poster grid and native detail bottom sheet (`Official Source` opens safe `https://` links in Chrome Custom Tabs, plus Episode Check-In, **Remind Me**, **Share**, ratings, reviews, and comments).
+  2. **Watch (Entertainment)** — `All`, `Movies`, `Series`, and `Anime` filters plus debounced live keyless search (**AniList**, **Jikan**, **TVmaze**, **iTunes IN**) covering English, Telugu, Tamil, Hindi, Malayalam, Kannada & anime; native detail bottom sheet with `Official Source` links in Chrome Custom Tabs, **Watched / Watching / Interested** status chips, Episode Check-In, **Remind Me**, **Share**, live average rating, rating-only or written reviews with optional tags (*Must Watch*, *Regional Gem*, *Rewatch*, *Skip*), and comments.
   3. **Sports** — **Live & Online** (live/scheduled Cricket & Football) and **Nearby Sports Events** (local tournaments, runs, screenings, RSVP, and `geo:` Maps directions).
   4. **Nearby** — City selector (`All`, `Visakhapatnam`, `Hyderabad`, `Bengaluru`), radius slider, click-only **Use My Location** button with rationale dialog (background GPS strictly off), local currency formatting, verification badges, **Host Event** (`SubmitEventSheet` for Public or Private / Invite-Only gatherings), and **Invite Code** lookup dialog.
   5. **Profile** — Guest Mode notice, **Sign In on Spotin Web** (`/?auth=signin`), local Watchlist, **Terms & Conditions / Privacy Policy / Sources & Acknowledgements** (`LegalScreen.kt`), and app version.

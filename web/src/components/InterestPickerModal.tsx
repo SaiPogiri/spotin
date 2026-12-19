@@ -45,7 +45,7 @@ export function InterestPickerModal({
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400/20 to-violet-500/25 text-cyan-300">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--btn-secondary-border)] bg-[var(--btn-secondary-bg)] text-[var(--accent-soft)]">
               <Sparkles className="h-5 w-5" aria-hidden={true} />
             </span>
             <div>
@@ -78,15 +78,15 @@ export function InterestPickerModal({
                 key={option.id}
                 type="button"
                 onClick={() => toggle(option.id)}
-                className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-xs font-medium transition ${
+                className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition ${
                   active
-                    ? "border-cyan-400/60 bg-cyan-500/15 text-[var(--text)] shadow-sm"
-                    : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] hover:border-[var(--border-strong)] hover:text-[var(--text)]"
+                    ? "spotin-chip-active"
+                    : "spotin-chip-inactive"
                 }`}
               >
                 <span className="truncate">{option.label}</span>
                 {active ? (
-                  <Check className="h-3.5 w-3.5 shrink-0 text-cyan-400" aria-hidden={true} />
+                  <Check className="h-3.5 w-3.5 shrink-0 text-white" aria-hidden={true} />
                 ) : null}
               </button>
             );
@@ -97,14 +97,14 @@ export function InterestPickerModal({
           <button
             type="button"
             onClick={onSkip}
-            className="rounded-xl px-3.5 py-2 text-xs font-medium text-[var(--muted)] hover:text-[var(--text)]"
+            className="spotin-btn-secondary rounded-xl px-4 py-2 text-xs font-semibold"
           >
             Skip for now
           </button>
           <button
             type="button"
             onClick={() => onSave(selected)}
-            className="rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 px-5 py-2 text-xs font-semibold text-[#07090F] shadow-md transition hover:opacity-95"
+            className="spotin-btn-primary rounded-xl px-5 py-2 text-xs font-semibold"
           >
             {selected.length > 0
               ? `Personalize (${selected.length})`
