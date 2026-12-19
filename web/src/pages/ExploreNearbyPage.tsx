@@ -38,13 +38,14 @@ import {
   getPrivateEventByInviteCode,
 } from "../lib/data/SpotinDataAdapter";
 import {
+  type ActiveLocation,
   type Coordinates,
   clearSessionLocation,
   formatDistanceKm,
   haversineDistanceKm,
   loadSessionLocation,
+  requestBrowserLocationAndGeocode,
   resolveItemCoordinates,
-  saveSessionLocation,
 } from "../lib/geo";
 import {
   buildGoogleMapsDirectionsUrl,
@@ -64,6 +65,9 @@ interface ExploreNearbyPageProps {
   isSignedIn: boolean;
   isEventsFallback?: boolean;
   isPromotionsFallback?: boolean;
+  activeLocation?: ActiveLocation | null;
+  onOpenLocationPicker?: () => void;
+  onClearActiveLocation?: () => void;
   onOpenDetail: (item: DetailModalItem) => void;
   onSubmitDiscovery: (
     input: SubmitDiscoveryInput
@@ -71,10 +75,13 @@ interface ExploreNearbyPageProps {
 }
 
 const CITY_PILLS = [
-  { id: "all", label: "All Cities" },
+  { id: "all", label: "All India" },
   { id: "Visakhapatnam", label: "Visakhapatnam" },
   { id: "Hyderabad", label: "Hyderabad" },
   { id: "Bengaluru", label: "Bengaluru" },
+  { id: "Chennai", label: "Chennai" },
+  { id: "Mumbai", label: "Mumbai" },
+  { id: "Vijayawada", label: "Vijayawada" },
 ] as const;
 
 const RADIUS_OPTIONS = [2, 5, 10, 25, 50] as const;
@@ -150,6 +157,9 @@ export function ExploreNearbyPage({
   isSignedIn,
   isEventsFallback = false,
   isPromotionsFallback = false,
+  activeLocation = null,
+  onOpenLocationPicker,
+  onClearActiveLocation,
   onOpenDetail,
   onSubmitDiscovery,
 }: ExploreNearbyPageProps) {
@@ -188,45 +198,34 @@ export function ExploreNearbyPage({
 
   const showPreviewBadge = isEventsFallback || isPromotionsFallback;
 
-  const handleRequestLocation = () => {
-    if (!("geolocation" in navigator)) {
-      setLocationNote(
-        "Browser geolocation is unavailable in this browser. Use manual city selection instead."
-      );
-      return;
-    }
-
+  const handleRequestLocation = async () => {
     setLocating(true);
     setLocationNote(null);
-
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const coords: Coordinates = {
-          lat: position.coords.latitude,
-          lng: position.coords.longitude,
-        };
-        setLocating(false);
-        setUserLocation(coords);
-        saveSessionLocation(coords);
-        setSelectedCity("all");
-        setLocationNote(
-          "Using your location for this session only. It is never saved or tracked in the background."
-        );
-      },
-      () => {
-        setLocating(false);
-        setLocationNote(
-          "Location permission was denied. Stay in manual mode by choosing a city pill or typing an area."
-        );
-      },
-      { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
-    );
+    try {
+      const detected = await requestBrowserLocationAndGeocode();
+      setLocating(false);
+      if (typeof detected.lat === "number" && typeof detected.lng === "number") {
+        setUserLocation({ lat: detected.lat, lng: detected.lng });
+      }
+      setSelectedCity("all");
+      setLocationNote(
+        `Detected location: ${detected.label}. Never tracked in the background.`
+      );
+    } catch (err) {
+      setLocating(false);
+      setLocationNote(
+        err instanceof Error
+          ? err.message
+          : "Location permission was denied. Choose a city or town manually instead."
+      );
+    }
   };
 
   const handleClearLocation = () => {
     setUserLocation(null);
     clearSessionLocation();
-    setLocationNote("Location cleared. Showing manual city discovery mode.");
+    onClearActiveLocation?.();
+    setLocationNote("Location cleared. Showing all India discoveries.");
   };
 
   const visibleItems = useMemo<UnifiedDiscoveryCard[]>(() => {
@@ -295,9 +294,12 @@ export function ExploreNearbyPage({
 
     const seenCardKeys = new Set<string>();
     const merged = [...eventCards, ...promoCards].filter((card) => {
+      const cityQuery = selectedCity.toLowerCase();
       const matchesCity =
         selectedCity === "all" ||
-        card.city.toLowerCase() === selectedCity.toLowerCase();
+        card.city.toLowerCase().includes(cityQuery) ||
+        (card.address ?? "").toLowerCase().includes(cityQuery) ||
+        card.venueOrBrand.toLowerCase().includes(cityQuery);
       const matchesCategory =
         selectedCategory === "all" ||
         card.category.toLowerCase() === selectedCategory.toLowerCase() ||
@@ -437,7 +439,18 @@ export function ExploreNearbyPage({
             />
           </div>
 
-          {userLocation ? (
+          {onOpenLocationPicker ? (
+            <button
+              type="button"
+              onClick={onOpenLocationPicker}
+              className="spotin-btn-secondary inline-flex max-w-[230px] items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold whitespace-nowrap shrink-0"
+            >
+              <MapPin className="h-4 w-4 shrink-0 text-[var(--accent-soft)]" aria-hidden={true} />
+              <span className="truncate">
+                {activeLocation?.label ?? "Location: India"}
+              </span>
+            </button>
+          ) : userLocation ? (
             <button
               type="button"
               onClick={handleClearLocation}
@@ -449,11 +462,11 @@ export function ExploreNearbyPage({
           ) : (
             <button
               type="button"
-              onClick={handleRequestLocation}
+              onClick={() => void handleRequestLocation()}
               disabled={locating}
-              className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-xs font-semibold text-[var(--text)] transition-colors hover:border-[var(--accent)]/60 disabled:opacity-60 whitespace-nowrap shrink-0"
+              className="spotin-btn-secondary inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold disabled:opacity-60 whitespace-nowrap shrink-0"
             >
-              <LocateFixed className="h-4 w-4 text-[var(--accent)]" aria-hidden={true} />
+              <LocateFixed className="h-4 w-4 text-[var(--accent-soft)]" aria-hidden={true} />
               <span>{locating ? "Locating..." : "Use My Location"}</span>
             </button>
           )}
@@ -507,15 +520,23 @@ export function ExploreNearbyPage({
                   type="button"
                   onClick={() => setSelectedCity(pill.id)}
                   className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
-                    active
-                      ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
-                      : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
+                    active ? "spotin-chip-active" : "spotin-chip-inactive"
                   }`}
                 >
                   {pill.label}
                 </button>
               );
             })}
+            {onOpenLocationPicker && (
+              <button
+                type="button"
+                onClick={onOpenLocationPicker}
+                className="spotin-btn-secondary inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0"
+              >
+                <MapPin className="h-3.5 w-3.5 text-[var(--accent-soft)]" aria-hidden={true} />
+                <span>More towns...</span>
+              </button>
+            )}
           </div>
         </div>
 

@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -40,6 +41,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -68,13 +70,16 @@ import com.spotin.app.ui.theme.SpotinTextPrimary
 
 import com.spotin.app.model.NearbyItem
 
-private val Cities = listOf("All", "Visakhapatnam", "Hyderabad", "Bengaluru")
+private val Cities = listOf("All", "Visakhapatnam", "Hyderabad", "Bengaluru", "Chennai", "Mumbai", "Vijayawada")
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NearbyScreen(
     state: SpotinUiState,
     onOpenDetail: (DetailContent) -> Unit,
     onOpenHostEvent: () -> Unit = {},
+    onOpenLocationPicker: () -> Unit = {},
+    onRefresh: () -> Unit = {},
     onLookupInviteCode: (String) -> NearbyItem? = { null },
 ) {
     val context = LocalContext.current
@@ -115,13 +120,23 @@ fun NearbyScreen(
     }
 
     val filtered = remember(state.nearbyItems, selectedCity, radiusKm) {
-        state.nearbyItems.filter { item ->
-            val cityMatch = selectedCity == "All" || item.city.equals(selectedCity, ignoreCase = true)
+        val matches = state.nearbyItems.filter { item ->
+            val cityMatch = selectedCity == "All" ||
+                item.city.contains(selectedCity, ignoreCase = true) ||
+                item.venueOrBrand.contains(selectedCity, ignoreCase = true)
             val distMatch = item.distanceKm <= radiusKm
             cityMatch && distMatch
         }
+        matches
     }
 
+    PullToRefreshBox(
+        isRefreshing = state.isRefreshing,
+        onRefresh = onRefresh,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ObsidianBg),
+    ) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -173,7 +188,7 @@ fun NearbyScreen(
                     }
                 }
                 OutlinedButton(
-                    onClick = { requestUserLocation() },
+                    onClick = onOpenLocationPicker,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 6.dp),
@@ -181,7 +196,13 @@ fun NearbyScreen(
                 ) {
                     Icon(Icons.Rounded.MyLocation, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Use My Location", color = SpotinTextPrimary, fontWeight = FontWeight.Medium)
+                    Text(
+                        text = state.activeLocation?.let {
+                            if (it.isDetected) "Detected: ${it.label}" else "Location: ${it.label}"
+                        } ?: "Use My Location / Pick Any Town (India)",
+                        color = SpotinTextPrimary,
+                        fontWeight = FontWeight.Medium,
+                    )
                 }
                 locationNotice?.let { note ->
                     Text(
@@ -210,7 +231,7 @@ fun NearbyScreen(
                             containerColor = ObsidianSurface,
                             labelColor = SpotinTextMuted,
                             selectedContainerColor = ElectricCyan,
-                            selectedLabelColor = ObsidianBg,
+                            selectedLabelColor = Color.White,
                         ),
                         border = FilterChipDefaults.filterChipBorder(
                             enabled = true,
@@ -355,6 +376,7 @@ fun NearbyScreen(
                 }
             }
         }
+    }
     }
 
     if (showInviteDialog) {

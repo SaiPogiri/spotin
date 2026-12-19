@@ -12,12 +12,35 @@ import { createAuthProvider, type UserRole } from "./auth/AuthProvider";
 import type { AuthUser } from "../types/spotin";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const GUEST_MODE_STORAGE_KEY = "spotin-guest-mode";
+
+function readGuestMode(): boolean {
+  try {
+    return window.localStorage.getItem(GUEST_MODE_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function writeGuestMode(enabled: boolean): void {
+  try {
+    if (enabled) {
+      window.localStorage.setItem(GUEST_MODE_STORAGE_KEY, "true");
+    } else {
+      window.localStorage.removeItem(GUEST_MODE_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 interface AuthContextValue {
   user: AuthUser | null;
+  isGuest: boolean;
   role: UserRole;
   loading: boolean;
   isConfigured: boolean;
+  continueAsGuest: () => void;
   signIn: (email: string, password: string) => Promise<AuthUser>;
   signUp: (name: string, email: string, password: string) => Promise<AuthUser>;
   signOut: () => Promise<void>;
@@ -65,6 +88,7 @@ function toFriendlyAuthError(err: unknown): Error {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const provider = useMemo(() => createAuthProvider(), []);
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [guestPreferred, setGuestPreferred] = useState<boolean>(() => readGuestMode());
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -72,7 +96,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     provider
       .getSession()
       .then((accountUser) => {
-        if (active) setUser(accountUser);
+        if (active) {
+          setUser(accountUser);
+          if (accountUser) {
+            setGuestPreferred(false);
+            writeGuestMode(false);
+          }
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -82,6 +112,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [provider]);
 
+  const continueAsGuest = useCallback(() => {
+    setGuestPreferred(true);
+    writeGuestMode(true);
+    analytics.track("auth_continue_guest");
+  }, []);
+
   const signIn = useCallback(
     async (email: string, password: string) => {
       const cleanEmail = validateEmail(email);
@@ -89,6 +125,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const signedIn = await provider.signIn(cleanEmail, cleanPassword);
         setUser(signedIn);
+        setGuestPreferred(false);
+        writeGuestMode(false);
         analytics.identify(signedIn.$id);
         analytics.track("auth_sign_in");
         return signedIn;
@@ -110,6 +148,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const created = await provider.signUp(cleanName, cleanEmail, cleanPassword);
         setUser(created);
+        setGuestPreferred(false);
+        writeGuestMode(false);
         analytics.identify(created.$id);
         analytics.track("auth_sign_up");
         return created;
@@ -123,18 +163,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     await provider.signOut();
     setUser(null);
+    setGuestPreferred(true);
+    writeGuestMode(true);
     analytics.reset();
   }, [provider]);
 
   const role = useMemo(() => provider.getRole(user), [provider, user]);
+  const isGuest = !user && (guestPreferred || !loading);
 
   return (
     <AuthContext.Provider
       value={{
         user,
+        isGuest,
         role,
         loading,
         isConfigured: provider.isConfigured,
+        continueAsGuest,
         signIn,
         signUp,
         signOut,

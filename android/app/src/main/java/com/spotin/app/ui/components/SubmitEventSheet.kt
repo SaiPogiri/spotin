@@ -92,6 +92,7 @@ fun SubmitEventSheet(
         title: String,
         category: String,
         city: String,
+        state: String?,
         venue: String,
         dateLabel: String,
         organizerType: String,
@@ -113,6 +114,7 @@ fun SubmitEventSheet(
     var category by remember { mutableStateOf(GatheringCategories.first()) }
     var title by remember { mutableStateOf("") }
     var city by remember { mutableStateOf(defaultCity.ifBlank { "Visakhapatnam" }) }
+    var stateName by remember { mutableStateOf("") }
     var venue by remember { mutableStateOf("") }
     var organizerName by remember { mutableStateOf("") }
     var dateLabel by remember { mutableStateOf("") }
@@ -328,7 +330,7 @@ fun SubmitEventSheet(
                                 containerColor = ObsidianSurfaceElevated,
                                 labelColor = SpotinTextMuted,
                                 selectedContainerColor = ElectricCyan,
-                                selectedLabelColor = ObsidianBg,
+                                selectedLabelColor = Color.White,
                             ),
                         )
                     }
@@ -370,24 +372,34 @@ fun SubmitEventSheet(
                     OutlinedTextField(
                         value = city,
                         onValueChange = { city = it },
-                        label = { Text("City *") },
+                        label = { Text("Town / City / Area *") },
+                        placeholder = { Text("Any city, town, or village") },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
                     )
                     OutlinedTextField(
-                        value = dateLabel,
-                        onValueChange = { dateLabel = it },
-                        label = { Text("Date / Time") },
-                        placeholder = { Text("Sun, 7 PM") },
+                        value = stateName,
+                        onValueChange = { stateName = it },
+                        label = { Text("State (optional)") },
+                        placeholder = { Text("Andhra Pradesh...") },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
                     )
                 }
 
                 OutlinedTextField(
+                    value = dateLabel,
+                    onValueChange = { dateLabel = it },
+                    label = { Text("Date / Time") },
+                    placeholder = { Text("Sun, 7 PM") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                )
+
+                OutlinedTextField(
                     value = venue,
                     onValueChange = { venue = it },
-                    label = { Text(if (isPrivate) "Spot / Clubhouse / Terrace *" else "Venue / Ground *") },
+                    label = { Text(if (isPrivate) "Spot / Clubhouse / Landmark *" else "Venue / Ground / Landmark *") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                 )
@@ -426,7 +438,7 @@ fun SubmitEventSheet(
                     Checkbox(
                         checked = isFree,
                         onCheckedChange = { isFree = it },
-                        colors = CheckboxDefaults.colors(checkedColor = ElectricCyan, checkmarkColor = ObsidianBg),
+                        colors = CheckboxDefaults.colors(checkedColor = ElectricCyan, checkmarkColor = Color.White),
                     )
                     Text("Free gathering", style = MaterialTheme.typography.bodySmall, color = SpotinTextPrimary)
                 }
@@ -465,6 +477,7 @@ fun SubmitEventSheet(
                             cleanTitle,
                             category,
                             cleanCity,
+                            stateName.trim().takeIf { it.isNotEmpty() },
                             cleanVenue,
                             dateLabel,
                             organizerType,

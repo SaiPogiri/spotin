@@ -17,6 +17,7 @@ import {
   Newspaper,
   PartyPopper,
   Play,
+  RefreshCw,
   Share2,
   Smile,
   Sparkles,
@@ -37,6 +38,7 @@ import {
   getWatchedEpisode,
   setEventRsvp,
 } from "../lib/data/SpotinDataAdapter";
+import type { ActiveLocation } from "../lib/geo";
 import { fetchSportsFixtures } from "../lib/sportsAdapter";
 import {
   buildGoogleMapsDirectionsUrl,
@@ -70,9 +72,13 @@ interface HomePageProps {
   newsFeed: NewsFeedRow[];
   watchlist: WatchlistRow[];
   loading: boolean;
+  refreshing?: boolean;
+  onRefresh?: () => void;
   fallbackFlags: CatalogFallbackFlags;
   userInterests?: string[];
   followAnimeHub?: boolean;
+  activeLocation?: ActiveLocation | null;
+  onOpenLocationPicker?: () => void;
   onOpenInterestPicker?: () => void;
   onNavigate: (route: SpotinRoute) => void;
   onAddToWatchlist: (itemId: string) => void;
@@ -140,8 +146,12 @@ export function HomePage({
   newsFeed,
   watchlist,
   loading,
+  refreshing = false,
+  onRefresh,
   userInterests = [],
   followAnimeHub = false,
+  activeLocation = null,
+  onOpenLocationPicker,
   onNavigate,
   onAddToWatchlist,
   onOpenSubmitEvent,
@@ -153,6 +163,7 @@ export function HomePage({
   const [progressKey, setProgressKey] = useState(0);
   const [activePill, setActivePill] = useState<CategoryMoodId>("movies");
   const [liveSports, setLiveSports] = useState<SportsFixture[]>([]);
+  const [sportsRefreshing, setSportsRefreshing] = useState(false);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
   const [rsvpMap, setRsvpMap] = useState<Record<string, EventRsvpRecord>>(() => getAllRsvps());
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date>(() => new Date());
@@ -199,6 +210,20 @@ export function HomePage({
     const interval = window.setInterval(updateElapsed, 30000);
     return () => window.clearInterval(interval);
   }, [lastUpdatedAt]);
+
+  const handleManualRefresh = () => {
+    if (refreshing || sportsRefreshing) return;
+    onRefresh?.();
+    setSportsRefreshing(true);
+    void fetchSportsFixtures()
+      .then((res) => {
+        setLiveSports(res.fixtures);
+        setLastUpdatedAt(new Date());
+        setMinutesAgo(0);
+      })
+      .finally(() => setSportsRefreshing(false));
+    onNotify?.("Refreshed latest updates and live scores.");
+  };
 
   // Build 7-12 curated, non-duplicate spotlight slides mixing movies, anime, series, sports, and events.
   const heroSlides = useMemo(() => {
@@ -606,13 +631,32 @@ export function HomePage({
             <div className="flex items-center gap-2.5 shrink-0">
               <button
                 type="button"
-                onClick={() => onNavigate("explore")}
+                onClick={() =>
+                  onOpenLocationPicker ? onOpenLocationPicker() : onNavigate("explore")
+                }
                 title="Pick city or use your location"
-                aria-label="Pick city or use your location"
-                className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text)] transition-colors hover:border-[var(--accent)]/60 whitespace-nowrap"
+                aria-label={`Location: ${activeLocation?.label ?? "India"}. Tap to change`}
+                className={`inline-flex max-w-[180px] items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                  activeLocation?.isDetected
+                    ? "border-[var(--accent)]/60 bg-[var(--accent)]/15 text-[var(--text)]"
+                    : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--accent)]/60"
+                }`}
               >
-                <MapPin className="h-3 w-3 text-[var(--accent-events)]" aria-hidden={true} />
-                <span>India</span>
+                <MapPin className="h-3 w-3 shrink-0 text-[var(--accent-soft)]" aria-hidden={true} />
+                <span className="truncate">{activeLocation?.label ?? "India"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleManualRefresh}
+                disabled={refreshing || sportsRefreshing}
+                aria-label="Refresh latest updates and live scores"
+                title="Refresh latest updates"
+                className="spotin-icon-btn inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] transition-colors hover:border-[var(--accent)]/60 hover:text-[var(--text)] disabled:opacity-60"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${refreshing || sportsRefreshing ? "animate-spin text-[var(--accent-soft)]" : ""}`}
+                  aria-hidden={true}
+                />
               </button>
               <button
                 type="button"

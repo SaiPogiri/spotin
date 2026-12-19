@@ -29,6 +29,7 @@ interface ProfilePageProps {
   onOpenInstall: () => void;
   onOpenInterestPicker?: () => void;
   onOpenLegal?: () => void;
+  onContinueAsGuest?: () => void;
 }
 
 export function ProfilePage({
@@ -41,6 +42,7 @@ export function ProfilePage({
   onOpenInstall,
   onOpenInterestPicker,
   onOpenLegal,
+  onContinueAsGuest,
 }: ProfilePageProps) {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [name, setName] = useState("");
@@ -164,9 +166,14 @@ export function ProfilePage({
             <div className="space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border)] pb-4">
                 <div>
-                  <h2 className="font-display text-xl font-semibold text-[var(--text)]">
-                    {mode === "signin" ? "Sign In" : "Create Account"}
-                  </h2>
+                  <div className="flex items-center gap-2">
+                    <h2 className="font-display text-xl font-semibold text-[var(--text)]">
+                      {mode === "signin" ? "Sign In / Create Account" : "Create Account"}
+                    </h2>
+                    <span className="rounded-md border border-[var(--border)] bg-[var(--accent)]/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--accent-soft)]">
+                      Guest
+                    </span>
+                  </div>
                   <p className="mt-1 text-xs text-[var(--muted)]">
                     Guest Mode active ({watchlistCount} saved on this device).
                   </p>
@@ -288,6 +295,22 @@ export function ProfilePage({
                   </button>
                 </form>
               )}
+
+              <div className="border-t border-[var(--border)] pt-4 space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onContinueAsGuest?.();
+                    setResetNotice("Continuing as Guest — bookmarks & ratings stay saved on this device.");
+                  }}
+                  className="spotin-btn-secondary w-full rounded-xl px-5 py-2.5 text-sm font-semibold active:scale-[0.98]"
+                >
+                  Continue as Guest
+                </button>
+                <p className="text-[11px] text-[var(--muted)]">
+                  Browse regional content, use the location picker, bookmark items, and save ratings locally without an account.
+                </p>
+              </div>
             </div>
           )}
         </section>

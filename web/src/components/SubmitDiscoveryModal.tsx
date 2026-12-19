@@ -16,6 +16,7 @@ import {
   SUPPORTED_LANGUAGES,
 } from "../lib/categories";
 import { resolveLocalCurrency } from "../lib/currency";
+import { ALL_INDIA_CITIES, INDIA_STATES } from "../lib/geo";
 import {
   buildSpotinInviteUrl,
   sanitizeExternalUrl,
@@ -73,11 +74,7 @@ const ORGANIZER_TYPES: ReadonlyArray<OrganizerType> = [
   "Independent Host",
 ];
 
-const QUICK_CITIES: ReadonlyArray<string> = [
-  "Visakhapatnam",
-  "Hyderabad",
-  "Bengaluru",
-];
+const QUICK_CITIES: ReadonlyArray<string> = ALL_INDIA_CITIES;
 
 export function SubmitDiscoveryModal({
   open,
@@ -94,6 +91,7 @@ export function SubmitDiscoveryModal({
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<DiscoveryCategory>(defaultCategory);
   const [city, setCity] = useState(defaultCity || "Visakhapatnam");
+  const [stateName, setStateName] = useState("");
   const [venue, setVenue] = useState("");
   const [organizerName, setOrganizerName] = useState("");
   const [address, setAddress] = useState("");
@@ -251,6 +249,7 @@ export function SubmitDiscoveryModal({
         title: cleanTitle,
         category,
         city: cleanCity,
+        state: stateName.trim() || undefined,
         venue: cleanVenue,
         organizerName: organizerName.trim() || `${organizerType} · ${cleanVenue}`,
         organizerType: isEventLike ? organizerType : undefined,
@@ -285,6 +284,7 @@ export function SubmitDiscoveryModal({
 
       setTitle("");
       setVenue("");
+      setStateName("");
       setOrganizerName("");
       setAddress("");
       setStartDate("");
@@ -612,7 +612,7 @@ export function SubmitDiscoveryModal({
                     htmlFor="disc-city"
                     className="mb-1.5 block text-xs font-semibold text-[var(--text)]"
                   >
-                    City *
+                    Town / City / Area *
                   </label>
                   <input
                     id="disc-city"
@@ -621,7 +621,7 @@ export function SubmitDiscoveryModal({
                     maxLength={120}
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
-                    placeholder="Visakhapatnam, Hyderabad..."
+                    placeholder="Any city, town, or village..."
                     list="spotin-city-options"
                     className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none"
                   />
@@ -630,6 +630,28 @@ export function SubmitDiscoveryModal({
                       <option key={c} value={c} />
                     ))}
                   </datalist>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="disc-state"
+                    className="mb-1.5 block text-xs font-semibold text-[var(--text)]"
+                  >
+                    State (optional)
+                  </label>
+                  <select
+                    id="disc-state"
+                    value={stateName}
+                    onChange={(e) => setStateName(e.target.value)}
+                    className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
+                  >
+                    <option value="">Select state...</option>
+                    {INDIA_STATES.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 

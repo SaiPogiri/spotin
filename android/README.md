@@ -10,12 +10,12 @@ It shares the same **Dark Violet (`#0B0714` background, `#140E24` cards, `#8B5CF
 - **Display Name:** Spotin
 - **Version:** `1.0.0` (`versionCode = 1`)
 - **SDK Targets:** `minSdk = 24`, `targetSdk = 35`, `compileSdk = 35`
-- **Bottom Navigation (5 Tabs):**
-  1. **Home** — Live & Happening Now strip (real Cricket & Football scores + today's releases + nearby picks), 5s auto-sliding `HorizontalPager` Featured Spotlight, Mood / Vibe Picker, Trending carousel, inclusive **"Hosting an Event or Gathering?"** banner, and Latest Updates.
-  2. **Watch (Entertainment)** — `All`, `Movies`, `Series`, and `Anime` filters plus debounced live keyless search (**AniList**, **Jikan**, **TVmaze**, **iTunes IN**) covering English, Telugu, Tamil, Hindi, Malayalam, Kannada & anime; native detail bottom sheet with `Official Source` links in Chrome Custom Tabs, **Watched / Watching / Interested** status chips, Episode Check-In, **Remind Me**, **Share**, live average rating, rating-only or written reviews with optional tags (*Must Watch*, *Regional Gem*, *Rewatch*, *Skip*), and comments.
-  3. **Sports** — **Live & Online** (live/scheduled Cricket & Football) and **Nearby Sports Events** (local tournaments, runs, screenings, RSVP, and `geo:` Maps directions).
-  4. **Nearby** — City selector (`All`, `Visakhapatnam`, `Hyderabad`, `Bengaluru`), radius slider, click-only **Use My Location** button with rationale dialog (background GPS strictly off), local currency formatting, verification badges, **Host Event** (`SubmitEventSheet` for Public or Private / Invite-Only gatherings), and **Invite Code** lookup dialog.
-  5. **Profile** — Guest Mode notice, **Sign In on Spotin Web** (`/?auth=signin`), local Watchlist, **Terms & Conditions / Privacy Policy / Sources & Acknowledgements** (`LegalScreen.kt`), and app version.
+- **Bottom Navigation (5 Tabs) & Instant Freshness:** Quietly auto-refreshes on `Lifecycle.Event.ON_RESUME` (5-minute cooldown) and supports native Material 3 **pull-to-refresh** (`PullToRefreshBox`) on Home, Sports, and Nearby, with immediate UI writes for events, ratings, reviews, bookmarks, and RSVPs.
+  1. **Home** — Live & Happening Now strip (India-first live Cricket & Football scores including bilateral series like **IND vs SL**, today's releases, nearby picks, and clickable **India / Detected Location** chip), 5s auto-sliding `HorizontalPager` Featured Spotlight, Mood / Vibe Picker, Trending carousel, inclusive **"Hosting an Event or Gathering?"** banner, and Latest Updates.
+  2. **Watch (Entertainment)** — `All`, `Movies`, `Series`, and `Anime` filters plus Language/Region synonym chips (`Telugu`, `Tamil`, `Hindi`, `Malayalam`, `Kannada`, `English`), debounced live keyless search (**AniList**, **Jikan**, **TVmaze**, **iTunes IN**), auto live regional suggestions when `< 6` matches, and **"Popular across India"** fallback section; native detail bottom sheet with `Official Source` links in Chrome Custom Tabs, **Watched / Watching / Interested** status chips, Episode Check-In, **Remind Me**, **Share**, live average rating, rating-only or written reviews with optional tags (*Must Watch*, *Regional Gem*, *Rewatch*, *Skip*), and comments.
+  3. **Sports** — **Live & Online** (India-prioritized live/scheduled Cricket & Football + header **Refresh** button & pull-to-refresh) and **Nearby Sports Events** (local tournaments, runs, screenings, RSVP, and `geo:` Maps directions).
+  4. **Nearby** — **`LocationPickerSheet`** (default **India**, user-initiated **Use My Location** with OpenStreetMap Nominatim reverse-geocoding, grouped India presets, free-text city/town/village entry), radius slider, local currency formatting, verification badges, **Host Event** (`SubmitEventSheet` with **`Town / City / Area *`** + optional **`State`** for Public or Private / Invite-Only gatherings), and **Invite Code** lookup dialog.
+  5. **Profile** — Prominent **"Continue as Guest"** button, subtle `"Guest"` indicator, **"Sign In / Create Account"** (`/?auth=signin`), local Watchlist, **Terms & Conditions / Privacy Policy / Sources & Acknowledgements** (`LegalScreen.kt`), and app version.
 
 ## Project Structure
 
@@ -32,14 +32,15 @@ android/
 │   └── src/main/
 │       ├── AndroidManifest.xml
 │       ├── res/
-│       │   ├── drawable/          # #0F1420 background + Cyan→Indigo pin vector
-│       │   ├── mipmap-anydpi-v26/ # Adaptive launcher icons
+│       │   ├── drawable/          # Dark Violet background + pin vector + monochrome icon
+│       │   ├── mipmap-anydpi-v26/ # Adaptive launcher icons (+ Android 13+ monochrome)
 │       │   └── values/            # strings.xml, themes.xml
 │       └── java/com/spotin/app/
 │           ├── MainActivity.kt
 │           ├── config/AppConfig.kt
 │           ├── model/SpotinModels.kt
 │           ├── data/
+│           │   ├── IndiaLocations.kt     # grouped India cities + Nominatim reverse-geocode
 │           │   ├── SpotinRepository.kt   # implements SpotinDataProvider
 │           │   ├── AuthProvider.kt       # swappable auth + roles
 │           │   ├── AnalyticsProvider.kt  # no-op analytics stub
@@ -49,6 +50,7 @@ android/
 │           └── ui/
 │               ├── theme/Theme.kt
 │               ├── components/
+│               │   ├── LocationPickerSheet.kt
 │               │   ├── SpotinAssistantSheet.kt
 │               │   ├── SpotinComponents.kt
 │               │   └── SubmitEventSheet.kt

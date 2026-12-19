@@ -402,3 +402,49 @@ export function expandTransliteratedTokens(query: string): string[] {
   return Array.from(expanded);
 }
 
+const LANGUAGE_SYNONYMS: Record<string, ReadonlyArray<string>> = {
+  en: ["en", "english", "hollywood", "international"],
+  te: ["te", "telugu", "tollywood", "hyderabad", "andhra", "telangana"],
+  ta: ["ta", "tamil", "kollywood", "chennai"],
+  hi: ["hi", "hindi", "bollywood", "mumbai"],
+  ml: ["ml", "malayalam", "mollywood", "kerala", "kochi"],
+  kn: ["kn", "kannada", "sandalwood", "karnataka", "bengaluru"],
+};
+
+export const LANGUAGE_FILTER_OPTIONS: ReadonlyArray<{
+  code: "all" | "en" | "te" | "ta" | "hi" | "ml" | "kn";
+  label: string;
+}> = [
+  { code: "all", label: "All Languages" },
+  { code: "en", label: "English" },
+  { code: "te", label: "Telugu" },
+  { code: "ta", label: "Tamil" },
+  { code: "hi", label: "Hindi" },
+  { code: "ml", label: "Malayalam" },
+  { code: "kn", label: "Kannada" },
+];
+
+/**
+ * Loose, case-insensitive language matcher supporting ISO codes, full names,
+ * and regional industry synonyms (e.g., te / Telugu / Tollywood).
+ */
+export function matchesLanguageFilter(
+  itemLanguage: string | null | undefined,
+  textHint: string,
+  selectedCode: string
+): boolean {
+  const normSel = selectedCode.trim().toLowerCase();
+  if (!normSel || normSel === "all") return true;
+  const aliases = LANGUAGE_SYNONYMS[normSel] ?? [normSel];
+  const langLower = (itemLanguage ?? "").trim().toLowerCase();
+  const hayLower = textHint.trim().toLowerCase();
+  if (langLower) {
+    if (aliases.some((alias) => langLower === alias || langLower.includes(alias))) {
+      return true;
+    }
+  }
+  return aliases.some((alias) => {
+    if (alias.length <= 2) return false;
+    return hayLower.includes(alias);
+  });
+}

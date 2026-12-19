@@ -343,10 +343,10 @@ class SpotinRepository : SpotinDataProvider {
     private fun fetchLiveSportsHighlights(): List<LiveHighlight> {
         val highlights = mutableListOf<LiveHighlight>()
 
-        // Live Cricket scoreboard
+        // Live Cricket scoreboard (India-first, all events per league)
         try {
             val req = Request.Builder()
-                .url("https://site.web.api.espn.com/apis/personalized/v2/scoreboard/header?sport=cricket")
+                .url("https://site.web.api.espn.com/apis/personalized/v2/scoreboard/header?sport=cricket&region=in&lang=en")
                 .build()
             httpClient.newCall(req).execute().use { res ->
                 if (res.isSuccessful) {
@@ -356,47 +356,75 @@ class SpotinRepository : SpotinDataProvider {
                         ?.optJSONObject(0)
                         ?.optJSONArray("leagues")
                         ?: JSONArray()
+                    val scoredCricket = mutableListOf<Pair<Int, LiveHighlight>>()
+                    val seenIds = mutableSetOf<String>()
                     for (i in 0 until leagues.length()) {
-                        if (highlights.size >= 2) break
                         val league = leagues.optJSONObject(i) ?: continue
-                        val ev = league.optJSONArray("events")?.optJSONObject(0) ?: continue
-                        val comps = ev.optJSONArray("competitors") ?: continue
-                        if (comps.length() < 2) continue
-                        val c0 = comps.optJSONObject(0) ?: continue
-                        val c1 = comps.optJSONObject(1) ?: continue
-                        val state = ev.optString("status")
-                        val isLive = state.equals("in", ignoreCase = true)
-                        val title = "${c0.optString("displayName", c0.optString("name"))} vs ${c1.optString("displayName", c1.optString("name"))}"
-                        val score = listOf(c0, c1)
-                            .mapNotNull { c ->
-                                val s = c.optString("score")
-                                if (s.isNotBlank()) "${c.optString("shortDisplayName", c.optString("name"))} $s" else null
-                            }
-                            .joinToString(" · ")
-                            .ifBlank { ev.optString("summary", "Cricket") }
-                        val link = ev.optString("link").takeIf { Formatting.isSafeHttpsUrl(it) }
-                            ?: "https://www.espncricinfo.com/live-cricket-score"
+                        val leagueName = league.optString("shortName").ifBlank { league.optString("name", "Cricket") }
+                        val events = league.optJSONArray("events") ?: continue
+                        for (j in 0 until events.length()) {
+                            val ev = events.optJSONObject(j) ?: continue
+                            val evId = ev.optString("id")
+                            if (evId.isBlank() || !seenIds.add(evId)) continue
+                            val comps = ev.optJSONArray("competitors") ?: continue
+                            if (comps.length() < 2) continue
+                            val c0 = comps.optJSONObject(0) ?: continue
+                            val c1 = comps.optJSONObject(1) ?: continue
+                            val rawState = ev.optJSONObject("fullStatus")?.optJSONObject("type")?.optString("state")
+                                ?.takeIf { it.isNotBlank() } ?: ev.optString("status")
+                            val isLive = rawState.equals("in", ignoreCase = true)
+                            val name0 = c0.optString("displayName", c0.optString("name"))
+                            val name1 = c1.optString("displayName", c1.optString("name"))
+                            val title = "$name0 vs $name1"
+                            val combinedLower = "$leagueName $title".lowercase()
+                            val scoreParts = listOf(c0, c1)
+                                .mapNotNull { c ->
+                                    val s = c.optString("score")
+                                    if (s.isNotBlank()) "${c.optString("shortDisplayName", c.optString("name"))} $s" else null
+                                }
+                                .joinToString(" · ")
+                            val summary = ev.optJSONObject("fullStatus")?.optJSONObject("type")?.optString("shortDetail")
+                                ?.takeIf { it.isNotBlank() } ?: ev.optString("summary", "Cricket")
+                            val score = if (scoreParts.isNotBlank()) "$summary · $scoreParts" else summary
+                            val link = ev.optString("link").takeIf { Formatting.isSafeHttpsUrl(it) }
+                                ?: "https://www.espncricinfo.com/live-cricket-score"
 
-                        highlights.add(
-                            LiveHighlight(
-                                id = "cric_${ev.optString("id")}",
-                                badge = if (isLive) "Live Cricket" else "Cricket",
-                                title = title,
-                                subtitle = score,
-                                isLive = isLive,
-                                detail = DetailContent.SportDetail(
-                                    id = "cric_${ev.optString("id")}",
-                                    badge = if (isLive) "Live Match" else "Cricket",
+                            var priority = if (isLive) 1000 else if (rawState.equals("pre", true)) 300 else 100
+                            val isDomesticIndia = listOf("a women", "vijay hazare", "ranji", "street", "u19", "duleep").any { combinedLower.contains(it) }
+                            if (combinedLower.contains("india") && !isDomesticIndia) priority += 500
+                            else if (combinedLower.contains("india")) priority += 200
+                            if (listOf("sri lanka", "australia", "england", "south africa", "pakistan", "new zealand", "west indies", "icc", "ipl", "wpl").any { combinedLower.contains(it) }) {
+                                priority += 180
+                            }
+                            if (listOf("logan cup", "csa 3-day", "major league 4-day", "silver league", "bhutan", "thailand").any { combinedLower.contains(it) }) {
+                                priority -= 150
+                            }
+
+                            scoredCricket.add(
+                                priority to LiveHighlight(
+                                    id = "cric_$evId",
+                                    badge = if (isLive) "Live Cricket" else "Cricket",
                                     title = title,
                                     subtitle = score,
-                                    venue = ev.optString("location").ifBlank { league.optString("name", "Cricket") },
-                                    sourceName = "ESPNcricinfo",
-                                    sourceUrl = link,
                                     isLive = isLive,
-                                ),
+                                    detail = DetailContent.SportDetail(
+                                        id = "cric_$evId",
+                                        badge = if (isLive) "Live Match" else "Cricket",
+                                        title = title,
+                                        subtitle = score,
+                                        venue = ev.optString("location").ifBlank { leagueName },
+                                        sourceName = "ESPNcricinfo",
+                                        sourceUrl = link,
+                                        isLive = isLive,
+                                    ),
+                                )
                             )
-                        )
+                        }
                     }
+                    scoredCricket
+                        .sortedByDescending { it.first }
+                        .take(4)
+                        .forEach { highlights.add(it.second) }
                 }
             }
         } catch (_: Exception) {
@@ -795,12 +823,39 @@ class SpotinRepository : SpotinDataProvider {
         }
     }
 
+    suspend fun fetchRegionalSuggestions(languageCode: String): List<EntertainmentItem> {
+        val term = when (languageCode.trim().lowercase()) {
+            "te" -> "Telugu movie"
+            "ta" -> "Tamil movie"
+            "hi" -> "Hindi Bollywood"
+            "ml" -> "Malayalam movie"
+            "kn" -> "Kannada movie"
+            else -> return emptyList()
+        }
+        return searchLiveMedia(term).map { item ->
+            if (item.language.isNullOrBlank()) {
+                val langLabel = when (languageCode.trim().lowercase()) {
+                    "te" -> "Telugu"
+                    "ta" -> "Tamil"
+                    "hi" -> "Hindi"
+                    "ml" -> "Malayalam"
+                    "kn" -> "Kannada"
+                    else -> "English"
+                }
+                item.copy(language = langLabel, region = "IN")
+            } else {
+                item.copy(region = item.region ?: "IN")
+            }
+        }
+    }
+
     private val privateEventStore = mutableListOf<NearbyItem>()
 
     fun createEvent(
         title: String,
         category: String,
         city: String,
+        state: String? = null,
         venue: String,
         dateLabel: String,
         organizerType: String,
@@ -813,6 +868,7 @@ class SpotinRepository : SpotinDataProvider {
     ): NearbyItem {
         val cleanTitle = title.trim().take(200)
         val cleanCity = city.trim().ifEmpty { "Visakhapatnam" }
+        val cleanState = state?.trim()?.takeIf { it.isNotEmpty() }
         val cleanVenue = venue.trim().ifEmpty { "Local Venue" }
         val cleanOrg = organizerName.trim().ifEmpty { "$organizerType · $cleanVenue" }
         val inviteCode = if (isPrivate) Formatting.generateInviteCode() else null
@@ -822,6 +878,7 @@ class SpotinRepository : SpotinDataProvider {
             subtitle = "$cleanVenue · $cleanOrg",
             category = category,
             city = cleanCity,
+            state = cleanState,
             venueOrBrand = cleanVenue,
             dateLabel = dateLabel.trim().ifEmpty { "Upcoming" },
             minBill = if (isFree) 0.0 else entryFee.coerceAtLeast(0.0),

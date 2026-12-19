@@ -72,9 +72,18 @@ interface EspnCricketCompetitor {
 interface EspnCricketEvent {
   id?: string;
   name?: string;
+  shortName?: string;
   date?: string;
   status?: string;
   summary?: string;
+  fullStatus?: {
+    type?: {
+      state?: string;
+      shortDetail?: string;
+      detail?: string;
+      description?: string;
+    };
+  };
   link?: string;
   location?: string;
   competitors?: EspnCricketCompetitor[];
@@ -86,10 +95,35 @@ interface EspnCricketLeague {
   events?: EspnCricketEvent[];
 }
 
+function scoreCricketPriority(leagueName: string, homeName: string, awayName: string, status: SportsFixture["status"]): number {
+  const combined = `${leagueName} ${homeName} ${awayName}`.toLowerCase();
+  let score = 0;
+  if (status === "live") score += 1000;
+  else if (status === "scheduled") score += 400;
+  else if (status === "upcoming") score += 200;
+
+  if (/\bindia\b/.test(combined) && !/\b(a|u19|legends|street|vijay hazare|ranji|syed mushtaq|duleep)\b/.test(combined)) {
+    score += 500;
+  } else if (/\bindia\b/.test(combined)) {
+    score += 220;
+  }
+  if (/\b(icc|world cup|champions trophy|ipl|wpl|asia cup|sri lanka|australia|england|south africa|pakistan|new zealand|west indies|bangladesh|afghanistan)\b/.test(combined)) {
+    score += 180;
+  }
+  if (/\b(bbl|big bash|psl|cpl|sa20|ilt20|vijay hazare|ranji)\b/.test(combined)) {
+    score += 80;
+  }
+  // Slightly deprioritize minor domestic 3-day/4-day club leagues
+  if (/\b(logan cup|csa 3-day|major league 4-day|silver league|bhutan|thailand)\b/.test(combined)) {
+    score -= 120;
+  }
+  return score;
+}
+
 async function fetchCricketFixtures(): Promise<SportsFixture[]> {
   try {
     const res = await fetch(
-      "https://site.web.api.espn.com/apis/personalized/v2/scoreboard/header?sport=cricket",
+      "https://site.web.api.espn.com/apis/personalized/v2/scoreboard/header?sport=cricket&region=in&lang=en",
       { signal: AbortSignal.timeout(8000) }
     );
     if (!res.ok) return [];
@@ -97,50 +131,65 @@ async function fetchCricketFixtures(): Promise<SportsFixture[]> {
       sports?: Array<{ leagues?: EspnCricketLeague[] }>;
     };
     const leagues = json.sports?.[0]?.leagues ?? [];
-    const fixtures: SportsFixture[] = [];
+    const candidates: Array<{ fixture: SportsFixture; priority: number }> = [];
+    const seenIds = new Set<string>();
 
     for (const league of leagues) {
-      if (fixtures.length >= 10) break;
-      const ev = league.events?.[0];
-      if (!ev?.id || !ev.date) continue;
-      const comps = ev.competitors ?? [];
-      if (comps.length < 2) continue;
+      const leagueLabel = league.shortName || league.name || "Cricket";
+      for (const ev of league.events ?? []) {
+        if (!ev?.id || !ev.date || seenIds.has(ev.id)) continue;
+        const comps = ev.competitors ?? [];
+        if (comps.length < 2) continue;
 
-      const homeComp = comps[0];
-      const awayComp = comps[1];
-      if (!homeComp || !awayComp) continue;
+        const homeComp = comps[0];
+        const awayComp = comps[1];
+        if (!homeComp || !awayComp) continue;
+        seenIds.add(ev.id);
 
-      const homeName =
-        homeComp.displayName || homeComp.name || homeComp.shortDisplayName || "Team A";
-      const awayName =
-        awayComp.displayName || awayComp.name || awayComp.shortDisplayName || "Team B";
-      const scoreParts = comps
-        .slice(0, 2)
-        .filter((c) => c.score && c.score.trim().length > 0)
-        .map((c) => `${c.shortDisplayName || c.name}: ${c.score}`);
-      const status = mapStateToStatus(ev.status, ev.date);
-      const summary = ev.summary?.trim();
-      const scoreLabel =
-        scoreParts.length > 0
-          ? `${summary ? `${summary} · ` : ""}${scoreParts.join("  |  ")}`
-          : summary || undefined;
+        const homeName =
+          homeComp.displayName || homeComp.name || homeComp.shortDisplayName || "Team A";
+        const awayName =
+          awayComp.displayName || awayComp.name || awayComp.shortDisplayName || "Team B";
+        const scoreParts = comps
+          .slice(0, 2)
+          .filter((c) => c.score && c.score.trim().length > 0)
+          .map((c) => `${c.shortDisplayName || c.name}: ${c.score}`);
+        const rawState = ev.fullStatus?.type?.state || ev.status;
+        const status = mapStateToStatus(rawState, ev.date);
+        const summary =
+          ev.fullStatus?.type?.shortDetail?.trim() ||
+          ev.summary?.trim() ||
+          ev.fullStatus?.type?.description?.trim();
+        const scoreLabel =
+          scoreParts.length > 0
+            ? `${summary ? `${summary} · ` : ""}${scoreParts.join("  |  ")}`
+            : summary || undefined;
 
-      fixtures.push({
-        id: `cric_${ev.id}`,
-        sport: "Cricket",
-        competition: league.shortName || league.name || "Cricket",
-        homeTeam: homeName,
-        awayTeam: awayName,
-        status,
-        scoreLabel,
-        startTimeIso: ev.date,
-        venue: ev.location || "Match Venue",
-        sourceName: "ESPNcricinfo",
-        sourceUrl: safeUrl(ev.link, "https://www.espncricinfo.com/live-cricket-score"),
-      });
+        const fixture: SportsFixture = {
+          id: `cric_${ev.id}`,
+          sport: "Cricket",
+          competition: leagueLabel,
+          homeTeam: homeName,
+          awayTeam: awayName,
+          status,
+          scoreLabel,
+          startTimeIso: ev.date,
+          venue: ev.location || "Match Venue",
+          sourceName: "ESPNcricinfo",
+          sourceUrl: safeUrl(ev.link, "https://www.espncricinfo.com/live-cricket-score"),
+        };
+
+        candidates.push({
+          fixture,
+          priority: scoreCricketPriority(leagueLabel, homeName, awayName, status),
+        });
+      }
     }
 
-    return fixtures;
+    return candidates
+      .sort((a, b) => b.priority - a.priority)
+      .slice(0, 18)
+      .map((entry) => entry.fixture);
   } catch {
     return [];
   }
@@ -332,6 +381,26 @@ export async function fetchSportsFixtures(
   const combined = [...cricket, ...epl, ...laliga, ...ucl, ...f1].sort((a, b) => {
     const prioDiff = STATUS_PRIORITY[a.status] - STATUS_PRIORITY[b.status];
     if (prioDiff !== 0) return prioDiff;
+    if (a.status === "live" && b.status === "live") {
+      const rank = (f: SportsFixture) => {
+        const text = `${f.competition} ${f.homeTeam} ${f.awayTeam}`.toLowerCase();
+        if (
+          f.sport === "Cricket" &&
+          /\bindia\b/.test(text) &&
+          !/\b(a|u19|legends|street|vijay hazare|ranji)\b/.test(text)
+        ) {
+          return 0;
+        }
+        if (f.sport === "Cricket" && /\b(sri lanka|australia|england|south africa|pakistan|new zealand|west indies|icc|ipl|wpl)\b/.test(text)) {
+          return 1;
+        }
+        if (f.sport === "Cricket" && /\bindia\b/.test(text)) return 2;
+        if (f.sport === "Football") return 3;
+        return 4;
+      };
+      const rankDiff = rank(a) - rank(b);
+      if (rankDiff !== 0) return rankDiff;
+    }
     const tA = new Date(a.startTimeIso).getTime() || 0;
     const tB = new Date(b.startTimeIso).getTime() || 0;
     // Completed results newest-first; live/scheduled/upcoming soonest-first.

@@ -55,25 +55,49 @@ const RSS_FEEDS = [
   {
     name: "Google News India Entertainment",
     category: "news",
+    language: "English",
+    region: "IN",
     url: "https://news.google.com/rss/headlines/section/topic/ENTERTAINMENT?hl=en-IN&gl=IN&ceid=IN:en",
     limit: 6,
   },
   {
     name: "Google News Telugu Cinema",
-    category: "news",
+    category: "movie",
+    language: "Telugu",
+    region: "IN",
     url: "https://news.google.com/rss/search?q=Telugu+movie+OR+Tollywood+release&hl=en-IN&gl=IN&ceid=IN:en",
     limit: 4,
   },
   {
     name: "Google News Tamil Cinema",
-    category: "news",
+    category: "movie",
+    language: "Tamil",
+    region: "IN",
     url: "https://news.google.com/rss/search?q=Tamil+movie+OR+Kollywood+release&hl=en-IN&gl=IN&ceid=IN:en",
     limit: 4,
   },
   {
     name: "Google News Hindi Cinema",
-    category: "news",
+    category: "movie",
+    language: "Hindi",
+    region: "IN",
     url: "https://news.google.com/rss/search?q=Bollywood+OR+Hindi+movie+release&hl=en-IN&gl=IN&ceid=IN:en",
+    limit: 4,
+  },
+  {
+    name: "Google News Malayalam Cinema",
+    category: "movie",
+    language: "Malayalam",
+    region: "IN",
+    url: "https://news.google.com/rss/search?q=Malayalam+movie+OR+Mollywood+release&hl=en-IN&gl=IN&ceid=IN:en",
+    limit: 4,
+  },
+  {
+    name: "Google News Kannada Cinema",
+    category: "movie",
+    language: "Kannada",
+    region: "IN",
+    url: "https://news.google.com/rss/search?q=Kannada+movie+OR+Sandalwood+release&hl=en-IN&gl=IN&ceid=IN:en",
     limit: 4,
   },
 ];
@@ -1037,6 +1061,8 @@ async function fetchRssFeeds() {
                 image_url: imageUrl,
                 source_url: sourceUrl,
                 published_at: publishedIso,
+                language: feed.language || "English",
+                region: feed.region || "Global",
               },
             });
             added += 1;
@@ -1352,7 +1378,14 @@ async function run() {
         poster_url: article.data.image_url,
         release_date: pubDate,
         rating: null,
-        genres: ["Movies", "Film"],
+        genres: [
+          "Movies",
+          article.data.language && article.data.language !== "English"
+            ? article.data.language
+            : "Film",
+        ],
+        language: article.data.language || "English",
+        region: article.data.region || "IN",
         synopsis: article.data.summary || `Movie coverage from ${article.data.source_name}.`,
         official_url: article.data.source_url,
       },

@@ -216,11 +216,18 @@ export function TopNav({
                         {user ? userInitial : <User className="h-4 w-4" aria-hidden={true} />}
                       </span>
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-[var(--text)]">
-                          {user ? displayName : "Guest Mode"}
-                        </p>
+                        <div className="flex items-center gap-2">
+                          <p className="truncate text-sm font-semibold text-[var(--text)]">
+                            {user ? displayName : "Guest Mode"}
+                          </p>
+                          {!user && (
+                            <span className="shrink-0 rounded-md border border-[var(--border)] bg-[var(--accent)]/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--accent-soft)]">
+                              Guest
+                            </span>
+                          )}
+                        </div>
                         <p className="truncate text-xs text-[var(--muted)]">
-                          {user ? user.email : "Browsing privately on this device"}
+                          {user ? user.email : "Saved locally — sign in anytime to sync"}
                         </p>
                       </div>
                     </div>
@@ -271,7 +278,7 @@ export function TopNav({
                         className="spotin-btn-primary flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold"
                       >
                         <User className="h-4 w-4" aria-hidden={true} />
-                        <span>Sign In / Sign Up</span>
+                        <span>Sign In / Create Account</span>
                       </button>
                     )}
 

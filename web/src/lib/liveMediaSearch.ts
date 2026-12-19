@@ -360,3 +360,82 @@ export async function searchLiveRegionalMedia(
   searchCache.set(cacheKey, deduped);
   return deduped;
 }
+
+const REGIONAL_CACHE_KEY = "spotin-regional-cache-v1";
+const REGIONAL_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+
+const REGIONAL_SEARCH_TERMS: Record<string, { movie: string; series: string }> = {
+  te: { movie: "Telugu movie", series: "Telugu" },
+  ta: { movie: "Tamil movie", series: "Tamil" },
+  hi: { movie: "Hindi Bollywood", series: "Hindi" },
+  ml: { movie: "Malayalam movie", series: "Malayalam" },
+  kn: { movie: "Kannada movie", series: "Kannada" },
+  en: { movie: "popular movie", series: "drama" },
+};
+
+function readRegionalCache(key: string): EntertainmentItemRow[] | null {
+  try {
+    const raw = localStorage.getItem(REGIONAL_CACHE_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<
+      string,
+      { items: EntertainmentItemRow[]; cachedAt: number }
+    >;
+    const entry = map[key];
+    if (!entry || !Array.isArray(entry.items)) return null;
+    if (Date.now() - entry.cachedAt > REGIONAL_CACHE_TTL_MS) return null;
+    return entry.items;
+  } catch {
+    return null;
+  }
+}
+
+function writeRegionalCache(key: string, items: EntertainmentItemRow[]): void {
+  try {
+    const raw = localStorage.getItem(REGIONAL_CACHE_KEY);
+    const map = raw
+      ? (JSON.parse(raw) as Record<string, { items: EntertainmentItemRow[]; cachedAt: number }>)
+      : {};
+    map[key] = { items: items.slice(0, 12), cachedAt: Date.now() };
+    localStorage.setItem(REGIONAL_CACHE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+/**
+ * Automatically fetches keyless regional movies, series, and anime when
+ * synced results for a chosen language have fewer than 6 items.
+ */
+export async function fetchRegionalSuggestions(
+  languageCode: string,
+  preferredType: "all" | "movie" | "series" | "anime" = "all"
+): Promise<EntertainmentItemRow[]> {
+  const norm = languageCode.trim().toLowerCase();
+  if (!norm || norm === "all") return [];
+
+  const cacheKey = `${norm}::${preferredType}`;
+  const cached = readRegionalCache(cacheKey);
+  if (cached && cached.length > 0) return cached;
+
+  const preset = REGIONAL_SEARCH_TERMS[norm] ?? {
+    movie: `${norm} movie`,
+    series: norm,
+  };
+
+  const results = await searchLiveRegionalMedia(
+    preferredType === "series" ? preset.series : preset.movie,
+    preferredType
+  );
+  const tagged = results.map((item) => ({
+    ...item,
+    language: item.language || (norm === "te" ? "Telugu" : norm === "ta" ? "Tamil" : norm === "hi" ? "Hindi" : norm === "ml" ? "Malayalam" : norm === "kn" ? "Kannada" : "English"),
+    region: norm === "en" ? "Global" : "IN",
+  }));
+
+  if (tagged.length > 0) {
+    writeRegionalCache(cacheKey, tagged);
+  }
+  return tagged;
+}
+

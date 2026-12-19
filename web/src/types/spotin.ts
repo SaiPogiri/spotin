@@ -30,6 +30,7 @@ export interface EntertainmentItemRow extends Models.Row {
   genres?: string[] | null;
   synopsis?: string | null;
   language?: string | null;
+  region?: string | null;
   official_url?: string | null;
 }
 
@@ -130,6 +131,7 @@ export interface LocalEventRow extends Models.Row {
   title: string;
   category: string;
   city: string;
+  state?: string | null;
   venue: string;
   address?: string | null;
   lat?: number | null;
@@ -181,6 +183,7 @@ export interface SubmitDiscoveryInput {
   title: string;
   category: DiscoveryCategory;
   city: string;
+  state?: string;
   venue: string;
   address?: string;
   startDate?: string;
@@ -211,6 +214,8 @@ export interface NewsFeedRow extends Models.Row {
   image_url?: string | null;
   source_url: string;
   published_at: string;
+  language?: string | null;
+  region?: string | null;
 }
 
 export interface CommunityCircle {

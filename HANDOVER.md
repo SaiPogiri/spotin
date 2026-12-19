@@ -18,7 +18,7 @@ This document is the single checklist to **rebrand**, **swap infrastructure**, o
 | **AI Assistant** | `web/src/lib/ai/SpotinAssistantAdapter.ts` + `web/src/worker.ts` | `android/.../data/SpotinAssistantAdapter.kt` | Cloudflare Workers AI (`/api/chat`, `@cf/meta/llama-3.1-8b-instruct`) + local matcher | Set `VITE_AI_PROVIDER` (`workers-ai` \| `openai-compatible` \| `local-only`) and optional `VITE_AI_ENDPOINT`. |
 | **Maps & Borders** | `web/src/components/EventMap.tsx` | `android/.../data/Formatting.kt` (`geo:` / Google Maps intent) | Leaflet + OpenStreetMap + bundled India boundary corrector | Set `VITE_MAP_PROVIDER` and update the tile layer inside `EventMap.tsx`. |
 | **Analytics** | `web/src/lib/analytics/AnalyticsProvider.ts` | `android/.../data/AnalyticsProvider.kt` | Disabled (`NoopAnalyticsProvider`) | Set `VITE_ENABLE_ANALYTICS=true` and plug in PostHog, Plausible, or GA4 in `createAnalyticsProvider()`. |
-| **Feed Sync Job** | `scripts/sync-feeds.mjs` + `.github/workflows/sync-feeds.yml` | N/A (reads shared backend) | 2-hour keyless schedule (`cron: "17 */2 * * *"`) | Update target DB writer in `scripts/sync-feeds.mjs` if moving off Appwrite. |
+| **Feed Sync Job** | `scripts/sync-feeds.mjs` + `.github/workflows/sync-feeds.yml` | N/A (reads shared backend) | 3-hour keyless schedule (`cron: "0 */3 * * *"`) + real-time client focus/pull refresh | Update target DB writer in `scripts/sync-feeds.mjs` if moving off Appwrite. |
 
 ---
 

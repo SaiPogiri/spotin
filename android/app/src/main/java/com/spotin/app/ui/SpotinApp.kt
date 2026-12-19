@@ -19,6 +19,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,7 +29,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -79,8 +83,17 @@ class SpotinViewModel(
     private val _uiState = MutableStateFlow(SpotinUiState(isLoading = true))
     val uiState: StateFlow<SpotinUiState> = _uiState.asStateFlow()
 
+    private var lastRefreshAtMs: Long = 0L
+
     init {
         refresh(initial = true)
+    }
+
+    fun refreshIfStale(cooldownMs: Long = 5L * 60L * 1000L) {
+        val elapsed = System.currentTimeMillis() - lastRefreshAtMs
+        if (elapsed > cooldownMs && !_uiState.value.isRefreshing && !_uiState.value.isLoading) {
+            refresh(initial = false)
+        }
     }
 
     fun refresh(initial: Boolean = false) {
@@ -92,6 +105,7 @@ class SpotinViewModel(
                 )
             }
             val payload = repository.loadCatalog()
+            lastRefreshAtMs = System.currentTimeMillis()
             _uiState.update {
                 it.copy(
                     isLoading = false,
@@ -152,6 +166,22 @@ class SpotinViewModel(
         return repository.searchLiveMedia(query)
     }
 
+    suspend fun fetchRegionalSuggestions(languageCode: String): List<EntertainmentItem> {
+        return repository.fetchRegionalSuggestions(languageCode)
+    }
+
+    fun setActiveLocation(location: com.spotin.app.data.ActiveLocation) {
+        _uiState.update { it.copy(activeLocation = location) }
+    }
+
+    fun clearActiveLocation() {
+        _uiState.update { it.copy(activeLocation = null) }
+    }
+
+    fun continueAsGuest() {
+        _uiState.update { it.copy(isGuest = true, statusBanner = "Continuing as Guest — saved locally on this device.") }
+    }
+
     fun addReview(targetId: String, rating: Int, body: String, tag: String? = null) {
         _uiState.update { current ->
             val existing = current.reviewsByTarget[targetId].orEmpty()
@@ -187,6 +217,7 @@ class SpotinViewModel(
         title: String,
         category: String,
         city: String,
+        state: String? = null,
         venue: String,
         dateLabel: String,
         organizerType: String,
@@ -201,6 +232,7 @@ class SpotinViewModel(
             title = title,
             category = category,
             city = city,
+            state = state,
             venue = venue,
             dateLabel = dateLabel,
             organizerType = organizerType,
@@ -232,10 +264,22 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsState()
     var activeDetail by remember { mutableStateOf<DetailContent?>(null) }
     var showHostSheet by remember { mutableStateOf(false) }
+    var showLocationSheet by remember { mutableStateOf(false) }
     var showAssistant by remember { mutableStateOf(false) }
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshIfStale()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     fun navigateToTab(route: String) {
         navController.navigate(route) {
@@ -306,12 +350,14 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
                             onOpenSports = { navigateToTab(SpotinTab.SPORTS.route) },
                             onOpenCalendar = { navController.navigate("calendar") },
                             onOpenNearby = { navigateToTab(SpotinTab.NEARBY.route) },
+                            onOpenLocationPicker = { showLocationSheet = true },
                         )
                     }
                     composable(SpotinTab.ENTERTAINMENT.route) {
                         EntertainmentScreen(
                             state = state,
                             onSearchLiveMedia = { query -> viewModel.searchLiveMedia(query) },
+                            onFetchRegional = { lang -> viewModel.fetchRegionalSuggestions(lang) },
                             onOpenDetail = { activeDetail = it },
                         )
                     }
@@ -320,6 +366,7 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
                             state = state,
                             onToggleRsvp = { viewModel.toggleRsvp(it) },
                             onOpenDetail = { activeDetail = it },
+                            onRefresh = { viewModel.refresh(initial = false) },
                         )
                     }
                     composable(SpotinTab.NEARBY.route) {
@@ -327,6 +374,8 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
                             state = state,
                             onOpenDetail = { activeDetail = it },
                             onOpenHostEvent = { showHostSheet = true },
+                            onOpenLocationPicker = { showLocationSheet = true },
+                            onRefresh = { viewModel.refresh(initial = false) },
                             onLookupInviteCode = { code -> viewModel.findPrivateEventByInviteCode(code) },
                         )
                     }
@@ -341,6 +390,7 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
                             state = state,
                             onOpenDetail = { activeDetail = it },
                             onOpenLegal = { section -> navController.navigate("legal/$section") },
+                            onContinueAsGuest = { viewModel.continueAsGuest() },
                         )
                     }
                     composable("legal/{section}") { entry ->
@@ -382,13 +432,24 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
         )
     }
 
+    if (showLocationSheet) {
+        com.spotin.app.ui.components.LocationPickerSheet(
+            activeLocation = state.activeLocation,
+            onSelectLocation = { viewModel.setActiveLocation(it) },
+            onClearLocation = { viewModel.clearActiveLocation() },
+            onDismiss = { showLocationSheet = false },
+        )
+    }
+
     if (showHostSheet) {
         SubmitEventSheet(
-            onCreateEvent = { title, category, city, venue, dateLabel, orgType, orgName, isPrivate, isFree, fee, maxGuests, whatToBring ->
+            defaultCity = state.activeLocation?.city ?: "Visakhapatnam",
+            onCreateEvent = { title, category, city, stateName, venue, dateLabel, orgType, orgName, isPrivate, isFree, fee, maxGuests, whatToBring ->
                 viewModel.createEvent(
                     title = title,
                     category = category,
                     city = city,
+                    state = stateName,
                     venue = venue,
                     dateLabel = dateLabel,
                     organizerType = orgType,

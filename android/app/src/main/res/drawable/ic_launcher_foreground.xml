@@ -4,33 +4,66 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Subtle rounded badge frame inside the 66dp adaptive safe zone -->
+    <path
+        android:fillColor="#1A1230"
+        android:strokeWidth="1.25"
+        android:strokeColor="#59A78BFA"
+        android:pathData="M34,24 L74,24 C79.52,24 84,28.48 84,34 L84,74 C84,79.52 79.52,84 74,84 L34,84 C28.48,84 24,79.52 24,74 L24,34 C24,28.48 28.48,24 34,24 Z" />
+
+    <!-- Soft violet halo directly behind the Spotin pin -->
+    <path android:pathData="M54,53m-22,0a22,22 0,1 1,44 0a22,22 0,1 1,-44 0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="54"
+                android:centerY="48"
+                android:gradientRadius="22"
+                android:type="radial">
+                <item
+                    android:color="#558B5CF6"
+                    android:offset="0" />
+                <item
+                    android:color="#008B5CF6"
+                    android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Centered Spotin Pin Mark (scaled neatly inside the badge) -->
     <group
-        android:pivotX="54"
-        android:pivotY="54"
-        android:scaleX="1.15"
-        android:scaleY="1.15"
-        android:translateX="22"
-        android:translateY="21.5">
+        android:translateX="21"
+        android:translateY="20"
+        android:scaleX="1.03"
+        android:scaleY="1.03">
         <path
-            android:pathData="M32,12C23.163,12 16,19.163 16,28c0,10.625 12.14,21.89 14.956,24.336a1.59,1.59 0 0,0 2.088,0C35.86,49.89 48,38.625 48,28c0,-8.837 -7.163,-16 -16,-16Z">
+            android:pathData="M32,11.5C22.887,11.5 15.5,18.887 15.5,28c0,10.95 12.52,22.56 15.42,25.08a1.64,1.64 0 0,0 2.16,0C35.98,50.56 48.5,38.95 48.5,28c0,-9.113 -7.387,-16.5 -16.5,-16.5Z">
             <aapt:attr name="android:fillColor">
                 <gradient
-                    android:endX="48"
-                    android:endY="53"
                     android:startX="16"
                     android:startY="12"
+                    android:endX="48"
+                    android:endY="53"
                     android:type="linear">
                     <item
-                        android:color="#22D3EE"
+                        android:color="#C4B5FD"
                         android:offset="0" />
                     <item
-                        android:color="#818CF8"
+                        android:color="#A78BFA"
+                        android:offset="0.45" />
+                    <item
+                        android:color="#7C3AED"
                         android:offset="1" />
                 </gradient>
             </aapt:attr>
         </path>
+        <!-- Crisp dark violet play-triangle cutout -->
         <path
-            android:fillColor="#0F1420"
-            android:pathData="M27.75,21.85c0,-1.18 1.29,-1.91 2.3,-1.3l9.25,5.6c0.97,0.59 0.97,2.01 0,2.6l-9.25,5.6c-1.01,0.61 -2.3,-0.12 -2.3,-1.3V21.85Z" />
+            android:fillColor="#140E24"
+            android:pathData="M27.6,21.55c0,-1.22 1.33,-1.97 2.38,-1.34l9.55,5.78c1.0,0.61 1.0,2.07 0,2.68l-9.55,5.78c-1.05,0.63 -2.38,-0.12 -2.38,-1.34V21.55Z" />
+        <!-- Tiny sparkle glint at top-right of the pin -->
+        <path
+            android:fillColor="#F5F3FF"
+            android:fillAlpha="0.9"
+            android:pathData="M40.5,18.2 C40.5,19.4 40.9,19.8 42.1,19.8 C40.9,19.8 40.5,20.2 40.5,21.4 C40.5,20.2 40.1,19.8 38.9,19.8 C40.1,19.8 40.5,19.4 40.5,18.2 Z" />
     </group>
 </vector>

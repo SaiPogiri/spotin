@@ -22,10 +22,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Directions
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -37,6 +40,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,11 +67,13 @@ import com.spotin.app.ui.theme.SpotinSuccess
 import com.spotin.app.ui.theme.SpotinTextMuted
 import com.spotin.app.ui.theme.SpotinTextPrimary
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SportsScreen(
     state: SpotinUiState,
     onToggleRsvp: (String) -> Unit,
     onOpenDetail: (DetailContent) -> Unit,
+    onRefresh: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var selectedTab by remember { mutableStateOf(0) }
@@ -91,23 +97,41 @@ fun SportsScreen(
             .fillMaxSize()
             .background(ObsidianBg),
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "Live Matches & Local Play",
-                style = MaterialTheme.typography.labelSmall,
-                color = ElectricCyan,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = "Sports",
-                style = MaterialTheme.typography.headlineMedium,
-                color = SpotinTextPrimary,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "Live Matches & Local Play",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ElectricCyan,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "Sports",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = SpotinTextPrimary,
+                )
+            }
+            IconButton(onClick = onRefresh, enabled = !state.isRefreshing) {
+                if (state.isRefreshing) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        color = ElectricCyan,
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "Refresh live scores",
+                        tint = SpotinTextMuted,
+                    )
+                }
+            }
         }
 
         TabRow(
@@ -135,6 +159,11 @@ fun SportsScreen(
             )
         }
 
+        PullToRefreshBox(
+            isRefreshing = state.isRefreshing,
+            onRefresh = onRefresh,
+            modifier = Modifier.fillMaxSize(),
+        ) {
         if (selectedTab == 0) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -418,6 +447,7 @@ fun SportsScreen(
                     }
                 }
             }
+        }
         }
     }
 }

@@ -52,6 +52,7 @@ fun ProfileScreen(
     state: SpotinUiState,
     onOpenDetail: (DetailContent) -> Unit,
     onOpenLegal: (String) -> Unit,
+    onContinueAsGuest: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val savedItems = state.entertainment.filter { state.savedIds.contains(it.id) }
@@ -89,13 +90,29 @@ fun ProfileScreen(
                     ) {
                         SpotinLogoMark(size = 44.dp)
                         Column {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = "Browsing as Guest",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = SpotinTextPrimary,
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = ElectricCyan.copy(alpha = 0.18f),
+                                ) {
+                                    Text(
+                                        text = "Guest",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ElectricIndigo,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    )
+                                }
+                            }
                             Text(
-                                text = "Browsing as Guest",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = SpotinTextPrimary,
-                            )
-                            Text(
-                                text = "Saved titles stay on this device for now.",
+                                text = "Saved titles, ratings & location stay on this device.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = SpotinTextMuted,
                             )
@@ -103,7 +120,7 @@ fun ProfileScreen(
                     }
 
                     Text(
-                        text = "Sign in on the Spotin web app to keep your watchlist, followed teams, and discussions connected across devices.",
+                        text = "Sign in or create an account anytime to sync your watchlist, followed teams, and discussions across devices.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = SpotinTextMuted,
                     )
@@ -119,7 +136,22 @@ fun ProfileScreen(
                     ) {
                         Icon(Icons.Rounded.PersonOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                         Text(
-                            text = "  Sign In on Spotin Web",
+                            text = "  Sign In / Create Account",
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = onContinueAsGuest,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, SpotinBorder),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = SpotinTextPrimary,
+                        ),
+                    ) {
+                        Text(
+                            text = "Continue as Guest",
                             fontWeight = FontWeight.SemiBold,
                         )
                     }

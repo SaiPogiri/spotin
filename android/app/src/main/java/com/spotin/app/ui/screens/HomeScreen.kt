@@ -26,12 +26,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -39,6 +41,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -88,6 +91,7 @@ private data class SpotlightSlide(
     val detail: DetailContent,
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     state: SpotinUiState,
@@ -97,6 +101,7 @@ fun HomeScreen(
     onOpenSports: () -> Unit,
     onOpenCalendar: () -> Unit,
     onOpenNearby: () -> Unit,
+    onOpenLocationPicker: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val spotlightItems = remember(state.entertainment, state.liveHighlights, state.nearbyItems) {
@@ -161,13 +166,20 @@ fun HomeScreen(
         }
     }
 
-    LazyColumn(
+    PullToRefreshBox(
+        isRefreshing = state.isRefreshing,
+        onRefresh = onRefresh,
         modifier = Modifier
             .fillMaxSize()
             .background(ObsidianBg),
-        contentPadding = PaddingValues(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(ObsidianBg),
+            contentPadding = PaddingValues(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp),
+        ) {
         item {
             Row(
                 modifier = Modifier
@@ -226,15 +238,51 @@ fun HomeScreen(
                                 color = SpotinTextPrimary,
                             )
                         }
-                        Text(
-                            text = "Nearby Events",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = AccentEventsEmerald,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(onClick = onOpenNearby)
-                                .padding(horizontal = 6.dp, vertical = 4.dp),
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = if (state.activeLocation?.isDetected == true) {
+                                    ElectricCyan.copy(alpha = 0.2f)
+                                } else {
+                                    ObsidianSurface
+                                },
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .border(1.dp, SpotinBorder, RoundedCornerShape(50))
+                                    .clickable(onClick = onOpenLocationPicker),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.LocationOn,
+                                        contentDescription = null,
+                                        tint = ElectricIndigo,
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                    Text(
+                                        text = state.activeLocation?.label ?: "India",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = SpotinTextPrimary,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "Nearby",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = AccentEventsEmerald,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(onClick = onOpenNearby)
+                                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                            )
+                        }
                     }
 
                     LazyRow(
@@ -716,6 +764,7 @@ fun HomeScreen(
                     color = SpotinTextMuted.copy(alpha = 0.8f),
                 )
             }
+        }
         }
     }
 }

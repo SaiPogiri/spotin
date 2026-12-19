@@ -13,9 +13,18 @@ import {
 import type { DetailModalItem } from "../components/DetailModal";
 import { PosterArtwork } from "../components/PosterArtwork";
 import { PREVIEW_ENTERTAINMENT } from "../data/curatedPreview";
-import { ANIME_SUB_TAGS, expandTransliteratedTokens, matchesIndiaCategory } from "../lib/categories";
+import {
+  ANIME_SUB_TAGS,
+  LANGUAGE_FILTER_OPTIONS,
+  expandTransliteratedTokens,
+  matchesIndiaCategory,
+  matchesLanguageFilter,
+} from "../lib/categories";
 import { cacheLiveEntertainmentItem } from "../lib/data/SpotinDataAdapter";
-import { searchLiveRegionalMedia } from "../lib/liveMediaSearch";
+import {
+  fetchRegionalSuggestions,
+  searchLiveRegionalMedia,
+} from "../lib/liveMediaSearch";
 import {
   cleanDisplayText,
   formatRating,
@@ -103,10 +112,13 @@ export function EntertainmentPage({
 }: EntertainmentPageProps) {
   const [searchInput, setSearchInput] = useState("");
   const [selectedType, setSelectedType] = useState<string>("all");
+  const [selectedLanguage, setSelectedLanguage] = useState<string>("all");
   const [selectedGenre, setSelectedGenre] = useState<string>("all");
   const [selectedAnimeTag, setSelectedAnimeTag] = useState<string>("all");
   const [liveResults, setLiveResults] = useState<EntertainmentItemRow[]>([]);
+  const [regionalLiveItems, setRegionalLiveItems] = useState<EntertainmentItemRow[]>([]);
   const [searchingLive, setSearchingLive] = useState(false);
+  const [loadingRegional, setLoadingRegional] = useState(false);
   const todayDate = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
   useEffect(() => {
@@ -171,9 +183,9 @@ export function EntertainmentPage({
       .filter((item) => isCleanMediaTitle(item.title));
     const seenTitles = new Set(merged.map((item) => item.title.trim().toLowerCase()));
 
-    // Ensure genuine catalog movie picks always appear without dumping news listicles into Movies.
+    // Ensure genuine catalog & regional movie picks stay available even before sync runs.
     const movieCount = merged.filter((item) => item.type.toLowerCase() === "movie").length;
-    if (movieCount < 4) {
+    if (movieCount < 6) {
       for (const pick of PREVIEW_ENTERTAINMENT) {
         if (pick.type.toLowerCase() !== "movie") continue;
         const key = pick.title.trim().toLowerCase();
@@ -196,7 +208,7 @@ export function EntertainmentPage({
       }
     }
 
-    for (const live of liveResults) {
+    for (const live of [...liveResults, ...regionalLiveItems]) {
       const key = `${live.type.toLowerCase()}::${live.title.trim().toLowerCase()}`;
       if (seenTitles.has(live.title.trim().toLowerCase()) || seenTitles.has(key)) continue;
       seenTitles.add(key);
@@ -204,7 +216,7 @@ export function EntertainmentPage({
     }
 
     return merged;
-  }, [items, newsFeed, liveResults]);
+  }, [items, newsFeed, liveResults, regionalLiveItems]);
 
   const availableGenres = useMemo(() => {
     const genreSet = new Set<string>();
@@ -229,6 +241,11 @@ export function EntertainmentPage({
       const matchesGenre =
         selectedGenre === "all" ||
         Boolean(item.genres?.some((g) => g === selectedGenre));
+      const matchesLang = matchesLanguageFilter(
+        item.language,
+        `${item.title} ${(item.genres ?? []).join(" ")} ${item.synopsis ?? ""} ${item.source}`,
+        selectedLanguage
+      );
       const hay = `${item.title} ${item.language ?? ""} ${(item.genres ?? []).join(" ")} ${item.synopsis ?? ""}`.toLowerCase();
       const matchesQuery =
         !query ||
@@ -236,7 +253,7 @@ export function EntertainmentPage({
           const expanded = expandTransliteratedTokens(term);
           return expanded.some((tok) => hay.includes(tok));
         });
-      return matchesType && matchesGenre && matchesQuery;
+      return matchesType && matchesGenre && matchesLang && matchesQuery;
     });
 
     if (selectedType === "schedules") {
@@ -247,7 +264,55 @@ export function EntertainmentPage({
       });
     }
     return matched;
-  }, [enrichedItems, searchInput, selectedType, selectedGenre, todayDate]);
+  }, [enrichedItems, searchInput, selectedType, selectedGenre, selectedLanguage, todayDate]);
+
+  // Automatically trigger live keyless regional lookup when fewer than 6 matches exist.
+  useEffect(() => {
+    if (selectedLanguage === "all") {
+      setRegionalLiveItems([]);
+      setLoadingRegional(false);
+      return;
+    }
+    const baseCount = items.filter((item) =>
+      matchesLanguageFilter(
+        item.language,
+        `${item.title} ${(item.genres ?? []).join(" ")} ${item.synopsis ?? ""}`,
+        selectedLanguage
+      )
+    ).length;
+    if (baseCount >= 6) return;
+
+    const preferred =
+      selectedType === "movie" || selectedType === "series" || selectedType === "anime"
+        ? selectedType
+        : "all";
+    let cancelled = false;
+    setLoadingRegional(true);
+    fetchRegionalSuggestions(selectedLanguage, preferred)
+      .then((rows) => {
+        if (!cancelled) setRegionalLiveItems(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setRegionalLiveItems([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingRegional(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedLanguage, selectedType, items]);
+
+  const popularAcrossIndia = useMemo(() => {
+    if (filteredItems.length >= 6) return [];
+    const shownIds = new Set(filteredItems.map((i) => i.$id));
+    const pool = [...enrichedItems, ...PREVIEW_ENTERTAINMENT].filter(
+      (item, idx, arr) =>
+        !shownIds.has(item.$id) &&
+        arr.findIndex((other) => other.title.toLowerCase() === item.title.toLowerCase()) === idx
+    );
+    return pool.slice(0, 6);
+  }, [filteredItems, enrichedItems]);
 
   const watchlistByItemId = useMemo(() => {
     const map = new Map<string, WatchlistRow>();
@@ -351,6 +416,34 @@ export function EntertainmentPage({
             ))}
           </select>
         </div>
+      </div>
+
+      {/* Language / Region Filter Row */}
+      <div
+        role="group"
+        aria-label="Filter by language or region"
+        className="flex flex-wrap items-center gap-2"
+      >
+        {LANGUAGE_FILTER_OPTIONS.map((lang) => {
+          const active = selectedLanguage === lang.code;
+          return (
+            <button
+              key={lang.code}
+              type="button"
+              onClick={() => setSelectedLanguage(lang.code)}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all active:scale-[0.98] whitespace-nowrap shrink-0 ${
+                active ? "spotin-chip-active" : "spotin-chip-inactive"
+              }`}
+            >
+              {lang.label}
+            </button>
+          );
+        })}
+        {loadingRegional && (
+          <span className="text-xs font-medium text-[var(--muted)]">
+            Finding regional picks...
+          </span>
+        )}
       </div>
 
       {(selectedType === "all" || selectedType === "anime") && (
@@ -491,8 +584,10 @@ export function EntertainmentPage({
             onClick={() => {
               setSearchInput("");
               setSelectedType("all");
+              setSelectedLanguage("all");
               setSelectedGenre("all");
               setLiveResults([]);
+              setRegionalLiveItems([]);
               onSearchSubmit("");
             }}
             className="spotin-btn-primary mt-6 rounded-xl px-5 py-2.5 text-sm font-semibold active:scale-[0.98]"
@@ -617,6 +712,93 @@ export function EntertainmentPage({
             );
           })}
         </div>
+      )}
+
+      {!loading && popularAcrossIndia.length > 0 && (
+        <section aria-labelledby="popular-india-heading" className="space-y-4 border-t border-[var(--border)] pt-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2
+                id="popular-india-heading"
+                className="font-display text-xl font-bold text-[var(--text)]"
+              >
+                Popular across India
+              </h2>
+              <p className="text-xs text-[var(--muted)]">
+                Trending movies, series, and anime you might enjoy alongside your current filter.
+              </p>
+            </div>
+          </div>
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {popularAcrossIndia.map((item) => {
+              const savedEntry = watchlistByItemId.get(item.$id);
+              const detailTarget: DetailModalItem = { kind: "entertainment", data: item };
+              return (
+                <article
+                  key={`pop_${item.$id}`}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onOpenDetail(detailTarget)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onOpenDetail(detailTarget);
+                    }
+                  }}
+                  className="spotin-card group flex cursor-pointer flex-col justify-between overflow-hidden rounded-2xl shadow-lg hover:-translate-y-1 active:scale-[0.99]"
+                >
+                  <div className="relative">
+                    <PosterArtwork
+                      title={item.title}
+                      type={item.type}
+                      posterUrl={item.poster_url}
+                      releaseDate={item.release_date}
+                      aspect="portrait"
+                    />
+                    {typeof item.rating === "number" && (
+                      <div className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/65 px-2.5 py-1 font-mono text-xs font-medium tabular-nums text-white backdrop-blur-md">
+                        <Star className="h-3 w-3 fill-[var(--accent)] text-[var(--accent)]" aria-hidden={true} />
+                        <span>{formatRating(item.rating)}</span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex flex-1 flex-col justify-between p-5">
+                    <div>
+                      <p className="text-xs text-[var(--muted)] capitalize">
+                        {item.type} · {item.language || friendlySourceName(item.source)}
+                      </p>
+                      <h3 className="mt-1.5 font-display text-lg font-semibold text-[var(--text)]">
+                        {item.title}
+                      </h3>
+                    </div>
+                    <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          cacheLiveEntertainmentItem(item);
+                          onAddToWatchlist(item.$id);
+                        }}
+                        disabled={Boolean(savedEntry)}
+                        className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
+                          savedEntry
+                            ? "border border-emerald-400/40 bg-emerald-500/15 text-emerald-300"
+                            : "spotin-btn-primary"
+                        }`}
+                      >
+                        {savedEntry ? <Check className="h-3.5 w-3.5" aria-hidden={true} /> : <Bookmark className="h-3.5 w-3.5" aria-hidden={true} />}
+                        <span>{savedEntry ? savedEntry.status : "Save"}</span>
+                      </button>
+                      <span className="text-xs font-semibold text-[var(--accent-soft)]">
+                        Rate &amp; View
+                      </span>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
       )}
     </div>
   );

@@ -100,12 +100,17 @@ import com.spotin.app.ui.theme.SpotinWarning
 
 @Composable
 fun SpotinLogoMark(size: Dp = 32.dp) {
+    val shape = RoundedCornerShape(size * 0.28f)
     Box(
         modifier = Modifier
             .size(size)
-            .clip(RoundedCornerShape(size * 0.26f))
-            .background(ObsidianSurface)
-            .border(1.dp, SpotinBorder, RoundedCornerShape(size * 0.26f)),
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(Color(0xFF1C1433), Color(0xFF140E24), Color(0xFF0B0714))
+                )
+            )
+            .border(1.dp, Color(0x66A78BFA), shape),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.size(size * 0.72f)) {
@@ -113,21 +118,32 @@ fun SpotinLogoMark(size: Dp = 32.dp) {
             val h = this.size.height
             val pin = Path().apply {
                 moveTo(w * 0.5f, h * 0.08f)
-                cubicTo(w * 0.26f, h * 0.08f, w * 0.14f, h * 0.26f, w * 0.14f, h * 0.44f)
-                cubicTo(w * 0.14f, h * 0.68f, w * 0.42f, h * 0.88f, w * 0.5f, h * 0.94f)
-                cubicTo(w * 0.58f, h * 0.88f, w * 0.86f, h * 0.68f, w * 0.86f, h * 0.44f)
-                cubicTo(w * 0.86f, h * 0.26f, w * 0.74f, h * 0.08f, w * 0.5f, h * 0.08f)
+                cubicTo(w * 0.25f, h * 0.08f, w * 0.13f, h * 0.25f, w * 0.13f, h * 0.43f)
+                cubicTo(w * 0.13f, h * 0.68f, w * 0.42f, h * 0.89f, w * 0.5f, h * 0.95f)
+                cubicTo(w * 0.58f, h * 0.89f, w * 0.87f, h * 0.68f, w * 0.87f, h * 0.43f)
+                cubicTo(w * 0.87f, h * 0.25f, w * 0.75f, h * 0.08f, w * 0.5f, h * 0.08f)
                 close()
             }
-            drawPath(path = pin, brush = Brush.linearGradient(listOf(ElectricCyan, AccentViolet)))
+            drawPath(
+                path = pin,
+                brush = Brush.linearGradient(
+                    colors = listOf(Color(0xFFC4B5FD), Color(0xFFA78BFA), Color(0xFF7C3AED))
+                )
+            )
 
             val play = Path().apply {
-                moveTo(w * 0.40f, h * 0.30f)
-                lineTo(w * 0.67f, h * 0.44f)
-                lineTo(w * 0.40f, h * 0.58f)
+                moveTo(w * 0.40f, h * 0.29f)
+                lineTo(w * 0.67f, h * 0.43f)
+                lineTo(w * 0.40f, h * 0.57f)
                 close()
             }
-            drawPath(path = play, color = ObsidianSurface)
+            drawPath(path = play, color = Color(0xFF140E24))
+
+            drawCircle(
+                color = Color(0xE6F5F3FF),
+                radius = w * 0.055f,
+                center = androidx.compose.ui.geometry.Offset(w * 0.69f, h * 0.27f),
+            )
         }
     }
 }

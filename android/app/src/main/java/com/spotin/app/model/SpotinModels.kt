@@ -12,6 +12,7 @@ data class EntertainmentItem(
     val synopsis: String = "",
     val officialUrl: String? = null,
     val language: String? = null,
+    val region: String? = null,
 )
 
 data class NewsUpdateItem(
@@ -31,6 +32,7 @@ data class NearbyItem(
     val subtitle: String,
     val category: String,
     val city: String,
+    val state: String? = null,
     val venueOrBrand: String,
     val dateLabel: String,
     val minBill: Double? = null,
@@ -126,6 +128,9 @@ data class SpotinUiState(
     val watchStatuses: Map<String, String> = emptyMap(),
     val reviewsByTarget: Map<String, List<CommunityReview>> = emptyMap(),
     val commentsByTarget: Map<String, List<EpisodeComment>> = emptyMap(),
+    val activeLocation: com.spotin.app.data.ActiveLocation? = null,
+    val isGuest: Boolean = true,
+    val selectedLanguage: String = "all",
     val statusBanner: String? = null,
 )
 

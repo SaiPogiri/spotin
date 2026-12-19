@@ -17,7 +17,7 @@ export function AuthModal({
   onSuccess,
   onOpenLegal,
 }: AuthModalProps) {
-  const { isConfigured, signIn, signUp } = useAuth();
+  const { isConfigured, continueAsGuest, signIn, signUp } = useAuth();
   const [mode, setMode] = useState<"signin" | "signup">(initialMode);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -62,6 +62,12 @@ export function AuthModal({
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleContinueAsGuest = () => {
+    continueAsGuest();
+    onSuccess?.("Continuing as Guest — your bookmarks and ratings stay on this device.");
+    onClose();
   };
 
   return (
@@ -225,7 +231,25 @@ export function AuthModal({
           </form>
         )}
 
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-4 text-[11px] text-[var(--muted)]">
+        <div className="mt-4 space-y-3">
+          <div className="flex items-center gap-3 text-[11px] font-medium text-[var(--muted)]">
+            <span className="h-px flex-1 bg-[var(--border)]" aria-hidden="true" />
+            <span>or</span>
+            <span className="h-px flex-1 bg-[var(--border)]" aria-hidden="true" />
+          </div>
+          <button
+            type="button"
+            onClick={handleContinueAsGuest}
+            className="spotin-btn-secondary w-full rounded-xl px-5 py-2.5 text-sm font-semibold active:scale-[0.98]"
+          >
+            Continue as Guest
+          </button>
+          <p className="text-center text-[11px] leading-relaxed text-[var(--muted)]">
+            No account needed — browse, search regional titles, bookmark, and save ratings locally.
+          </p>
+        </div>
+
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2 border-t border-[var(--border)] pt-4 text-[11px] text-[var(--muted)]">
           <span className="inline-flex items-center gap-1.5">
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" aria-hidden={true} />
             <span>
@@ -244,13 +268,6 @@ export function AuthModal({
               )}
             </span>
           </span>
-          <button
-            type="button"
-            onClick={onClose}
-            className="font-semibold text-[var(--text)] hover:text-[var(--accent)]"
-          >
-            Continue as Guest
-          </button>
         </div>
       </div>
     </div>

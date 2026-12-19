@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -38,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.spotin.app.data.IndiaLocations
 import com.spotin.app.model.DetailContent
 import com.spotin.app.model.EntertainmentItem
 import com.spotin.app.model.SpotinUiState
@@ -59,11 +61,14 @@ private val EntertainmentFilters = listOf("All", "Movies", "Series", "Anime")
 fun EntertainmentScreen(
     state: SpotinUiState,
     onSearchLiveMedia: suspend (String) -> List<EntertainmentItem> = { emptyList() },
+    onFetchRegional: suspend (String) -> List<EntertainmentItem> = { emptyList() },
     onOpenDetail: (DetailContent) -> Unit,
 ) {
     var selectedFilter by remember { mutableStateOf("All") }
+    var selectedLanguage by remember { mutableStateOf("all") }
     var searchQuery by remember { mutableStateOf("") }
     var liveResults by remember { mutableStateOf<List<EntertainmentItem>>(emptyList()) }
+    var regionalResults by remember { mutableStateOf<List<EntertainmentItem>>(emptyList()) }
     var isSearchingLive by remember { mutableStateOf(false) }
 
     LaunchedEffect(searchQuery) {
@@ -83,31 +88,72 @@ fun EntertainmentScreen(
         isSearchingLive = false
     }
 
-    val combined = remember(state.entertainment, liveResults, searchQuery, selectedFilter) {
+    LaunchedEffect(selectedLanguage, state.entertainment.size) {
+        if (selectedLanguage == "all") {
+            regionalResults = emptyList()
+            return@LaunchedEffect
+        }
+        val localCount = state.entertainment.count { item ->
+            IndiaLocations.matchesLanguageFilter(
+                item.language,
+                "${item.title} ${item.genres.joinToString(" ")} ${item.synopsis}",
+                selectedLanguage,
+            )
+        }
+        if (localCount < 6) {
+            isSearchingLive = true
+            regionalResults = try {
+                onFetchRegional(selectedLanguage)
+            } catch (_: Exception) {
+                emptyList()
+            }
+            isSearchingLive = false
+        }
+    }
+
+    val combined = remember(state.entertainment, liveResults, regionalResults, searchQuery, selectedFilter, selectedLanguage) {
         val q = searchQuery.trim().lowercase()
-        val baseList = if (q.length >= 2) {
-            val localMatches = state.entertainment.filter { item ->
+        val mergedPool = buildList {
+            val seen = mutableSetOf<String>()
+            for (item in state.entertainment + regionalResults + liveResults) {
+                val key = "${item.type.lowercase()}::${item.title.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()}"
+                if (seen.add(key)) add(item)
+            }
+        }
+
+        val queryFiltered = if (q.length >= 2) {
+            mergedPool.filter { item ->
                 item.title.lowercase().contains(q) ||
                     item.synopsis.lowercase().contains(q) ||
                     item.genres.any { it.lowercase().contains(q) } ||
                     (item.language?.lowercase()?.contains(q) == true)
             }
-            val seen = mutableSetOf<String>()
-            buildList {
-                for (item in localMatches + liveResults) {
-                    val key = "${item.type.lowercase()}::${item.title.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()}"
-                    if (seen.add(key)) add(item)
-                }
-            }
         } else {
-            state.entertainment
+            mergedPool
+        }
+
+        val langFiltered = queryFiltered.filter { item ->
+            IndiaLocations.matchesLanguageFilter(
+                item.language,
+                "${item.title} ${item.genres.joinToString(" ")} ${item.synopsis}",
+                selectedLanguage,
+            )
         }
 
         when (selectedFilter) {
-            "Movies" -> baseList.filter { it.type.equals("movie", ignoreCase = true) }
-            "Series" -> baseList.filter { it.type.equals("series", ignoreCase = true) }
-            "Anime" -> baseList.filter { it.type.equals("anime", ignoreCase = true) }
-            else -> baseList
+            "Movies" -> langFiltered.filter { it.type.equals("movie", ignoreCase = true) }
+            "Series" -> langFiltered.filter { it.type.equals("series", ignoreCase = true) }
+            "Anime" -> langFiltered.filter { it.type.equals("anime", ignoreCase = true) }
+            else -> langFiltered
+        }
+    }
+
+    val popularAcrossIndia = remember(combined, state.entertainment) {
+        if (combined.size >= 6) {
+            emptyList()
+        } else {
+            val shown = combined.map { it.id }.toSet()
+            state.entertainment.filter { !shown.contains(it.id) }.take(6)
         }
     }
 
@@ -163,10 +209,11 @@ fun EntertainmentScreen(
             )
         }
 
+        // Format filter chips
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 8.dp),
+                .padding(bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -208,7 +255,38 @@ fun EntertainmentScreen(
             }
         }
 
-        if (combined.isEmpty() && !isSearchingLive) {
+        // Language / Region filter chips
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 10.dp),
+        ) {
+            items(IndiaLocations.languageOptions, key = { it.code }) { option ->
+                val active = selectedLanguage == option.code
+                FilterChip(
+                    selected = active,
+                    onClick = { selectedLanguage = option.code },
+                    label = { Text(option.label) },
+                    shape = RoundedCornerShape(50),
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = SpotinChipInactiveBg,
+                        labelColor = SpotinChipInactiveText,
+                        selectedContainerColor = SpotinViolet,
+                        selectedLabelColor = Color.White,
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = active,
+                        borderColor = SpotinBorder,
+                        selectedBorderColor = SpotinViolet,
+                    ),
+                )
+            }
+        }
+
+        if (combined.isEmpty() && popularAcrossIndia.isEmpty() && !isSearchingLive) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -239,6 +317,33 @@ fun EntertainmentScreen(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = { onOpenDetail(DetailContent.TitleDetail(item)) },
                     )
+                }
+
+                if (popularAcrossIndia.isNotEmpty()) {
+                    item(span = { GridItemSpan(2) }) {
+                        Column(
+                            modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = "Popular across India",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = SpotinTextPrimary,
+                            )
+                            Text(
+                                text = "Trending picks to explore alongside your selected filter.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SpotinTextMuted,
+                            )
+                        }
+                    }
+                    items(popularAcrossIndia, key = { "pop_${it.id}" }) { item ->
+                        PosterCard(
+                            item = item,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { onOpenDetail(DetailContent.TitleDetail(item)) },
+                        )
+                    }
                 }
             }
         }

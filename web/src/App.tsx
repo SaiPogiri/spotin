@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, WifiOff } from "lucide-react";
 import { AuthModal } from "./components/AuthModal";
 import { DetailModal, type DetailModalItem } from "./components/DetailModal";
 import { GlobalSearchModal } from "./components/GlobalSearchModal";
 import { InstallAppModal } from "./components/InstallAppModal";
 import { InterestPickerModal } from "./components/InterestPickerModal";
+import { LocationPickerModal } from "./components/LocationPickerModal";
 import { SpotinAssistant } from "./components/SpotinAssistant";
 import { SpotinLogo } from "./components/SpotinLogo";
 import {
@@ -42,6 +43,13 @@ import {
   submitListingReport,
   updateSubmissionQueueStatus,
 } from "./lib/data/SpotinDataAdapter";
+import {
+  type ActiveLocation,
+  clearActiveLocation,
+  clearSessionLocation,
+  loadActiveLocation,
+  saveActiveLocation,
+} from "./lib/geo";
 import { useOnlineStatus } from "./lib/pwa";
 import { applyDefaultSeo, applyItemSeo } from "./lib/seo";
 import { useWatchlist } from "./lib/watchlist";
@@ -163,7 +171,7 @@ function mergeEventsWithLocalSports(incoming: LocalEventRow[]): LocalEventRow[] 
 }
 
 export function App() {
-  const { user, signIn, signUp, signOut } = useAuth();
+  const { user, continueAsGuest, signIn, signUp, signOut } = useAuth();
   const isOnline = useOnlineStatus();
   const watchlistState = useWatchlist(user?.$id ?? null);
 
@@ -193,6 +201,10 @@ export function App() {
     isFollowingAnimeHub()
   );
   const [interestModalOpen, setInterestModalOpen] = useState<boolean>(false);
+  const [locationPickerOpen, setLocationPickerOpen] = useState<boolean>(false);
+  const [activeLocation, setActiveLocation] = useState<ActiveLocation | null>(() =>
+    loadActiveLocation()
+  );
   const [deepLinkHandled, setDeepLinkHandled] = useState(false);
 
   const [entertainment, setEntertainment] = useState<EntertainmentItemRow[]>([]);
@@ -202,6 +214,8 @@ export function App() {
   const [promotions, setPromotions] = useState<PromotionRow[]>([]);
   const [newsFeed, setNewsFeed] = useState<NewsFeedRow[]>([]);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
+  const [refreshingCatalog, setRefreshingCatalog] = useState(false);
+  const lastCatalogFetchRef = useRef<number>(0);
   const [fallbackFlags, setFallbackFlags] = useState<CatalogFallbackFlags>({
     entertainment: false,
     events: false,
@@ -261,6 +275,17 @@ export function App() {
 
   const toggleTheme = useCallback(() => {
     setTheme((current) => (current === "dark" ? "light" : "dark"));
+  }, []);
+
+  const handleSelectActiveLocation = useCallback((loc: ActiveLocation) => {
+    setActiveLocation(loc);
+    saveActiveLocation(loc);
+  }, []);
+
+  const handleClearActiveLocation = useCallback(() => {
+    setActiveLocation(null);
+    clearActiveLocation();
+    clearSessionLocation();
   }, []);
 
   const showToast = useCallback((message: string) => {
@@ -360,23 +385,52 @@ export function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [searchModalOpen, authModalOpen, installModalOpen, submitModalOpen, selectedDetail]);
 
-  const loadCatalog = useCallback(async (searchQuery?: string) => {
-    setLoadingCatalog(true);
-    try {
-      const bundle = await SpotinDataAdapter.fetchCatalog(searchQuery);
-      setEntertainment(bundle.entertainment);
-      setEvents(mergeEventsWithLocalSports(bundle.events));
-      setPromotions(bundle.promotions);
-      setNewsFeed(bundle.newsFeed);
-      setFallbackFlags(bundle.fallbackFlags);
-      setCatalogNotice(bundle.notice ?? null);
-    } finally {
-      setLoadingCatalog(false);
-    }
-  }, []);
+  const loadCatalog = useCallback(
+    async (searchQuery?: string, options?: { silent?: boolean }) => {
+      const silent = Boolean(options?.silent);
+      if (silent) {
+        setRefreshingCatalog(true);
+      } else {
+        setLoadingCatalog(true);
+      }
+      try {
+        const bundle = await SpotinDataAdapter.fetchCatalog(searchQuery);
+        setEntertainment(bundle.entertainment);
+        setEvents(mergeEventsWithLocalSports(bundle.events));
+        setPromotions(bundle.promotions);
+        setNewsFeed(bundle.newsFeed);
+        setFallbackFlags(bundle.fallbackFlags);
+        setCatalogNotice(bundle.notice ?? null);
+        lastCatalogFetchRef.current = Date.now();
+      } finally {
+        if (silent) {
+          setRefreshingCatalog(false);
+        } else {
+          setLoadingCatalog(false);
+        }
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     void loadCatalog();
+  }, [loadCatalog]);
+
+  // Quietly refresh latest synced snapshot on tab/window focus if stale (> 5 min cooldown).
+  useEffect(() => {
+    const COOLDOWN_MS = 5 * 60 * 1000;
+    const maybeRefresh = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - lastCatalogFetchRef.current < COOLDOWN_MS) return;
+      void loadCatalog(undefined, { silent: true });
+    };
+    document.addEventListener("visibilitychange", maybeRefresh);
+    window.addEventListener("focus", maybeRefresh);
+    return () => {
+      document.removeEventListener("visibilitychange", maybeRefresh);
+      window.removeEventListener("focus", maybeRefresh);
+    };
   }, [loadCatalog]);
 
   // Deep-link support for /?invite=<code> private gatherings and /?item=<id> public share links
@@ -842,9 +896,13 @@ export function App() {
             newsFeed={newsFeed}
             watchlist={watchlistState.items}
             loading={loadingCatalog}
+            refreshing={refreshingCatalog}
+            onRefresh={() => void loadCatalog(undefined, { silent: true })}
             fallbackFlags={fallbackFlags}
             userInterests={userInterests}
             followAnimeHub={followAnimeHub}
+            activeLocation={activeLocation}
+            onOpenLocationPicker={() => setLocationPickerOpen(true)}
             onOpenInterestPicker={() => setInterestModalOpen(true)}
             onNavigate={navigate}
             onAddToWatchlist={handleAddToWatchlist}
@@ -878,6 +936,9 @@ export function App() {
             isSignedIn={Boolean(user)}
             isEventsFallback={fallbackFlags.events}
             isPromotionsFallback={fallbackFlags.promotions}
+            activeLocation={activeLocation}
+            onOpenLocationPicker={() => setLocationPickerOpen(true)}
+            onClearActiveLocation={handleClearActiveLocation}
             onOpenDetail={setSelectedDetail}
             onSubmitDiscovery={handleSubmitDiscovery}
           />
@@ -944,6 +1005,10 @@ export function App() {
             onOpenInstall={() => setInstallModalOpen(true)}
             onOpenInterestPicker={() => setInterestModalOpen(true)}
             onOpenLegal={() => navigate("legal")}
+            onContinueAsGuest={() => {
+              continueAsGuest();
+              showToast("Continuing as Guest — saved locally on this device.");
+            }}
           />
         )}
 
@@ -1003,9 +1068,27 @@ export function App() {
         onSkip={handleSkipInterests}
       />
 
+      <LocationPickerModal
+        open={locationPickerOpen}
+        activeLocation={activeLocation}
+        onClose={() => setLocationPickerOpen(false)}
+        onSelectLocation={(loc) => {
+          handleSelectActiveLocation(loc);
+          showToast(
+            loc.isDetected
+              ? `Location detected: ${loc.label}`
+              : `Location set to ${loc.label}`
+          );
+        }}
+        onClearLocation={() => {
+          handleClearActiveLocation();
+          showToast("Location reset to India.");
+        }}
+      />
+
       <SubmitDiscoveryModal
         open={submitModalOpen}
-        defaultCity="Visakhapatnam"
+        defaultCity={activeLocation?.city ?? "Visakhapatnam"}
         defaultCategory={submitDefaultCategory}
         isSignedIn={Boolean(user)}
         onClose={() => setSubmitModalOpen(false)}
