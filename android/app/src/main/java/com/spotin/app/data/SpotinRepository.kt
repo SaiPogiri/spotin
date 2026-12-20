@@ -1,5 +1,6 @@
 package com.spotin.app.data
 
+import android.util.Log
 import com.spotin.app.BuildConfig
 import com.spotin.app.model.DetailContent
 import com.spotin.app.model.EntertainmentItem
@@ -98,6 +99,16 @@ class SpotinRepository : SpotinDataProvider {
 
             val highlights = buildLiveHighlights(liveSports, entertainment, nearby)
 
+            if (BuildConfig.DEBUG) {
+                val movieCount = entertainment.count { it.type.equals("movie", ignoreCase = true) }
+                val seriesCount = entertainment.count { it.type.equals("series", ignoreCase = true) }
+                val animeCount = entertainment.count { it.type.equals("anime", ignoreCase = true) }
+                Log.d(
+                    "SpotinCatalog",
+                    "Ent(${if (remoteEnt.isEmpty()) "fallback" else "appwrite"}): $movieCount movies, $seriesCount series, $animeCount anime | Events(${if (remoteEvents.isEmpty()) "fallback" else "appwrite"}): ${remoteEvents.size} | Promos(${if (remotePromos.isEmpty()) "fallback" else "appwrite"}): ${remotePromos.size} | News(${if (remoteNews.isEmpty()) "fallback" else "appwrite"}): ${news.size} | Sports(live): ${liveSports.size}"
+                )
+            }
+
             CatalogPayload(
                 entertainment = entertainment,
                 newsUpdates = news,
@@ -181,13 +192,21 @@ class SpotinRepository : SpotinDataProvider {
         }.take(8)
     }
 
-    private fun fetchPublicTableRows(tableId: String): JSONArray {
+    private fun fetchPublicTableRows(
+        tableId: String,
+        orderField: String? = null,
+        descending: Boolean = true,
+    ): JSONArray {
         if (!isConfigured) return JSONArray()
-        val limitQuery = URLEncoder.encode("""{"method":"limit","values":[40]}""", "UTF-8")
+        val limitQuery = URLEncoder.encode("""{"method":"limit","values":[100]}""", "UTF-8")
+        val orderQuery = orderField?.let { field ->
+            val method = if (descending) "orderDesc" else "orderAsc"
+            "&queries[]=" + URLEncoder.encode("""{"method":"$method","attribute":"$field"}""", "UTF-8")
+        }.orEmpty()
         val candidateUrls = listOf(
+            "$endpoint/databases/$databaseId/tables/$tableId/rows?queries[]=$limitQuery$orderQuery",
             "$endpoint/databases/$databaseId/tables/$tableId/rows?queries[]=$limitQuery",
-            "$endpoint/databases/$databaseId/tables/$tableId/rows",
-            "$endpoint/databases/$databaseId/collections/$tableId/documents?queries[]=$limitQuery",
+            "$endpoint/databases/$databaseId/collections/$tableId/documents?queries[]=$limitQuery$orderQuery",
         )
 
         for (url in candidateUrls) {
@@ -199,22 +218,29 @@ class SpotinRepository : SpotinDataProvider {
                     .build()
 
                 httpClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) return@use
+                    if (!response.isSuccessful) {
+                        if (BuildConfig.DEBUG) {
+                            Log.w("SpotinCatalog", "HTTP ${response.code} reading $tableId")
+                        }
+                        return@use
+                    }
                     val body = response.body?.string() ?: return@use
                     val root = JSONObject(body)
                     return root.optJSONArray("rows")
                         ?: root.optJSONArray("documents")
                         ?: JSONArray()
                 }
-            } catch (_: Exception) {
-                // Try next path or fall back cleanly.
+            } catch (e: Exception) {
+                if (BuildConfig.DEBUG) {
+                    Log.w("SpotinCatalog", "Error reading $tableId: ${e.message}")
+                }
             }
         }
         return JSONArray()
     }
 
     private fun fetchEntertainmentRows(): List<EntertainmentItem> {
-        val rows = fetchPublicTableRows("entertainment_items")
+        val rows = fetchPublicTableRows("entertainment_items", orderField = "\$createdAt", descending = true)
         val items = mutableListOf<EntertainmentItem>()
         for (i in 0 until rows.length()) {
             val obj = rows.optJSONObject(i) ?: continue
@@ -242,7 +268,7 @@ class SpotinRepository : SpotinDataProvider {
                     title = title,
                     type = obj.optString("type", "series").lowercase(),
                     source = Formatting.friendlySourceName(obj.optString("source")),
-                    posterUrl = obj.optString("poster_url").takeIf { Formatting.isSafeHttpsUrl(it) },
+                    posterUrl = Formatting.resolveImageUrl(obj.optString("poster_url")),
                     releaseDate = obj.optString("release_date").takeIf { it.isNotBlank() && it != "null" },
                     rating = ratingValue,
                     genres = genres,
@@ -255,7 +281,7 @@ class SpotinRepository : SpotinDataProvider {
     }
 
     private fun fetchNewsRows(): List<NewsUpdateItem> {
-        val rows = fetchPublicTableRows("news_feed")
+        val rows = fetchPublicTableRows("news_feed", orderField = "published_at", descending = true)
         val items = mutableListOf<NewsUpdateItem>()
         for (i in 0 until rows.length()) {
             val obj = rows.optJSONObject(i) ?: continue
@@ -272,7 +298,7 @@ class SpotinRepository : SpotinDataProvider {
                     summary = obj.optString("summary").takeIf { it != "null" }.orEmpty(),
                     sourceName = Formatting.friendlySourceName(obj.optString("source_name")),
                     category = obj.optString("category", "news").lowercase(),
-                    imageUrl = obj.optString("image_url").takeIf { Formatting.isSafeHttpsUrl(it) },
+                    imageUrl = Formatting.resolveImageUrl(obj.optString("image_url")),
                     sourceUrl = sourceUrl,
                     publishedAt = obj.optString("published_at"),
                 )
@@ -282,7 +308,7 @@ class SpotinRepository : SpotinDataProvider {
     }
 
     private fun fetchEventRows(): List<NearbyItem> {
-        val rows = fetchPublicTableRows("local_events")
+        val rows = fetchPublicTableRows("local_events", orderField = "start_date", descending = false)
         val items = mutableListOf<NearbyItem>()
         val seenKeys = mutableSetOf<String>()
         for (i in 0 until rows.length()) {

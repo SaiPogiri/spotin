@@ -38,6 +38,7 @@ android/
 │       │   └── values/            # strings.xml, themes.xml
 │       └── java/com/spotin/app/
 │           ├── MainActivity.kt
+│           ├── SpotinApplication.kt    # Coil ImageLoader (User-Agent, timeouts, cache, SpotinImage logs)
 │           ├── config/AppConfig.kt
 │           ├── model/SpotinModels.kt
 │           ├── data/

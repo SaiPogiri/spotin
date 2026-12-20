@@ -298,8 +298,12 @@ export function SubmitDiscoveryModal({
       setSourceUrl("");
       setSocialPostUrl("");
       setLanguage("en");
-    } catch {
-      setError("Could not save event. Please try again.");
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : "Could not publish event. Please try again."
+      );
     } finally {
       setSubmitting(false);
     }
@@ -424,13 +428,12 @@ export function SubmitDiscoveryModal({
                 <CheckCircle2 className="h-8 w-8" aria-hidden={true} />
               </div>
               <h2 className="font-display text-2xl font-bold text-[var(--text)]">
-                Submitted for Review!
+                Event Published Live!
               </h2>
               <p className="mx-auto max-w-md text-sm leading-relaxed text-[var(--muted)]">
-                Thank you for sharing your event with the community. It is now visible in your
-                Review Queue tagged as <strong className="text-[var(--text)]">Community Reported</strong>.
-                Repeat approved organizers earn a{" "}
-                <strong className="text-emerald-600 dark:text-emerald-300">Verified Host</strong> badge.
+                Your event is now live immediately for everyone on Spotin Web &amp; Android, tagged as{" "}
+                <strong className="text-[var(--text)]">Community Submitted</strong>. Other members
+                can RSVP, comment, or report issues.
               </p>
               <div className="pt-2">
                 <button
@@ -1028,10 +1031,10 @@ export function SubmitDiscoveryModal({
                   {isPrivate && <Lock className="h-3.5 w-3.5" aria-hidden={true} />}
                   <span>
                     {submitting
-                      ? "Saving..."
+                      ? "Publishing..."
                       : isPrivate
                         ? "Create Private Invite"
-                        : "Submit for Review"}
+                        : "Publish Event Live"}
                   </span>
                 </button>
               </div>

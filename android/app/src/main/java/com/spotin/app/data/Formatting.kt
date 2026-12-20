@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
+import com.spotin.app.config.AppConfig
 import java.net.URLEncoder
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -83,6 +84,41 @@ object Formatting {
                 }
             }
             builder.build().toString()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Resolves relative /images/ paths against PUBLIC_APP_URL and upgrades http:// image URLs to https://.
+     */
+    fun resolveImageUrl(rawUrl: String?): String? {
+        if (rawUrl.isNullOrBlank()) return null
+        val trimmed = rawUrl.trim()
+        if (trimmed.equals("null", ignoreCase = true)) return null
+        val lower = trimmed.lowercase(Locale.ROOT)
+        if (
+            lower.startsWith("javascript:") ||
+            lower.startsWith("data:") ||
+            lower.startsWith("vbscript:") ||
+            lower.startsWith("file:") ||
+            lower.startsWith("blob:")
+        ) {
+            return null
+        }
+        val candidate = when {
+            trimmed.startsWith("/images/") || trimmed.startsWith("/") ->
+                "${AppConfig.PUBLIC_APP_URL.trimEnd('/')}$trimmed"
+            trimmed.startsWith("//") -> "https:$trimmed"
+            lower.startsWith("http://") -> "https://${trimmed.substring(7)}"
+            else -> trimmed
+        }
+        return try {
+            val uri = Uri.parse(candidate)
+            if (!uri.scheme.equals("https", ignoreCase = true)) return null
+            val host = uri.host?.lowercase(Locale.ROOT) ?: return null
+            if (!host.contains(".")) return null
+            candidate
         } catch (_: Exception) {
             null
         }

@@ -3,6 +3,7 @@ import {
   APPWRITE_CONFIG,
   TABLE_IDS,
   account,
+  createPublicEventOwnerPermissions,
   createWatchlistOwnerPermissions,
   isAppwriteConfigured,
   tablesDB,
@@ -131,16 +132,29 @@ export async function fetchDiscoveryCatalog(searchQuery?: string): Promise<Catal
       useNewsFallback = true;
     }
 
+    const finalEnt = useEntFallback
+      ? PREVIEW_ENTERTAINMENT
+      : (entRes.rows as unknown as EntertainmentItemRow[]);
+    const finalEvents = useEvtFallback
+      ? PREVIEW_EVENTS
+      : (evtRes.rows as unknown as LocalEventRow[]);
+    const finalPromos = usePromoFallback
+      ? PREVIEW_PROMOTIONS
+      : (promoRes.rows as unknown as PromotionRow[]);
+
+    if (import.meta.env.DEV) {
+      const movieCount = finalEnt.filter((r) => r.type.toLowerCase() === "movie").length;
+      const seriesCount = finalEnt.filter((r) => r.type.toLowerCase() === "series").length;
+      const animeCount = finalEnt.filter((r) => r.type.toLowerCase() === "anime").length;
+      console.info(
+        `[SpotinCatalog] Ent(${useEntFallback ? "fallback" : "appwrite"}): ${movieCount} movies, ${seriesCount} series, ${animeCount} anime | Events(${useEvtFallback ? "fallback" : "appwrite"}): ${finalEvents.length} | Promos(${usePromoFallback ? "fallback" : "appwrite"}): ${finalPromos.length} | News(${useNewsFallback ? "fallback" : "appwrite"}): ${newsFeed.length}`
+      );
+    }
+
     return {
-      entertainment: useEntFallback
-        ? PREVIEW_ENTERTAINMENT
-        : (entRes.rows as unknown as EntertainmentItemRow[]),
-      events: useEvtFallback
-        ? PREVIEW_EVENTS
-        : (evtRes.rows as unknown as LocalEventRow[]),
-      promotions: usePromoFallback
-        ? PREVIEW_PROMOTIONS
-        : (promoRes.rows as unknown as PromotionRow[]),
+      entertainment: finalEnt,
+      events: finalEvents,
+      promotions: finalPromos,
       newsFeed,
       sourceMode: "appwrite",
       fallbackFlags: {
@@ -451,20 +465,27 @@ export async function submitDiscoveryItem(
           start_date: startDateIso,
           end_date: endDateIso,
           source_url: cleanSourceUrl,
-          verification_status: "community_reported",
+          verification_status: "community_submitted",
           last_checked_at: nowIso,
         },
+        permissions: createPublicEventOwnerPermissions(userId),
       });
       return {
         kind: "event",
         row: {
           ...(created as unknown as LocalEventRow),
           address: cleanAddress,
+          state: input.state?.trim() || null,
+          created_by: userId,
         },
         savedTo: "appwrite",
       };
-    } catch {
-      // Fall back gracefully to session-local record if table permissions restrict writes.
+    } catch (err) {
+      const detail =
+        err instanceof Error && err.message ? err.message : "Permission denied or network error.";
+      throw new Error(
+        `Could not publish event to the live database (${detail}). Please verify you are signed in and try again.`
+      );
     }
   }
 
@@ -479,15 +500,51 @@ export async function submitDiscoveryItem(
     title: cleanTitle,
     category: input.category,
     city: cleanCity,
+    state: input.state?.trim() || null,
     venue: cleanVenue,
     address: cleanAddress,
     start_date: startDateIso,
     end_date: endDateIso,
     source_url: cleanSourceUrl,
-    verification_status: "community_reported",
+    verification_status: "community_submitted",
     last_checked_at: nowIso,
+    created_by: userId ?? null,
   };
   return { kind: "event", row: localEvent, savedTo: "session-local" };
+}
+
+export async function updatePublicEventRow(
+  userId: string | null,
+  rowId: string,
+  patch: Partial<Pick<LocalEventRow, "title" | "city" | "venue" | "category" | "start_date" | "end_date" | "source_url">>
+): Promise<LocalEventRow> {
+  if (!userId || !isAppwriteConfigured) {
+    throw new Error("Sign in to edit a published event.");
+  }
+  const updated = await tablesDB.updateRow({
+    databaseId: APPWRITE_CONFIG.databaseId,
+    tableId: TABLE_IDS.localEvents,
+    rowId,
+    data: {
+      ...patch,
+      last_checked_at: new Date().toISOString(),
+    },
+  });
+  return updated as unknown as LocalEventRow;
+}
+
+export async function deletePublicEventRow(
+  userId: string | null,
+  rowId: string
+): Promise<void> {
+  if (!userId || !isAppwriteConfigured) {
+    throw new Error("Sign in to delete a published event.");
+  }
+  await tablesDB.deleteRow({
+    databaseId: APPWRITE_CONFIG.databaseId,
+    tableId: TABLE_IDS.localEvents,
+    rowId,
+  });
 }
 
 export async function updateDiscoveryVerification(

@@ -1,5 +1,6 @@
 package com.spotin.app.ui.screens
 
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -359,11 +360,22 @@ fun HomeScreen(
                                 )
                                 .clickable { onOpenDetail(hero.detail) }
                         ) {
-                            if (!hero.imageUrl.isNullOrBlank()) {
+                            val resolvedHeroUrl = remember(hero.imageUrl) {
+                                Formatting.resolveImageUrl(hero.imageUrl)
+                            }
+                            var heroImageFailed by remember(resolvedHeroUrl) { mutableStateOf(false) }
+                            if (resolvedHeroUrl != null && !heroImageFailed) {
                                 AsyncImage(
-                                    model = hero.imageUrl,
+                                    model = resolvedHeroUrl,
                                     contentDescription = hero.title,
                                     contentScale = ContentScale.Crop,
+                                    onError = { error ->
+                                        heroImageFailed = true
+                                        Log.w(
+                                            "SpotinImage",
+                                            "Hero failed: $resolvedHeroUrl (${error.result.throwable.message})"
+                                        )
+                                    },
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             }
@@ -693,11 +705,22 @@ fun HomeScreen(
                             .background(ObsidianSurfaceElevated),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (!update.imageUrl.isNullOrBlank()) {
+                        val resolvedNewsUrl = remember(update.imageUrl) {
+                            Formatting.resolveImageUrl(update.imageUrl)
+                        }
+                        var newsImageFailed by remember(resolvedNewsUrl) { mutableStateOf(false) }
+                        if (resolvedNewsUrl != null && !newsImageFailed) {
                             AsyncImage(
-                                model = update.imageUrl,
+                                model = resolvedNewsUrl,
                                 contentDescription = update.title,
                                 contentScale = ContentScale.Crop,
+                                onError = { error ->
+                                    newsImageFailed = true
+                                    Log.w(
+                                        "SpotinImage",
+                                        "News image failed: $resolvedNewsUrl (${error.result.throwable.message})"
+                                    )
+                                },
                                 modifier = Modifier.fillMaxSize(),
                             )
                         } else {

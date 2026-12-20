@@ -107,6 +107,7 @@ node scripts/sync-feeds.mjs
 ## Documentation
 
 - [`SPOTIN_PRODUCT_AND_BUSINESS_BLUEPRINT.md`](./SPOTIN_PRODUCT_AND_BUSINESS_BLUEPRINT.md) — complete product understanding, honest technical audit, India market potential, monetization, GTM strategy, roadmap, and handover asset report.
+- [`QA_CHECKLIST.md`](./QA_CHECKLIST.md) — end-to-end QA status table, exact root causes + fixes, and two-user verification checklist (including the manual **Set Appwrite Table Permissions** workflow).
 - [`ARCHITECTURE.md`](./ARCHITECTURE.md) — full architecture, security hardening, Worker AI binding, and two-speed 3-hour freshness pipeline.
 - [`HANDOVER.md`](./HANDOVER.md) — white-label swap checklist, env vars/secrets, and ownership transfer guide.
 - [`android/README.md`](./android/README.md) — native Kotlin + Jetpack Compose build and signing guide.

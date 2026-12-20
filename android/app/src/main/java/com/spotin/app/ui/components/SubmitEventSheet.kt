@@ -159,7 +159,7 @@ fun SubmitEventSheet(
                     modifier = Modifier.size(48.dp),
                 )
                 Text(
-                    text = if (isPriv) "Private Invite Ready!" else "Submitted for Review!",
+                    text = if (isPriv) "Private Invite Ready!" else "Event Published Live!",
                     style = MaterialTheme.typography.headlineSmall,
                     color = SpotinTextPrimary,
                 )
@@ -167,7 +167,7 @@ fun SubmitEventSheet(
                     text = if (isPriv) {
                         "Hidden from public feeds and search. Share this invite code or link with your group."
                     } else {
-                        "Your event has been added for review as a community listing."
+                        "Your event is now live immediately as a community listing."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = SpotinTextMuted,
@@ -498,7 +498,7 @@ fun SubmitEventSheet(
                         Spacer(modifier = Modifier.width(6.dp))
                     }
                     Text(
-                        text = if (isPrivate) "Create Private Invite" else "Submit for Review",
+                        text = if (isPrivate) "Create Private Invite" else "Publish Event Live",
                         fontWeight = FontWeight.SemiBold,
                     )
                 }

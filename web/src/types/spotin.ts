@@ -161,6 +161,7 @@ export interface LocalEventRow extends Models.Row {
   max_guests?: number | null;
   what_to_bring?: string | null;
   base_going_count?: number;
+  created_by?: string | null;
 }
 
 export interface PromotionRow extends Models.Row {

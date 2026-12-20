@@ -32,7 +32,6 @@ import {
   getUserInterests,
   hasCompletedInterestOnboarding,
   isFollowingAnimeHub,
-  recordPendingSubmission,
   resolveListingReport,
   savePrivateEvent,
   setEventStatusOverride,
@@ -638,11 +637,13 @@ export function App() {
             organizer_name: input.organizerName || undefined,
             organizer_type: input.organizerType || undefined,
             visibility: "public",
+            state: input.state?.trim() || null,
             max_guests: input.maxGuests ?? null,
             what_to_bring: input.whatToBring?.trim() || null,
             mode: input.mode ?? "offline",
             anime_tags: input.anime_tags,
-            review_status: "pending_review",
+            review_status: "approved",
+            created_by: user?.$id ?? null,
             base_going_count: 1,
           } as LocalEventRow)
         : (result.row as PromotionRow);
@@ -653,13 +654,10 @@ export function App() {
       setPromotions((prev) => [enrichedRow as PromotionRow, ...prev]);
     }
 
-    recordPendingSubmission(result.kind, enrichedRow);
-    setSubmissions(getPendingSubmissions());
-
     showToast(
       result.savedTo === "appwrite"
-        ? "Submitted for Review! Thank you for sharing."
-        : "Submitted for Review on this device."
+        ? "Event published live! Visible to everyone on Web & Android."
+        : "Saved locally (sign in to publish live to everyone)."
     );
     return {
       kind: result.kind,

@@ -42,3 +42,11 @@ export function createWatchlistOwnerPermissions(userId: string): string[] {
     Permission.delete(Role.user(userId)),
   ];
 }
+
+export function createPublicEventOwnerPermissions(userId: string): string[] {
+  return [
+    Permission.read(Role.any()),
+    Permission.update(Role.user(userId)),
+    Permission.delete(Role.user(userId)),
+  ];
+}

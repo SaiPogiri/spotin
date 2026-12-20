@@ -178,9 +178,10 @@
       "databaseId": "6b2560ea0007d621f443",
       "name": "local_events",
       "enabled": true,
-      "rowSecurity": false,
+      "rowSecurity": true,
       "$permissions": [
-        "read(\"any\")"
+        "read(\"any\")",
+        "create(\"users\")"
       ],
       "columns": [
         {

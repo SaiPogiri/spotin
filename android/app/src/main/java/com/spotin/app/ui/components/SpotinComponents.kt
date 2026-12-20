@@ -1,5 +1,6 @@
 package com.spotin.app.ui.components
 
+import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -191,11 +192,23 @@ fun PosterCard(
                         )
                     )
             ) {
-                if (!item.posterUrl.isNullOrBlank()) {
+                val resolvedPosterUrl = remember(item.posterUrl) {
+                    Formatting.resolveImageUrl(item.posterUrl)
+                }
+                var imageFailed by remember(resolvedPosterUrl) { mutableStateOf(false) }
+
+                if (resolvedPosterUrl != null && !imageFailed) {
                     AsyncImage(
-                        model = item.posterUrl,
+                        model = resolvedPosterUrl,
                         contentDescription = item.title,
                         contentScale = ContentScale.Crop,
+                        onError = { error ->
+                            imageFailed = true
+                            Log.w(
+                                "SpotinImage",
+                                "Poster failed: $resolvedPosterUrl (${error.result.throwable.message})"
+                            )
+                        },
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
