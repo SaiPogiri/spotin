@@ -481,6 +481,7 @@ export async function submitDiscoveryItem(
         savedTo: "appwrite",
       };
     } catch (err) {
+      console.error("[SpotinCreateEvent]", err);
       const detail =
         err instanceof Error && err.message ? err.message : "Permission denied or network error.";
       throw new Error(

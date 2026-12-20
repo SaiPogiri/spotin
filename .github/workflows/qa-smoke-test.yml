@@ -1,0 +1,49 @@
+name: QA Smoke Test (Appwrite E2E)
+
+on:
+  workflow_dispatch:
+    inputs:
+      temp_password:
+        description: "Optional temp password for QA test accounts (leave blank to auto-generate per run)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spotin-qa-smoke-test
+  cancel-in-progress: false
+
+jobs:
+  smoke-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install scripts dependencies
+        working-directory: scripts
+        run: npm install --no-audit --no-fund
+
+      - name: Mask optional temp password input
+        if: ${{ inputs.temp_password != '' }}
+        env:
+          INPUT_PW: ${{ inputs.temp_password }}
+        run: echo "::add-mask::$INPUT_PW"
+
+      - name: Run Spotin QA smoke test
+        env:
+          VITE_APPWRITE_ENDPOINT: ${{ vars.VITE_APPWRITE_ENDPOINT }}
+          VITE_APPWRITE_PROJECT_ID: ${{ vars.VITE_APPWRITE_PROJECT_ID }}
+          VITE_APPWRITE_DATABASE_ID: ${{ vars.VITE_APPWRITE_DATABASE_ID }}
+          APPWRITE_API_KEY: ${{ secrets.APPWRITE_API_KEY }}
+          QA_TEMP_PASSWORD: ${{ inputs.temp_password }}
+        run: node scripts/qa-smoke-test.mjs

@@ -8,6 +8,7 @@ export type SpotinRoute =
   | "sports"
   | "communities"
   | "watchlist"
+  | "my-events"
   | "profile"
   | "review"
   | "legal";

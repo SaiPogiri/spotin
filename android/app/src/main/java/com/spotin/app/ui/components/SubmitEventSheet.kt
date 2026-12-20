@@ -473,21 +473,27 @@ fun SubmitEventSheet(
                         errorText = null
                         val maxGuests = maxGuestsText.toIntOrNull()?.takeIf { it > 0 }
                         val fee = if (isFree) 0.0 else (entryFeeText.toDoubleOrNull() ?: 0.0)
-                        createdEvent = onCreateEvent(
-                            cleanTitle,
-                            category,
-                            cleanCity,
-                            stateName.trim().takeIf { it.isNotEmpty() },
-                            cleanVenue,
-                            dateLabel,
-                            organizerType,
-                            organizerName,
-                            isPrivate,
-                            isFree,
-                            fee,
-                            maxGuests,
-                            whatToBring,
-                        )
+                        try {
+                            createdEvent = onCreateEvent(
+                                cleanTitle,
+                                category,
+                                cleanCity,
+                                stateName.trim().takeIf { it.isNotEmpty() },
+                                cleanVenue,
+                                dateLabel,
+                                organizerType,
+                                organizerName,
+                                isPrivate,
+                                isFree,
+                                fee,
+                                maxGuests,
+                                whatToBring,
+                            )
+                        } catch (e: Exception) {
+                            android.util.Log.e("SpotinCreateEvent", "Event publish failed", e)
+                            errorText = e.message?.takeIf { it.isNotBlank() }
+                                ?: "Could not publish event. Please try again."
+                        }
                     },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = Color.White),

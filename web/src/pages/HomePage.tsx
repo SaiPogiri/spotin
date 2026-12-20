@@ -1441,13 +1441,6 @@ export function HomePage({
             >
               Host an Event
             </button>
-            <button
-              type="button"
-              onClick={() => onNavigate("review")}
-              className="spotin-btn-secondary rounded-xl px-4 py-2.5 text-xs font-semibold whitespace-nowrap"
-            >
-              Review Queue
-            </button>
           </div>
         </div>
       </section>

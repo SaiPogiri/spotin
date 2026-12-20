@@ -3,6 +3,7 @@ import {
   Bell,
   Bookmark,
   Calendar,
+  CalendarCheck2,
   Compass,
   Download,
   Film,
@@ -11,7 +12,6 @@ import {
   Moon,
   PlusCircle,
   Search,
-  ShieldCheck,
   Sparkles,
   Sun,
   Trophy,
@@ -30,7 +30,6 @@ interface TopNavProps {
   watchlistCount: number;
   theme: ThemeMode;
   smartRemindersEnabled: boolean;
-  pendingReviewCount: number;
   onToggleTheme: () => void;
   onToggleSmartReminders: () => void;
   onOpenInstall: () => void;
@@ -74,7 +73,6 @@ export function TopNav({
   watchlistCount,
   theme,
   smartRemindersEnabled,
-  pendingReviewCount,
   onToggleTheme,
   onToggleSmartReminders,
   onOpenInstall,
@@ -381,16 +379,16 @@ export function TopNav({
                     <button
                       type="button"
                       role="menuitem"
-                      onClick={() => handleSelectRoute("review")}
+                      onClick={() => handleSelectRoute("my-events")}
                       className="flex min-h-[44px] w-full items-center justify-between rounded-xl px-3 py-2 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-elevated)]"
                     >
                       <span className="inline-flex items-center gap-3">
-                        <ShieldCheck className="h-4 w-4 text-[var(--accent)]" aria-hidden={true} />
-                        <span>Review Queue</span>
+                        <CalendarCheck2 className="h-4 w-4 text-[var(--accent)]" aria-hidden={true} />
+                        <span>My Events</span>
                       </span>
-                      {pendingReviewCount > 0 && (
-                        <span className="font-mono text-xs font-semibold tabular-nums text-[var(--accent)]">
-                          {pendingReviewCount}
+                      {!user && (
+                        <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--muted)]">
+                          Sign in
                         </span>
                       )}
                     </button>

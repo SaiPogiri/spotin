@@ -256,6 +256,49 @@ class SpotinViewModel(
         return created
     }
 
+    fun updateEvent(
+        eventId: String,
+        title: String,
+        city: String,
+        venue: String,
+        dateLabel: String,
+    ) {
+        val cleanTitle = title.trim().take(200)
+        val cleanCity = city.trim()
+        val cleanVenue = venue.trim()
+        repository.updateEvent(eventId, cleanTitle, cleanCity, cleanVenue, dateLabel)
+        _uiState.update { current ->
+            val updater: (NearbyItem) -> NearbyItem = { item ->
+                if (item.id == eventId) {
+                    item.copy(
+                        title = cleanTitle.ifEmpty { item.title },
+                        city = cleanCity.ifEmpty { item.city },
+                        venueOrBrand = cleanVenue.ifEmpty { item.venueOrBrand },
+                        dateLabel = dateLabel.trim().ifEmpty { item.dateLabel },
+                        subtitle = "${cleanVenue.ifEmpty { item.venueOrBrand }} · ${item.organizerName ?: item.organizerType ?: "Host"}",
+                    )
+                } else {
+                    item
+                }
+            }
+            current.copy(
+                privateEvents = current.privateEvents.map(updater),
+                nearbyItems = current.nearbyItems.map(updater),
+            )
+        }
+    }
+
+    fun deleteEvent(eventId: String) {
+        repository.deleteEvent(eventId)
+        _uiState.update { current ->
+            current.copy(
+                privateEvents = current.privateEvents.filterNot { it.id == eventId },
+                nearbyItems = current.nearbyItems.filterNot { it.id == eventId },
+                rsvpEventIds = current.rsvpEventIds - eventId,
+            )
+        }
+    }
+
     fun findPrivateEventByInviteCode(code: String): NearbyItem? {
         return repository.findPrivateEventByInviteCode(code)
     }
@@ -389,6 +432,12 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
                             onOpenDetail = { activeDetail = it },
                             onOpenLegal = { section -> navController.navigate("legal/$section") },
                             onContinueAsGuest = { viewModel.continueAsGuest() },
+                            onOpenHostEvent = { showHostSheet = true },
+                            onUpdateEvent = { id, title, city, venue, dateLabel ->
+                                viewModel.updateEvent(id, title, city, venue, dateLabel)
+                            },
+                            onDeleteEvent = { id -> viewModel.deleteEvent(id) },
+                            onToggleRsvp = { id -> viewModel.toggleRsvp(id) },
                         )
                     }
                     composable("legal/{section}") { entry ->

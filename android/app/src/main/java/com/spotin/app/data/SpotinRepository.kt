@@ -1093,11 +1093,42 @@ class SpotinRepository : SpotinDataProvider {
             organizerName = cleanOrg,
             maxGuests = maxGuests,
             whatToBring = whatToBring?.trim()?.takeIf { it.isNotEmpty() },
+            createdBy = "local_user",
         )
         if (isPrivate) {
             privateEventStore.add(0, created)
         }
         return created
+    }
+
+    fun updateEvent(
+        eventId: String,
+        title: String,
+        city: String,
+        venue: String,
+        dateLabel: String,
+    ): NearbyItem? {
+        val cleanTitle = title.trim().take(200)
+        val cleanCity = city.trim()
+        val cleanVenue = venue.trim()
+        val idx = privateEventStore.indexOfFirst { it.id == eventId }
+        if (idx >= 0) {
+            val current = privateEventStore[idx]
+            val updated = current.copy(
+                title = cleanTitle.ifEmpty { current.title },
+                city = cleanCity.ifEmpty { current.city },
+                venueOrBrand = cleanVenue.ifEmpty { current.venueOrBrand },
+                dateLabel = dateLabel.trim().ifEmpty { current.dateLabel },
+                subtitle = "${cleanVenue.ifEmpty { current.venueOrBrand }} · ${current.organizerName ?: current.organizerType ?: "Host"}",
+            )
+            privateEventStore[idx] = updated
+            return updated
+        }
+        return null
+    }
+
+    fun deleteEvent(eventId: String): Boolean {
+        return privateEventStore.removeAll { it.id == eventId }
     }
 
     fun findPrivateEventByInviteCode(code: String): NearbyItem? {

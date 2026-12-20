@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, WifiOff } from "lucide-react";
 import { AuthModal } from "./components/AuthModal";
 import { DetailModal, type DetailModalItem } from "./components/DetailModal";
@@ -58,6 +58,7 @@ import { EntertainmentPage } from "./pages/EntertainmentPage";
 import { ExploreNearbyPage } from "./pages/ExploreNearbyPage";
 import { HomePage } from "./pages/HomePage";
 import { LegalPage, type LegalSectionId } from "./pages/Legal";
+import { MyEventsPage } from "./pages/MyEventsPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { ReviewQueuePage } from "./pages/ReviewQueuePage";
 import { SportsPage } from "./pages/Sports";
@@ -89,6 +90,7 @@ const ROUTE_PATHS: Record<SpotinRoute, string> = {
   sports: "/sports",
   communities: "/communities",
   watchlist: "/watchlist",
+  "my-events": "/my-events",
   profile: "/profile",
   review: "/review",
   legal: "/legal",
@@ -102,6 +104,7 @@ function parseInitialRoute(): SpotinRoute {
   if (path.startsWith("/sports")) return "sports";
   if (path.startsWith("/communities")) return "communities";
   if (path.startsWith("/watchlist")) return "watchlist";
+  if (path.startsWith("/my-events")) return "my-events";
   if (path.startsWith("/profile")) return "profile";
   if (path.startsWith("/review")) return "review";
   if (path.startsWith("/legal") || path.startsWith("/privacy") || path.startsWith("/terms")) {
@@ -223,13 +226,6 @@ export function App() {
   });
   const [catalogNotice, setCatalogNotice] = useState<string | null>(null);
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
-
-  const pendingReviewCount = useMemo(
-    () =>
-      submissions.filter((s) => s.status === "pending_review").length +
-      listingReports.filter((r) => r.status === "open").length,
-    [submissions, listingReports]
-  );
 
   useEffect(() => {
     if (selectedDetail) {
@@ -855,7 +851,6 @@ export function App() {
         watchlistCount={watchlistState.items.length}
         theme={theme}
         smartRemindersEnabled={smartRemindersEnabled}
-        pendingReviewCount={pendingReviewCount}
         onToggleTheme={toggleTheme}
         onToggleSmartReminders={handleToggleSmartReminders}
         onOpenInstall={() => setInstallModalOpen(true)}
@@ -988,6 +983,18 @@ export function App() {
             onSyncLocalToAccount={handleSyncLocalWatchlist}
             onOpenAuth={() => setAuthModalOpen(true)}
             onNavigate={navigate}
+            onNotify={showToast}
+          />
+        )}
+
+        {activeRoute === "my-events" && (
+          <MyEventsPage
+            user={user}
+            events={events}
+            onEventsChange={setEvents}
+            onOpenDetail={(row) => setSelectedDetail({ kind: "event", data: row })}
+            onOpenSubmitEvent={() => openSubmitModal("Events")}
+            onOpenAuth={() => setAuthModalOpen(true)}
             onNotify={showToast}
           />
         )}
@@ -1178,10 +1185,10 @@ export function App() {
               </button>
               <button
                 type="button"
-                onClick={() => navigate("review")}
+                onClick={() => navigate("my-events")}
                 className="transition-colors hover:text-[var(--text)]"
               >
-                Review Queue
+                My Events
               </button>
               <button
                 type="button"

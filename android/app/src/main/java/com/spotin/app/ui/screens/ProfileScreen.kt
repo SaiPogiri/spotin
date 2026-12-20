@@ -1,5 +1,6 @@
 package com.spotin.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -7,25 +8,43 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PersonOutline
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,12 +55,14 @@ import androidx.compose.ui.unit.dp
 import com.spotin.app.BuildConfig
 import com.spotin.app.data.Formatting
 import com.spotin.app.model.DetailContent
+import com.spotin.app.model.NearbyItem
 import com.spotin.app.model.SpotinUiState
 import com.spotin.app.ui.components.SpotinLogoMark
 import com.spotin.app.ui.theme.ElectricCyan
 import com.spotin.app.ui.theme.ElectricIndigo
 import com.spotin.app.ui.theme.ObsidianBg
 import com.spotin.app.ui.theme.ObsidianSurface
+import com.spotin.app.ui.theme.ObsidianSurfaceElevated
 import com.spotin.app.ui.theme.SpotinBorder
 import com.spotin.app.ui.theme.SpotinSuccess
 import com.spotin.app.ui.theme.SpotinTextMuted
@@ -53,20 +74,45 @@ fun ProfileScreen(
     onOpenDetail: (DetailContent) -> Unit,
     onOpenLegal: (String) -> Unit,
     onContinueAsGuest: () -> Unit = {},
+    onOpenHostEvent: () -> Unit = {},
+    onUpdateEvent: (id: String, title: String, city: String, venue: String, dateLabel: String) -> Unit = { _, _, _, _, _ -> },
+    onDeleteEvent: (id: String) -> Unit = {},
+    onToggleRsvp: (id: String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val savedItems = state.entertainment.filter { state.savedIds.contains(it.id) }
+
+    var myEventsTab by remember { mutableStateOf("hosted") }
+    var editingEventId by remember { mutableStateOf<String?>(null) }
+    var editTitle by remember { mutableStateOf("") }
+    var editCity by remember { mutableStateOf("") }
+    var editVenue by remember { mutableStateOf("") }
+    var editDate by remember { mutableStateOf("") }
+    var confirmDeleteId by remember { mutableStateOf<String?>(null) }
+
+    val hostedEvents = remember(state.nearbyItems, state.privateEvents) {
+        (state.privateEvents + state.nearbyItems.filter { it.createdBy == "local_user" })
+            .distinctBy { it.id }
+    }
+    val rsvpedNearby = remember(state.nearbyItems, state.privateEvents, state.rsvpEventIds) {
+        (state.nearbyItems + state.privateEvents)
+            .distinctBy { it.id }
+            .filter { state.rsvpEventIds.contains(it.id) }
+    }
+    val rsvpedSports = remember(state.localSportsEvents, state.rsvpEventIds) {
+        state.localSportsEvents.filter { state.rsvpEventIds.contains(it.id) }
+    }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(ObsidianBg),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Account & Watchlist", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
+                Text("Account, Events & Watchlist", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
                 Text("Profile", style = MaterialTheme.typography.displaySmall, color = SpotinTextPrimary)
             }
         }
@@ -95,20 +141,22 @@ fun ProfileScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Text(
-                                    text = "Browsing as Guest",
+                                    text = if (state.isGuest) "Browsing as Guest" else "Signed In",
                                     style = MaterialTheme.typography.titleLarge,
                                     color = SpotinTextPrimary,
                                 )
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = ElectricCyan.copy(alpha = 0.18f),
-                                ) {
-                                    Text(
-                                        text = "Guest",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = ElectricIndigo,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    )
+                                if (state.isGuest) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = ElectricCyan.copy(alpha = 0.18f),
+                                    ) {
+                                        Text(
+                                            text = "Guest",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = ElectricIndigo,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        )
+                                    }
                                 }
                             }
                             Text(
@@ -120,7 +168,7 @@ fun ProfileScreen(
                     }
 
                     Text(
-                        text = "Sign in or create an account anytime to sync your watchlist, followed teams, and discussions across devices.",
+                        text = "Sign in or create an account anytime to sync your watchlist, hosted events, followed teams, and discussions across devices.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = SpotinTextMuted,
                     )
@@ -141,9 +189,9 @@ fun ProfileScreen(
                         )
                     }
 
-                    androidx.compose.material3.OutlinedButton(
+                    OutlinedButton(
                         onClick = onContinueAsGuest,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, SpotinBorder),
+                        border = BorderStroke(1.dp, SpotinBorder),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.outlinedButtonColors(
@@ -159,8 +207,356 @@ fun ProfileScreen(
             }
         }
 
+        // My Events Section (Hosted by Me + RSVP'd)
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(18.dp))
+                    Text(
+                        text = "My Events",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = SpotinTextPrimary,
+                    )
+                }
+                TextButton(onClick = onOpenHostEvent) {
+                    Text("+ Host Event", color = ElectricIndigo, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = myEventsTab == "hosted",
+                    onClick = { myEventsTab = "hosted" },
+                    label = { Text("Hosted by Me (${hostedEvents.size})") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = ObsidianSurfaceElevated,
+                        labelColor = SpotinTextMuted,
+                        selectedContainerColor = ElectricIndigo,
+                        selectedLabelColor = SpotinTextPrimary,
+                    ),
+                )
+                FilterChip(
+                    selected = myEventsTab == "rsvped",
+                    onClick = { myEventsTab = "rsvped" },
+                    label = { Text("RSVP'd (${rsvpedNearby.size + rsvpedSports.size})") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = ObsidianSurfaceElevated,
+                        labelColor = SpotinTextMuted,
+                        selectedContainerColor = ElectricIndigo,
+                        selectedLabelColor = SpotinTextPrimary,
+                    ),
+                )
+            }
+        }
+
+        if (myEventsTab == "hosted") {
+            if (hostedEvents.isEmpty()) {
+                item {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .border(1.dp, SpotinBorder, RoundedCornerShape(18.dp)),
+                        color = ObsidianSurface,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = "No hosted events yet.",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = SpotinTextPrimary,
+                            )
+                            Text(
+                                text = if (state.isGuest) {
+                                    "Sign in to sync public events across Web & Android, or host a private invite-only gathering locally."
+                                } else {
+                                    "Tap Host Event above to publish a public event live or create a private invite."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SpotinTextMuted,
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(hostedEvents, key = { "hosted_${it.id}" }) { event ->
+                    val isPrivate = event.visibility == "private"
+                    val isEditing = editingEventId == event.id
+                    val isConfirmingDelete = confirmDeleteId == event.id
+
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .border(1.dp, SpotinBorder, RoundedCornerShape(18.dp)),
+                        color = ObsidianSurface,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = if (isPrivate) Icons.Rounded.Lock else Icons.Rounded.Public,
+                                        contentDescription = null,
+                                        tint = if (isPrivate) Color(0xFFFBBF24) else SpotinSuccess,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = if (isPrivate) "Private · Invite-Only" else "Public · Live",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isPrivate) Color(0xFFFBBF24) else SpotinSuccess,
+                                    )
+                                }
+                                Text(event.category, style = MaterialTheme.typography.bodySmall, color = SpotinTextMuted)
+                            }
+
+                            if (isEditing) {
+                                OutlinedTextField(
+                                    value = editTitle,
+                                    onValueChange = { editTitle = it },
+                                    label = { Text("Title") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(
+                                        value = editCity,
+                                        onValueChange = { editCity = it },
+                                        label = { Text("City") },
+                                        modifier = Modifier.weight(1f),
+                                        singleLine = true,
+                                    )
+                                    OutlinedTextField(
+                                        value = editVenue,
+                                        onValueChange = { editVenue = it },
+                                        label = { Text("Venue") },
+                                        modifier = Modifier.weight(1f),
+                                        singleLine = true,
+                                    )
+                                }
+                                OutlinedTextField(
+                                    value = editDate,
+                                    onValueChange = { editDate = it },
+                                    label = { Text("Date / Time") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        onClick = {
+                                            if (editTitle.trim().length >= 3 && editCity.isNotBlank() && editVenue.isNotBlank()) {
+                                                onUpdateEvent(event.id, editTitle, editCity, editVenue, editDate)
+                                                editingEventId = null
+                                            }
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = Color.White),
+                                        shape = RoundedCornerShape(10.dp),
+                                    ) {
+                                        Text("Save")
+                                    }
+                                    TextButton(onClick = { editingEventId = null }) {
+                                        Text("Cancel", color = SpotinTextMuted)
+                                    }
+                                }
+                            } else {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onOpenDetail(DetailContent.NearbyDetail(event)) },
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(event.title, style = MaterialTheme.typography.titleMedium, color = SpotinTextPrimary)
+                                    Text("${event.venueOrBrand}, ${event.city} · ${event.dateLabel}", style = MaterialTheme.typography.bodySmall, color = SpotinTextMuted)
+                                }
+
+                                if (isPrivate && !event.inviteCode.isNullOrBlank()) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = ObsidianSurfaceElevated,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(
+                                            text = "Invite Code: ${event.inviteCode}",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = ElectricIndigo,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        )
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            editingEventId = event.id
+                                            editTitle = event.title
+                                            editCity = event.city
+                                            editVenue = event.venueOrBrand
+                                            editDate = event.dateLabel
+                                            confirmDeleteId = null
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        border = BorderStroke(1.dp, SpotinBorder),
+                                        shape = RoundedCornerShape(10.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(14.dp), tint = SpotinTextPrimary)
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Edit", style = MaterialTheme.typography.labelSmall, color = SpotinTextPrimary)
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = {
+                                            if (isPrivate && !event.inviteCode.isNullOrBlank()) {
+                                                Formatting.shareInviteLink(
+                                                    context = context,
+                                                    inviteCode = event.inviteCode,
+                                                    title = event.title,
+                                                    subtitle = "${event.venueOrBrand}, ${event.city}",
+                                                )
+                                            } else {
+                                                Formatting.shareSpotinItem(
+                                                    context = context,
+                                                    id = event.id,
+                                                    title = event.title,
+                                                    subtitle = "${event.venueOrBrand}, ${event.city}",
+                                                )
+                                            }
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        border = BorderStroke(1.dp, SpotinBorder),
+                                        shape = RoundedCornerShape(10.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(14.dp), tint = ElectricIndigo)
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(if (isPrivate) "Invite" else "Share", style = MaterialTheme.typography.labelSmall, color = ElectricIndigo)
+                                    }
+
+                                    Spacer(modifier = Modifier.weight(1f))
+
+                                    if (isConfirmingDelete) {
+                                        TextButton(
+                                            onClick = {
+                                                onDeleteEvent(event.id)
+                                                confirmDeleteId = null
+                                            },
+                                        ) {
+                                            Text("Confirm", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                                        }
+                                        TextButton(onClick = { confirmDeleteId = null }) {
+                                            Text("Keep", color = SpotinTextMuted, style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    } else {
+                                        TextButton(onClick = { confirmDeleteId = event.id }) {
+                                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            if (rsvpedNearby.isEmpty() && rsvpedSports.isEmpty()) {
+                item {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .border(1.dp, SpotinBorder, RoundedCornerShape(18.dp)),
+                        color = ObsidianSurface,
+                    ) {
+                        Text(
+                            text = "No RSVP'd events yet. Tap Going or Interested on any event or local sports match to save it here.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = SpotinTextMuted,
+                            modifier = Modifier.padding(16.dp),
+                        )
+                    }
+                }
+            } else {
+                items(rsvpedNearby, key = { "rsvp_evt_${it.id}" }) { event ->
+                    RsvpEventCard(
+                        item = event,
+                        onOpen = { onOpenDetail(DetailContent.NearbyDetail(event)) },
+                        onShare = {
+                            Formatting.shareSpotinItem(
+                                context = context,
+                                id = event.id,
+                                title = event.title,
+                                subtitle = "${event.venueOrBrand}, ${event.city}",
+                            )
+                        },
+                        onRemove = { onToggleRsvp(event.id) },
+                    )
+                }
+                items(rsvpedSports, key = { "rsvp_spt_${it.id}" }) { match ->
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .border(1.dp, SpotinBorder, RoundedCornerShape(16.dp))
+                            .clickable {
+                                onOpenDetail(
+                                    DetailContent.SportDetail(
+                                        id = match.id,
+                                        badge = match.sportType,
+                                        title = match.title,
+                                        subtitle = match.dateLabel,
+                                        venue = "${match.venue}, ${match.city}",
+                                        sourceName = match.organizerName,
+                                        sourceUrl = match.sourceUrl ?: "https://spotin.spotinmyapps.workers.dev/sports",
+                                        isLive = false,
+                                    )
+                                )
+                            },
+                        color = ObsidianSurface,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Going · ${match.sportType}", style = MaterialTheme.typography.labelSmall, color = SpotinSuccess)
+                                Text(match.title, style = MaterialTheme.typography.titleMedium, color = SpotinTextPrimary)
+                                Text("${match.venue}, ${match.city} · ${match.dateLabel}", style = MaterialTheme.typography.bodySmall, color = SpotinTextMuted)
+                            }
+                            TextButton(onClick = { onToggleRsvp(match.id) }) {
+                                Text("Remove", color = SpotinTextMuted, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Watchlist Section
         item {
+            Spacer(modifier = Modifier.height(2.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -285,6 +681,43 @@ fun ProfileScreen(
                             color = ElectricIndigo,
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RsvpEventCard(
+    item: NearbyItem,
+    onOpen: () -> Unit,
+    onShare: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .border(1.dp, SpotinBorder, RoundedCornerShape(16.dp))
+            .clickable { onOpen() },
+        color = ObsidianSurface,
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Going · ${item.category}", style = MaterialTheme.typography.labelSmall, color = SpotinSuccess)
+                Text(item.title, style = MaterialTheme.typography.titleMedium, color = SpotinTextPrimary)
+                Text("${item.venueOrBrand}, ${item.city} · ${item.dateLabel}", style = MaterialTheme.typography.bodySmall, color = SpotinTextMuted)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onShare) {
+                    Icon(Icons.Rounded.Share, contentDescription = "Share", tint = ElectricIndigo, modifier = Modifier.size(16.dp))
+                }
+                TextButton(onClick = onRemove) {
+                    Text("Remove", color = SpotinTextMuted, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }

@@ -49,6 +49,7 @@ data class NearbyItem(
     val organizerName: String? = null,
     val maxGuests: Int? = null,
     val whatToBring: String? = null,
+    val createdBy: String? = null,
 )
 
 data class LocalSportsEvent(
