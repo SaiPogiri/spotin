@@ -35,7 +35,6 @@ const RSS_FEEDS = [
   { name: "Screen Rant", category: "movie", url: "https://screenrant.com/feed/movies/", limit: 5 },
 
   // TV Series & Streaming
-  { name: "What's on Netflix", category: "series", url: "https://www.whats-on-netflix.com/feed/", limit: 6 },
   { name: "TVLine", category: "series", url: "https://tvline.com/feed/", limit: 5 },
   { name: "TV Insider", category: "series", url: "https://www.tvinsider.com/feed/", limit: 4 },
   { name: "Decider", category: "series", url: "https://decider.com/feed/", limit: 4 },
@@ -44,7 +43,6 @@ const RSS_FEEDS = [
   { name: "MyAnimeList News", category: "anime", url: "https://myanimelist.net/rss/news.xml", limit: 6 },
   { name: "Crunchyroll News", category: "anime", url: "https://cr-news-api-service.prd.crunchyrollsvc.com/v1/en-US/rss", limit: 6 },
   { name: "Anime Corner", category: "anime", url: "https://animecorner.me/feed/", limit: 5 },
-  { name: "Anime UK News", category: "anime", url: "https://www.animeuknews.net/feed/", limit: 4 },
   { name: "CBR", category: "anime", url: "https://www.cbr.com/feed/", limit: 4 },
   { name: "Anime News Network", category: "anime", url: "https://www.animenewsnetwork.com/all/rss.xml", limit: 5 },
 
@@ -1085,8 +1083,6 @@ async function fetchRssFeeds() {
                 image_url: imageUrl,
                 source_url: sourceUrl,
                 published_at: publishedIso,
-                language: feed.language || "English",
-                region: feed.region || "Global",
               },
             });
             added += 1;
@@ -1120,9 +1116,19 @@ async function fetchRssFeeds() {
   return deduped;
 }
 
-async function upsertRowSafe(tablesDB, tableId, rowId, data) {
-  const permissions = [Permission.read(Role.any())];
+const unsupportedAttrsByTable = new Map();
 
+function stripUnsupportedAttrs(tableId, data) {
+  const blocked = unsupportedAttrsByTable.get(tableId);
+  if (!blocked || blocked.size === 0) return { ...data };
+  const next = {};
+  for (const [k, v] of Object.entries(data)) {
+    if (!blocked.has(k)) next[k] = v;
+  }
+  return next;
+}
+
+async function upsertRowOnce(tablesDB, tableId, rowId, data, permissions) {
   if (typeof tablesDB.upsertRow === "function") {
     await tablesDB.upsertRow({
       databaseId: APPWRITE_DATABASE_ID,
@@ -1152,6 +1158,31 @@ async function upsertRowSafe(tablesDB, tableId, rowId, data) {
         permissions,
       });
     } else {
+      throw err;
+    }
+  }
+}
+
+async function upsertRowSafe(tablesDB, tableId, rowId, data) {
+  const permissions = [Permission.read(Role.any())];
+  let payload = stripUnsupportedAttrs(tableId, data);
+
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    try {
+      await upsertRowOnce(tablesDB, tableId, rowId, payload, permissions);
+      return;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const match = msg.match(/Unknown attribute:\s*["']([^"']+)["']/i);
+      if (match && match[1] && Object.prototype.hasOwnProperty.call(payload, match[1])) {
+        const attr = match[1];
+        if (!unsupportedAttrsByTable.has(tableId)) {
+          unsupportedAttrsByTable.set(tableId, new Set());
+        }
+        unsupportedAttrsByTable.get(tableId).add(attr);
+        delete payload[attr];
+        continue;
+      }
       throw err;
     }
   }
@@ -1308,8 +1339,6 @@ async function fetchItunesMovies() {
             release_date: releaseDate,
             rating: null,
             genres: [genre, "Movies"].filter(Boolean).slice(0, 4),
-            language: "English",
-            region: chart.region,
             synopsis: synopsis.slice(0, 1000),
             official_url: officialUrl,
           },
