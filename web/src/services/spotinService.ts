@@ -8,6 +8,7 @@ import {
   isAppwriteConfigured,
   tablesDB,
 } from "../lib/appwrite";
+import { setStoredJoinMode } from "./eventSocialService";
 import { sanitizeExternalUrl, sanitizeSearchQuery } from "../lib/url";
 import {
   PREVIEW_ENTERTAINMENT,
@@ -19,6 +20,7 @@ import type {
   AuthUser,
   CreateWatchlistInput,
   EntertainmentItemRow,
+  EventJoinMode,
   LocalEventRow,
   NewsFeedRow,
   PromotionRow,
@@ -450,32 +452,54 @@ export async function submitDiscoveryItem(
 
   const startDateIso = toIsoStartOrDefault(input.startDate);
   const endDateIso = input.endDate ? toIsoStartOrDefault(input.endDate) : null;
+  const joinMode: EventJoinMode = input.joinMode === "approval" ? "approval" : "direct";
 
   if (userId && isAppwriteConfigured) {
+    const baseData = {
+      title: cleanTitle,
+      category: input.category,
+      city: cleanCity,
+      venue: cleanVenue,
+      start_date: startDateIso,
+      end_date: endDateIso,
+      source_url: cleanSourceUrl,
+      verification_status: "community_submitted",
+      last_checked_at: nowIso,
+    };
+    const permissions = createPublicEventOwnerPermissions(userId);
     try {
-      const created = await tablesDB.createRow({
-        databaseId: APPWRITE_CONFIG.databaseId,
-        tableId: TABLE_IDS.localEvents,
-        rowId: ID.unique(),
-        data: {
-          title: cleanTitle,
-          category: input.category,
-          city: cleanCity,
-          venue: cleanVenue,
-          start_date: startDateIso,
-          end_date: endDateIso,
-          source_url: cleanSourceUrl,
-          verification_status: "community_submitted",
-          last_checked_at: nowIso,
-        },
-        permissions: createPublicEventOwnerPermissions(userId),
-      });
+      let created: unknown;
+      try {
+        created = await tablesDB.createRow({
+          databaseId: APPWRITE_CONFIG.databaseId,
+          tableId: TABLE_IDS.localEvents,
+          rowId: ID.unique(),
+          data: { ...baseData, join_mode: joinMode },
+          permissions,
+        });
+      } catch (innerErr) {
+        const msg = String((innerErr as { message?: string })?.message ?? innerErr);
+        if (/unknown attribute|join_mode/i.test(msg)) {
+          created = await tablesDB.createRow({
+            databaseId: APPWRITE_CONFIG.databaseId,
+            tableId: TABLE_IDS.localEvents,
+            rowId: ID.unique(),
+            data: baseData,
+            permissions,
+          });
+        } else {
+          throw innerErr;
+        }
+      }
+      const createdRow = created as unknown as LocalEventRow;
+      setStoredJoinMode(createdRow.$id, joinMode);
       return {
         kind: "event",
         row: {
-          ...(created as unknown as LocalEventRow),
+          ...createdRow,
           address: cleanAddress,
           state: input.state?.trim() || null,
+          join_mode: joinMode,
           created_by: userId,
         },
         savedTo: "appwrite",
@@ -490,8 +514,10 @@ export async function submitDiscoveryItem(
     }
   }
 
+  const localId = `local_evt_${Date.now()}`;
+  setStoredJoinMode(localId, joinMode);
   const localEvent: LocalEventRow = {
-    $id: `local_evt_${Date.now()}`,
+    $id: localId,
     $sequence: "0",
     $tableId: TABLE_IDS.localEvents,
     $databaseId: APPWRITE_CONFIG.databaseId,
@@ -509,6 +535,7 @@ export async function submitDiscoveryItem(
     source_url: cleanSourceUrl,
     verification_status: "community_submitted",
     last_checked_at: nowIso,
+    join_mode: joinMode,
     created_by: userId ?? null,
   };
   return { kind: "event", row: localEvent, savedTo: "session-local" };
@@ -517,21 +544,45 @@ export async function submitDiscoveryItem(
 export async function updatePublicEventRow(
   userId: string | null,
   rowId: string,
-  patch: Partial<Pick<LocalEventRow, "title" | "city" | "venue" | "category" | "start_date" | "end_date" | "source_url">>
+  patch: Partial<
+    Pick<
+      LocalEventRow,
+      "title" | "city" | "venue" | "category" | "start_date" | "end_date" | "source_url" | "join_mode"
+    >
+  >
 ): Promise<LocalEventRow> {
   if (!userId || !isAppwriteConfigured) {
     throw new Error("Sign in to edit a published event.");
   }
-  const updated = await tablesDB.updateRow({
-    databaseId: APPWRITE_CONFIG.databaseId,
-    tableId: TABLE_IDS.localEvents,
-    rowId,
-    data: {
-      ...patch,
-      last_checked_at: new Date().toISOString(),
-    },
-  });
-  return updated as unknown as LocalEventRow;
+  const nowIso = new Date().toISOString();
+  const payload = { ...patch, last_checked_at: nowIso };
+  if (patch.join_mode === "approval" || patch.join_mode === "direct") {
+    setStoredJoinMode(rowId, patch.join_mode);
+  }
+  let updated: unknown;
+  try {
+    updated = await tablesDB.updateRow({
+      databaseId: APPWRITE_CONFIG.databaseId,
+      tableId: TABLE_IDS.localEvents,
+      rowId,
+      data: payload,
+    });
+  } catch (err) {
+    const msg = String((err as { message?: string })?.message ?? err);
+    if ("join_mode" in payload && /unknown attribute|join_mode/i.test(msg)) {
+      const { join_mode: _ignored, ...fallbackPayload } = payload;
+      updated = await tablesDB.updateRow({
+        databaseId: APPWRITE_CONFIG.databaseId,
+        tableId: TABLE_IDS.localEvents,
+        rowId,
+        data: fallbackPayload,
+      });
+    } else {
+      throw err;
+    }
+  }
+  const updatedRow = updated as unknown as LocalEventRow;
+  return patch.join_mode ? { ...updatedRow, join_mode: patch.join_mode } : updatedRow;
 }
 
 export async function deletePublicEventRow(

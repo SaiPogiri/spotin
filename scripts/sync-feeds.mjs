@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import { XMLParser } from "fast-xml-parser";
 import { Client, Permission, Query, Role, TablesDB } from "node-appwrite";
+import { runDbCleanup } from "./cleanup-db.mjs";
 
 const APPWRITE_ENDPOINT = (process.env.APPWRITE_ENDPOINT ?? "").trim();
 const APPWRITE_PROJECT_ID = (process.env.APPWRITE_PROJECT_ID ?? "").trim();
@@ -1497,7 +1498,11 @@ async function run() {
     }
   }
 
-  const prunedCount = await pruneExpiredRows(tablesDB);
+  const cleanupSummary = await runDbCleanup(tablesDB, {
+    databaseId: APPWRITE_DATABASE_ID,
+    writeSummary: true,
+  });
+  const prunedCount = cleanupSummary.totalDeleted;
   const finishedIst = formatIstTimestamp(new Date());
 
   writeStepSummary({

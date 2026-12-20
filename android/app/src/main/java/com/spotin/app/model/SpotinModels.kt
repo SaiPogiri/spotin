@@ -44,12 +44,39 @@ data class NearbyItem(
     val isVerifiedHost: Boolean = false,
     val baseGoingCount: Int = 18,
     val visibility: String = "public",
+    val joinMode: String = "direct", // "direct" | "approval"
     val inviteCode: String? = null,
     val organizerType: String? = null,
     val organizerName: String? = null,
     val maxGuests: Int? = null,
     val whatToBring: String? = null,
     val createdBy: String? = null,
+)
+
+data class EventMember(
+    val id: String,
+    val eventId: String,
+    val userId: String,
+    val displayName: String,
+    val status: String, // "approved" | "pending" | "declined"
+    val createdLabel: String = "Just now",
+)
+
+data class EventMessage(
+    val id: String,
+    val eventId: String,
+    val userId: String,
+    val displayName: String,
+    val text: String,
+    val createdLabel: String = "Just now",
+)
+
+data class WatchPartyPrefill(
+    val title: String,
+    val category: String,
+    val city: String? = null,
+    val sourceUrl: String? = null,
+    val note: String? = null,
 )
 
 data class LocalSportsEvent(
@@ -129,8 +156,12 @@ data class SpotinUiState(
     val watchStatuses: Map<String, String> = emptyMap(),
     val reviewsByTarget: Map<String, List<CommunityReview>> = emptyMap(),
     val commentsByTarget: Map<String, List<EpisodeComment>> = emptyMap(),
+    val eventMembersByEvent: Map<String, List<EventMember>> = emptyMap(),
+    val eventMessagesByEvent: Map<String, List<EventMessage>> = emptyMap(),
     val activeLocation: com.spotin.app.data.ActiveLocation? = null,
     val isGuest: Boolean = true,
+    val currentUserId: String = "local_user",
+    val currentUserName: String = "You",
     val selectedLanguage: String = "all",
     val statusBanner: String? = null,
 )

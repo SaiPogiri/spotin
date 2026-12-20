@@ -629,9 +629,21 @@ export function SportsPage({
                     </div>
 
                     <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-4 text-xs">
-                      <span className="text-[var(--muted)]">
-                        Source: {fixture.sourceName}
-                      </span>
+                      {safeUrl ? (
+                        <a
+                          href={safeUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--accent-soft)] transition-colors hover:border-[var(--accent)]/50"
+                        >
+                          <span>{fixture.sourceName}</span>
+                          <ExternalLink className="h-3 w-3" aria-hidden={true} />
+                        </a>
+                      ) : (
+                        <span className="rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] px-2.5 py-1 text-[11px] text-[var(--muted)]">
+                          {fixture.sourceName}
+                        </span>
+                      )}
                       <div className="flex items-center gap-3">
                         <button
                           type="button"

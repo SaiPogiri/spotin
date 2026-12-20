@@ -360,6 +360,41 @@ object Formatting {
         }
     }
 
+    fun resolveFriendlySourceLabel(rawSource: String?, rawUrl: String?): String {
+        val cleanUrl = sanitizeExternalUrl(rawUrl)
+        if (cleanUrl != null) {
+            val host = try {
+                Uri.parse(cleanUrl).host?.lowercase(Locale.ROOT)?.removePrefix("www.").orEmpty()
+            } catch (_: Exception) {
+                ""
+            }
+            when {
+                host.contains("anilist.co") -> return "AniList"
+                host.contains("myanimelist.net") || host.contains("jikan.moe") -> return "MyAnimeList"
+                host.contains("tvmaze.com") -> return "TVmaze"
+                host.contains("itunes.apple.com") || host.contains("tv.apple.com") -> return "iTunes"
+                host.contains("wikipedia.org") -> return "Wikipedia"
+                host.contains("imdb.com") -> return "IMDb"
+                host.contains("kitsu.io") || host.contains("kitsu.app") -> return "Kitsu"
+                host.contains("espncricinfo.com") || host.contains("espn.com") -> return "ESPN"
+                host.contains("formula1.com") -> return "Formula 1"
+                host.contains("crunchyroll.com") -> return "Crunchyroll"
+                host.contains("openstreetmap.org") -> return "OpenStreetMap"
+                host.contains("google.com") && cleanUrl.contains("/maps") -> return "Google Maps"
+            }
+        }
+        return friendlySourceName(rawSource)
+    }
+
+    fun resolveVenueMapUrl(venue: String, city: String): String {
+        val q = try {
+            URLEncoder.encode("$venue, $city".trim(), "UTF-8")
+        } catch (_: Exception) {
+            "$venue $city".trim()
+        }
+        return "https://www.google.com/maps/search/?api=1&query=$q"
+    }
+
     fun verificationLabel(raw: String): String = when (raw.lowercase(Locale.ROOT)) {
         "officially_listed" -> "Officially Listed"
         "source_verified" -> "Source Verified"

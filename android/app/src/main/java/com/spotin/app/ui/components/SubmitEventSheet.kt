@@ -20,9 +20,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -53,6 +55,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.spotin.app.data.Formatting
 import com.spotin.app.model.NearbyItem
+import com.spotin.app.model.WatchPartyPrefill
 import com.spotin.app.ui.theme.ElectricCyan
 import com.spotin.app.ui.theme.ElectricIndigo
 import com.spotin.app.ui.theme.ObsidianBg
@@ -88,6 +91,7 @@ private val GatheringCategories = listOf(
 @Composable
 fun SubmitEventSheet(
     defaultCity: String = "Visakhapatnam",
+    prefill: WatchPartyPrefill? = null,
     onCreateEvent: (
         title: String,
         category: String,
@@ -98,10 +102,12 @@ fun SubmitEventSheet(
         organizerType: String,
         organizerName: String,
         isPrivate: Boolean,
+        joinMode: String,
         isFree: Boolean,
         entryFee: Double,
         maxGuests: Int?,
         whatToBring: String?,
+        sourceUrl: String?,
     ) -> NearbyItem,
     onOpenEventDetail: (NearbyItem) -> Unit,
     onDismiss: () -> Unit,
@@ -110,10 +116,18 @@ fun SubmitEventSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var isPrivate by remember { mutableStateOf(false) }
+    var joinMode by remember { mutableStateOf("direct") }
     var organizerType by remember { mutableStateOf(OrganizerTypes.first()) }
-    var category by remember { mutableStateOf(GatheringCategories.first()) }
-    var title by remember { mutableStateOf("") }
-    var city by remember { mutableStateOf(defaultCity.ifBlank { "Visakhapatnam" }) }
+    var category by remember(prefill) {
+        mutableStateOf(
+            prefill?.category?.takeIf { GatheringCategories.contains(it) }
+                ?: GatheringCategories.first()
+        )
+    }
+    var title by remember(prefill) { mutableStateOf(prefill?.title.orEmpty()) }
+    var city by remember(prefill, defaultCity) {
+        mutableStateOf(prefill?.city?.takeIf { it.isNotBlank() } ?: defaultCity.ifBlank { "Visakhapatnam" })
+    }
     var stateName by remember { mutableStateOf("") }
     var venue by remember { mutableStateOf("") }
     var organizerName by remember { mutableStateOf("") }
@@ -121,7 +135,8 @@ fun SubmitEventSheet(
     var isFree by remember { mutableStateOf(true) }
     var entryFeeText by remember { mutableStateOf("0") }
     var maxGuestsText by remember { mutableStateOf("") }
-    var whatToBring by remember { mutableStateOf("") }
+    var whatToBring by remember(prefill) { mutableStateOf(prefill?.note.orEmpty()) }
+    var sourceUrl by remember(prefill) { mutableStateOf(prefill?.sourceUrl.orEmpty()) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var createdEvent by remember { mutableStateOf<NearbyItem?>(null) }
 
@@ -313,6 +328,65 @@ fun SubmitEventSheet(
                     }
                 }
 
+                // Join Mode Toggle (Direct Join vs Approval Join)
+                Text("How can people join & chat?", style = MaterialTheme.typography.labelLarge, color = SpotinTextPrimary)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    val isDirect = joinMode == "direct"
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .border(
+                                1.dp,
+                                if (isDirect) SpotinSuccess else SpotinBorder,
+                                RoundedCornerShape(14.dp),
+                            )
+                            .clickable { joinMode = "direct" },
+                        color = if (isDirect) SpotinSuccess.copy(alpha = 0.14f) else ObsidianSurfaceElevated,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(Icons.Rounded.Groups, contentDescription = null, tint = if (isDirect) SpotinSuccess else SpotinTextMuted, modifier = Modifier.size(18.dp))
+                            Column {
+                                Text("Direct Join", style = MaterialTheme.typography.labelLarge, color = SpotinTextPrimary)
+                                Text("Instant chat access", style = MaterialTheme.typography.labelSmall, color = SpotinTextMuted)
+                            }
+                        }
+                    }
+
+                    val isApproval = joinMode == "approval"
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .border(
+                                1.dp,
+                                if (isApproval) Color(0xFFFBBF24) else SpotinBorder,
+                                RoundedCornerShape(14.dp),
+                            )
+                            .clickable { joinMode = "approval" },
+                        color = if (isApproval) Color(0xFFFBBF24).copy(alpha = 0.14f) else ObsidianSurfaceElevated,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = if (isApproval) Color(0xFFFBBF24) else SpotinTextMuted, modifier = Modifier.size(18.dp))
+                            Column {
+                                Text("Approval", style = MaterialTheme.typography.labelLarge, color = SpotinTextPrimary)
+                                Text("Host approves first", style = MaterialTheme.typography.labelSmall, color = SpotinTextMuted)
+                            }
+                        }
+                    }
+                }
+
                 // Organizer Type Chips
                 Text("Organizer Type", style = MaterialTheme.typography.labelLarge, color = SpotinTextPrimary)
                 Row(
@@ -484,10 +558,12 @@ fun SubmitEventSheet(
                                 organizerType,
                                 organizerName,
                                 isPrivate,
+                                joinMode,
                                 isFree,
                                 fee,
                                 maxGuests,
                                 whatToBring,
+                                sourceUrl.trim().takeIf { it.isNotEmpty() },
                             )
                         } catch (e: Exception) {
                             android.util.Log.e("SpotinCreateEvent", "Event publish failed", e)

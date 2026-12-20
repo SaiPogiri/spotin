@@ -243,6 +243,14 @@
           "type": "datetime",
           "required": false,
           "array": false
+        },
+        {
+          "key": "join_mode",
+          "type": "varchar",
+          "size": 16,
+          "required": false,
+          "default": "direct",
+          "array": false
         }
       ],
       "indexes": [
@@ -437,6 +445,128 @@
           "type": "key",
           "columns": ["category"],
           "orders": ["ASC"]
+        }
+      ]
+    },
+    {
+      "$id": "event_members",
+      "databaseId": "6b2560ea0007d621f443",
+      "name": "event_members",
+      "enabled": true,
+      "rowSecurity": true,
+      "$permissions": [
+        "read(\"any\")",
+        "create(\"users\")"
+      ],
+      "columns": [
+        {
+          "key": "event_id",
+          "type": "varchar",
+          "size": 64,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "user_id",
+          "type": "varchar",
+          "size": 64,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "display_name",
+          "type": "varchar",
+          "size": 120,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "status",
+          "type": "varchar",
+          "size": 16,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "created_at",
+          "type": "datetime",
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "updated_at",
+          "type": "datetime",
+          "required": false,
+          "array": false
+        }
+      ],
+      "indexes": [
+        {
+          "key": "idx_event_members_event_user",
+          "type": "unique",
+          "columns": ["event_id", "user_id"],
+          "orders": ["ASC", "ASC"]
+        },
+        {
+          "key": "idx_event_members_event_status",
+          "type": "key",
+          "columns": ["event_id", "status"],
+          "orders": ["ASC", "ASC"]
+        }
+      ]
+    },
+    {
+      "$id": "event_messages",
+      "databaseId": "6b2560ea0007d621f443",
+      "name": "event_messages",
+      "enabled": true,
+      "rowSecurity": true,
+      "$permissions": [
+        "read(\"any\")",
+        "create(\"users\")"
+      ],
+      "columns": [
+        {
+          "key": "event_id",
+          "type": "varchar",
+          "size": 64,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "user_id",
+          "type": "varchar",
+          "size": 64,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "display_name",
+          "type": "varchar",
+          "size": 120,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "text",
+          "type": "varchar",
+          "size": 500,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "created_at",
+          "type": "datetime",
+          "required": true,
+          "array": false
+        }
+      ],
+      "indexes": [
+        {
+          "key": "idx_event_messages_event_created",
+          "type": "key",
+          "columns": ["event_id", "created_at"],
+          "orders": ["ASC", "ASC"]
         }
       ]
     }

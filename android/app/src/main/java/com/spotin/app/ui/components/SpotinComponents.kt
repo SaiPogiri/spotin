@@ -25,15 +25,20 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Directions
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -368,6 +373,10 @@ fun SpotinDetailBottomSheet(
     watchedEpisode: Int,
     reviews: List<CommunityReview>,
     comments: List<EpisodeComment>,
+    eventMembers: List<com.spotin.app.model.EventMember> = emptyList(),
+    eventMessages: List<com.spotin.app.model.EventMessage> = emptyList(),
+    currentUserId: String = "local_user",
+    isGuest: Boolean = true,
     onToggleSave: (String) -> Unit,
     onToggleRsvp: (String) -> Unit,
     onToggleReminder: (String) -> Unit,
@@ -375,6 +384,10 @@ fun SpotinDetailBottomSheet(
     onMarkEpisodeWatched: (String, Int) -> Unit,
     onAddReview: (String, Int, String, String?) -> Unit,
     onAddComment: (String, String, Int?) -> Unit,
+    onJoinOrRequestEvent: (com.spotin.app.model.NearbyItem) -> Unit = {},
+    onSendEventMessage: (com.spotin.app.model.NearbyItem, String) -> Unit = { _, _ -> },
+    onDeleteEventMessage: (com.spotin.app.model.NearbyItem, String) -> Unit = { _, _ -> },
+    onPlanWatchParty: (com.spotin.app.model.WatchPartyPrefill) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -399,6 +412,9 @@ fun SpotinDetailBottomSheet(
     var selectedTag by remember(targetId) { mutableStateOf<String?>(null) }
     var reviewText by remember(targetId) { mutableStateOf("") }
     var commentText by remember(targetId) { mutableStateOf("") }
+    var eventDetailTab by remember(targetId) { mutableStateOf("details") }
+    var chatDraft by remember(targetId) { mutableStateOf("") }
+    var guestNotice by remember(targetId) { mutableStateOf(false) }
     val averageRating = if (reviews.isNotEmpty()) reviews.map { it.rating }.average() else null
 
     ModalBottomSheet(
@@ -515,18 +531,15 @@ fun SpotinDetailBottomSheet(
                     }
 
                     Text(item.title, style = MaterialTheme.typography.headlineSmall, color = SpotinTextPrimary)
-                    Text(
-                        text = buildString {
-                            append("Source: ")
-                            append(Formatting.friendlySourceName(item.source))
-                            item.releaseDate?.let {
-                                append(" · ")
-                                append(Formatting.formatShortDate(it))
-                            }
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SpotinTextMuted,
-                    )
+                    val srcLabel = Formatting.resolveFriendlySourceLabel(item.source, item.officialUrl)
+                    val hasSourceUrl = Formatting.isSafeHttpsUrl(item.officialUrl)
+                    if (item.releaseDate != null) {
+                        Text(
+                            text = "Release · ${Formatting.formatShortDate(item.releaseDate)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SpotinTextMuted,
+                        )
+                    }
 
                     if (item.synopsis.isNotBlank()) {
                         Text(item.synopsis, style = MaterialTheme.typography.bodyMedium, color = SpotinTextPrimary.copy(alpha = 0.88f))
@@ -566,7 +579,7 @@ fun SpotinDetailBottomSheet(
                         OutlinedButton(
                             onClick = { onToggleSave(item.id) },
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(50),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 containerColor = SpotinSecondaryButtonBg,
                                 contentColor = SpotinSecondaryButtonText,
@@ -582,26 +595,48 @@ fun SpotinDetailBottomSheet(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(if (isSaved) "Saved" else "Save", color = SpotinSecondaryButtonText)
                         }
-                        if (Formatting.isSafeHttpsUrl(item.officialUrl)) {
+                        if (hasSourceUrl) {
                             Button(
                                 onClick = { Formatting.openSafeHttpsUrl(context, item.officialUrl) },
                                 modifier = Modifier.weight(1.3f),
                                 colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = Color.White),
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(50),
                             ) {
-                                Text("Official Source", fontWeight = FontWeight.SemiBold)
+                                Text("View on $srcLabel", fontWeight = FontWeight.SemiBold)
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                             }
                         }
                     }
+
+                    OutlinedButton(
+                        onClick = {
+                            onPlanWatchParty(
+                                com.spotin.app.model.WatchPartyPrefill(
+                                    title = "${item.title} Watch Party",
+                                    category = if (item.type.equals("anime", true)) "Anime & Manga" else "Movie Night",
+                                    sourceUrl = item.officialUrl,
+                                    note = "Watching ${item.title} together — bring snacks!",
+                                )
+                            )
+                            onDismiss()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.55f)),
+                    ) {
+                        Icon(Icons.Rounded.Groups, contentDescription = null, tint = AccentViolet, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Plan a Watch Party", color = SpotinTextPrimary, fontWeight = FontWeight.SemiBold)
+                    }
                 }
 
                 is DetailContent.NewsDetail -> {
                     val item = detail.item
+                    val srcLabel = Formatting.resolveFriendlySourceLabel(item.sourceName, item.sourceUrl)
                     Surface(color = ElectricIndigo.copy(alpha = 0.2f), shape = RoundedCornerShape(50)) {
                         Text(
-                            text = item.sourceName,
+                            text = srcLabel,
                             style = MaterialTheme.typography.labelSmall,
                             color = ElectricIndigo,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -616,14 +651,14 @@ fun SpotinDetailBottomSheet(
                             onClick = { Formatting.openSafeHttpsUrl(context, item.sourceUrl) },
                             modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = Color.White),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(50),
                         ) {
-                            Text("Read on ${item.sourceName}", fontWeight = FontWeight.SemiBold)
+                            Text("Open Article", fontWeight = FontWeight.SemiBold)
                             Spacer(modifier = Modifier.width(6.dp))
                             Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                         }
                     } else {
-                        Text("Details from Spotin feed", style = MaterialTheme.typography.labelSmall, color = SpotinTextMuted)
+                        Text("Community Hosted on Spotin", style = MaterialTheme.typography.labelSmall, color = SpotinTextMuted)
                     }
                 }
 
@@ -754,29 +789,280 @@ fun SpotinDetailBottomSheet(
                             }
                         }
                     }
+                    val isHost = item.createdBy == currentUserId
+                    val isApproval = item.joinMode.equals("approval", ignoreCase = true)
+                    val myMember = eventMembers.firstOrNull { it.userId == currentUserId }
+                    val canChat = isHost || myMember?.status == "approved"
+                    val approvedCount = eventMembers.count { it.status == "approved" }
+                    val totalGoing = goingCount + approvedCount
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            color = if (isApproval) Color(0xFFFBBF24).copy(alpha = 0.16f) else SpotinSuccess.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(50),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = if (isApproval) Icons.Rounded.VerifiedUser else Icons.Rounded.Groups,
+                                    contentDescription = null,
+                                    tint = if (isApproval) Color(0xFFFBBF24) else SpotinSuccess,
+                                    modifier = Modifier.size(13.dp),
+                                )
+                                Text(
+                                    text = if (isApproval) "Approval" else "Direct Join",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isApproval) Color(0xFFFBBF24) else SpotinSuccess,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                        if (!item.isOffer) {
+                            Text("$totalGoing going", style = MaterialTheme.typography.labelSmall, color = SpotinTextMuted)
+                        }
+                    }
+
+                    // Details / Event Chat Switcher
+                    if (!item.isOffer) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = eventDetailTab == "details",
+                                onClick = { eventDetailTab = "details" },
+                                label = { Text("Details") },
+                                shape = RoundedCornerShape(50),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = SpotinChipInactiveBg,
+                                    labelColor = SpotinChipInactiveText,
+                                    selectedContainerColor = ElectricIndigo,
+                                    selectedLabelColor = SpotinTextPrimary,
+                                ),
+                            )
+                            FilterChip(
+                                selected = eventDetailTab == "chat",
+                                onClick = { eventDetailTab = "chat" },
+                                label = { Text(if (canChat) "Event Chat" else "Chat (Locked)") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (canChat) Icons.Rounded.ChatBubbleOutline else Icons.Rounded.Lock,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                },
+                                shape = RoundedCornerShape(50),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = SpotinChipInactiveBg,
+                                    labelColor = SpotinChipInactiveText,
+                                    selectedContainerColor = ElectricIndigo,
+                                    selectedLabelColor = SpotinTextPrimary,
+                                ),
+                            )
+                        }
+                    }
+
+                    if (!item.isOffer && eventDetailTab == "chat") {
+                        if (!canChat) {
+                            Surface(
+                                color = ObsidianSurfaceElevated,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = AccentViolet, modifier = Modifier.size(28.dp))
+                                    Text(
+                                        text = when {
+                                            myMember?.status == "pending" -> "Waiting for host approval"
+                                            isApproval -> "Request to join to unlock Event Chat"
+                                            else -> "Join Event to unlock Group Chat"
+                                        },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = SpotinTextPrimary,
+                                    )
+                                    Text(
+                                        text = "Text-only chat (max 500 chars) reserved for the host and approved attendees.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = SpotinTextMuted,
+                                    )
+                                    if (myMember?.status != "pending") {
+                                        Button(
+                                            onClick = {
+                                                if (isGuest && !isPriv) {
+                                                    guestNotice = true
+                                                }
+                                                onJoinOrRequestEvent(item)
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = Color.White),
+                                            shape = RoundedCornerShape(50),
+                                        ) {
+                                            Text(if (isApproval) "Request to Join" else "Join Event", fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            Surface(
+                                color = ObsidianSurfaceElevated,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text("Event Group Chat · text-only", style = MaterialTheme.typography.labelSmall, color = SpotinTextMuted)
+                                    if (eventMessages.isEmpty()) {
+                                        Text("No messages yet. Say hi to the group!", style = MaterialTheme.typography.bodySmall, color = SpotinTextMuted)
+                                    } else {
+                                        eventMessages.forEach { msg ->
+                                            val canDelete = isHost || msg.userId == currentUserId
+                                            Surface(
+                                                color = if (msg.userId == currentUserId) ElectricCyan.copy(alpha = 0.16f) else ObsidianSurface,
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                                    verticalAlignment = Alignment.Top,
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            "${if (msg.userId == currentUserId) "You" else msg.displayName} · ${msg.createdLabel}",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = AccentViolet,
+                                                        )
+                                                        Text(msg.text, style = MaterialTheme.typography.bodySmall, color = SpotinTextPrimary)
+                                                    }
+                                                    if (canDelete) {
+                                                        IconButton(
+                                                            onClick = { onDeleteEventMessage(item, msg.id) },
+                                                            modifier = Modifier.size(24.dp),
+                                                        ) {
+                                                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = SpotinTextMuted, modifier = Modifier.size(16.dp))
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        OutlinedTextField(
+                                            value = chatDraft,
+                                            onValueChange = { if (it.length <= 500) chatDraft = it },
+                                            placeholder = { Text("Message (${chatDraft.length}/500)") },
+                                            modifier = Modifier.weight(1f),
+                                            maxLines = 2,
+                                        )
+                                        IconButton(
+                                            onClick = {
+                                                val clean = chatDraft.trim()
+                                                if (clean.isNotEmpty()) {
+                                                    onSendEventMessage(item, clean)
+                                                    chatDraft = ""
+                                                }
+                                            },
+                                        ) {
+                                            Icon(Icons.Rounded.Send, contentDescription = "Send", tint = ElectricCyan)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (guestNotice && isGuest) {
+                        Surface(
+                            color = ElectricIndigo.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "Guest mode — saved locally on this device. Sign in from Profile to sync across devices.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SpotinTextPrimary,
+                                modifier = Modifier.padding(10.dp),
+                            )
+                        }
+                    }
+
+                    // One-Tap Action Bar + Source Attribution
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!item.isOffer && !isHost) {
+                            Button(
+                                onClick = {
+                                    if (isGuest && !isPriv) guestNotice = true
+                                    onJoinOrRequestEvent(item)
+                                },
+                                modifier = Modifier.weight(1f),
+                                enabled = myMember?.status != "pending",
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (myMember?.status == "approved") SpotinSuccess else ElectricCyan,
+                                    contentColor = Color.White,
+                                ),
+                                shape = RoundedCornerShape(50),
+                            ) {
+                                Text(
+                                    text = when (myMember?.status) {
+                                        "approved" -> "Joined ✓"
+                                        "pending" -> "Pending"
+                                        else -> if (isApproval) "Request Join" else "Join Event"
+                                    },
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
                         if (!item.isOffer) {
                             OutlinedButton(
                                 onClick = { onToggleRsvp(item.id) },
                                 modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(50),
                             ) {
                                 if (isGoing) {
                                     Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = SpotinSuccess, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
                                 }
-                                Text(if (isGoing) "Going" else "I'm Going", color = if (isGoing) SpotinSuccess else SpotinTextPrimary)
+                                Text(if (isGoing) "Saved RSVP" else "RSVP", color = if (isGoing) SpotinSuccess else SpotinTextPrimary)
                             }
                         }
-                        Button(
+                    }
+
+                    val evtSourceUrl = Formatting.sanitizeExternalUrl(item.sourceUrl)
+                        ?: if (!isPriv) Formatting.resolveVenueMapUrl(item.venueOrBrand, item.city) else null
+                    val evtSourceLabel = when {
+                        Formatting.isSafeHttpsUrl(item.sourceUrl) -> "Official Site"
+                        !isPriv -> "Venue Map"
+                        else -> "Community Hosted on Spotin"
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
                             onClick = { Formatting.openMapsDirections(context, "${item.venueOrBrand}, ${item.city}") },
                             modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = Color.White),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(50),
                         ) {
-                            Icon(Icons.Rounded.Directions, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.Directions, contentDescription = null, tint = AccentViolet, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Navigate")
+                            Text("Directions", color = SpotinTextPrimary)
+                        }
+                        if (evtSourceUrl != null) {
+                            OutlinedButton(
+                                onClick = { Formatting.openSafeHttpsUrl(context, evtSourceUrl) },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(50),
+                            ) {
+                                Text(evtSourceLabel, color = AccentViolet)
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = AccentViolet, modifier = Modifier.size(15.dp))
+                            }
                         }
                     }
                 }
@@ -794,12 +1080,32 @@ fun SpotinDetailBottomSheet(
                             onClick = { Formatting.openSafeHttpsUrl(context, detail.sourceUrl) },
                             modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = Color.White),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(50),
                         ) {
-                            Text("Open Match Center", fontWeight = FontWeight.SemiBold)
+                            Text("Open ${detail.sourceName}", fontWeight = FontWeight.SemiBold)
                             Spacer(modifier = Modifier.width(6.dp))
                             Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                         }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            onPlanWatchParty(
+                                com.spotin.app.model.WatchPartyPrefill(
+                                    title = "${detail.title} Screening",
+                                    category = "Sports / Turf",
+                                    sourceUrl = detail.sourceUrl,
+                                    note = "Watching ${detail.title} live together!",
+                                )
+                            )
+                            onDismiss()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.55f)),
+                    ) {
+                        Icon(Icons.Rounded.Groups, contentDescription = null, tint = AccentViolet, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Plan a Watch Party", color = SpotinTextPrimary, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

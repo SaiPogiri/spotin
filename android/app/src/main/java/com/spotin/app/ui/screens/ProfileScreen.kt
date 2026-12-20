@@ -75,9 +75,10 @@ fun ProfileScreen(
     onOpenLegal: (String) -> Unit,
     onContinueAsGuest: () -> Unit = {},
     onOpenHostEvent: () -> Unit = {},
-    onUpdateEvent: (id: String, title: String, city: String, venue: String, dateLabel: String) -> Unit = { _, _, _, _, _ -> },
+    onUpdateEvent: (id: String, title: String, city: String, venue: String, dateLabel: String, joinMode: String) -> Unit = { _, _, _, _, _, _ -> },
     onDeleteEvent: (id: String) -> Unit = {},
     onToggleRsvp: (id: String) -> Unit = {},
+    onUpdateMemberStatus: (eventId: String, memberId: String, status: String) -> Unit = { _, _, _ -> },
 ) {
     val context = LocalContext.current
     val savedItems = state.entertainment.filter { state.savedIds.contains(it.id) }
@@ -88,11 +89,19 @@ fun ProfileScreen(
     var editCity by remember { mutableStateOf("") }
     var editVenue by remember { mutableStateOf("") }
     var editDate by remember { mutableStateOf("") }
+    var editJoinMode by remember { mutableStateOf("direct") }
     var confirmDeleteId by remember { mutableStateOf<String?>(null) }
 
     val hostedEvents = remember(state.nearbyItems, state.privateEvents) {
         (state.privateEvents + state.nearbyItems.filter { it.createdBy == "local_user" })
             .distinctBy { it.id }
+    }
+    val pendingRequests = remember(hostedEvents, state.eventMembersByEvent) {
+        hostedEvents.flatMap { ev ->
+            state.eventMembersByEvent[ev.id].orEmpty()
+                .filter { it.status == "pending" }
+                .map { ev to it }
+        }
     }
     val rsvpedNearby = remember(state.nearbyItems, state.privateEvents, state.rsvpEventIds) {
         (state.nearbyItems + state.privateEvents)
@@ -259,6 +268,55 @@ fun ProfileScreen(
         }
 
         if (myEventsTab == "hosted") {
+            if (pendingRequests.isNotEmpty()) {
+                item(key = "pending_requests_card") {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .border(1.dp, Color(0xFFFBBF24).copy(alpha = 0.4f), RoundedCornerShape(18.dp)),
+                        color = Color(0xFFFBBF24).copy(alpha = 0.08f),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "Pending Join Requests (${pendingRequests.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = Color(0xFFFBBF24),
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            pendingRequests.forEach { (ev, mem) ->
+                                Surface(
+                                    color = ObsidianSurface,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(mem.displayName, style = MaterialTheme.typography.labelLarge, color = SpotinTextPrimary)
+                                            Text(ev.title, style = MaterialTheme.typography.bodySmall, color = SpotinTextMuted)
+                                        }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            TextButton(onClick = { onUpdateMemberStatus(ev.id, mem.id, "approved") }) {
+                                                Text("Approve", color = SpotinSuccess, fontWeight = FontWeight.SemiBold)
+                                            }
+                                            TextButton(onClick = { onUpdateMemberStatus(ev.id, mem.id, "declined") }) {
+                                                Text("Decline", color = MaterialTheme.colorScheme.error)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             if (hostedEvents.isEmpty()) {
                 item {
                     Surface(
@@ -322,9 +380,14 @@ fun ProfileScreen(
                                         modifier = Modifier.size(14.dp),
                                     )
                                     Text(
-                                        text = if (isPrivate) "Private · Invite-Only" else "Public · Live",
+                                        text = if (isPrivate) "Private" else "Public · Live",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (isPrivate) Color(0xFFFBBF24) else SpotinSuccess,
+                                    )
+                                    Text(
+                                        text = if (event.joinMode == "approval") "· Approval" else "· Direct Join",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (event.joinMode == "approval") Color(0xFFFBBF24) else ElectricIndigo,
                                     )
                                 }
                                 Text(event.category, style = MaterialTheme.typography.bodySmall, color = SpotinTextMuted)
@@ -362,10 +425,22 @@ fun ProfileScreen(
                                     singleLine = true,
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(
+                                        selected = editJoinMode == "direct",
+                                        onClick = { editJoinMode = "direct" },
+                                        label = { Text("Direct Join") },
+                                    )
+                                    FilterChip(
+                                        selected = editJoinMode == "approval",
+                                        onClick = { editJoinMode = "approval" },
+                                        label = { Text("Approval") },
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(
                                         onClick = {
                                             if (editTitle.trim().length >= 3 && editCity.isNotBlank() && editVenue.isNotBlank()) {
-                                                onUpdateEvent(event.id, editTitle, editCity, editVenue, editDate)
+                                                onUpdateEvent(event.id, editTitle, editCity, editVenue, editDate, editJoinMode)
                                                 editingEventId = null
                                             }
                                         },
@@ -416,6 +491,7 @@ fun ProfileScreen(
                                             editCity = event.city
                                             editVenue = event.venueOrBrand
                                             editDate = event.dateLabel
+                                            editJoinMode = event.joinMode
                                             confirmDeleteId = null
                                         },
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),

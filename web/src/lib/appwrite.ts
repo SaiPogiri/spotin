@@ -14,6 +14,8 @@ export const TABLE_IDS = {
   entertainmentItems: "entertainment_items",
   watchlists: "watchlists",
   localEvents: "local_events",
+  eventMembers: "event_members",
+  eventMessages: "event_messages",
   promotions: "promotions",
   newsFeed: "news_feed",
   posts: "posts",
@@ -49,4 +51,34 @@ export function createPublicEventOwnerPermissions(userId: string): string[] {
     Permission.update(Role.user(userId)),
     Permission.delete(Role.user(userId)),
   ];
+}
+
+export function createEventMemberPermissions(
+  memberUserId: string,
+  hostUserId?: string | null
+): string[] {
+  const perms = [
+    Permission.read(Role.any()),
+    Permission.update(Role.user(memberUserId)),
+    Permission.delete(Role.user(memberUserId)),
+  ];
+  if (hostUserId && hostUserId !== memberUserId) {
+    perms.push(Permission.update(Role.user(hostUserId)));
+    perms.push(Permission.delete(Role.user(hostUserId)));
+  }
+  return perms;
+}
+
+export function createEventMessagePermissions(
+  authorUserId: string,
+  hostUserId?: string | null
+): string[] {
+  const perms = [
+    Permission.read(Role.any()),
+    Permission.delete(Role.user(authorUserId)),
+  ];
+  if (hostUserId && hostUserId !== authorUserId) {
+    perms.push(Permission.delete(Role.user(hostUserId)));
+  }
+  return perms;
 }

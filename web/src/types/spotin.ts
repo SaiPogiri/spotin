@@ -128,6 +128,38 @@ export interface EventVerificationChecklist {
   lastVerifiedAt: string;
 }
 
+export type EventJoinMode = "direct" | "approval";
+
+export type EventMemberStatus = "pending" | "approved" | "declined";
+
+export interface EventMemberRow {
+  $id: string;
+  event_id: string;
+  user_id: string;
+  display_name: string;
+  status: EventMemberStatus;
+  created_at: string;
+  updated_at?: string | null;
+}
+
+export interface EventMessageRow {
+  $id: string;
+  event_id: string;
+  user_id: string;
+  display_name: string;
+  text: string;
+  created_at: string;
+}
+
+export interface WatchPartyPrefill {
+  title: string;
+  category: DiscoveryCategory;
+  sourceUrl?: string;
+  posterUrl?: string;
+  city?: string;
+  note?: string;
+}
+
 export interface LocalEventRow extends Models.Row {
   title: string;
   category: string;
@@ -142,6 +174,7 @@ export interface LocalEventRow extends Models.Row {
   registration_deadline?: string | null;
   previous_start_date?: string | null;
   mode?: EventMode;
+  join_mode?: EventJoinMode;
   anime_tags?: string[];
   language?: LanguagePreference | string;
   source_url?: string | null;
@@ -196,6 +229,7 @@ export interface SubmitDiscoveryInput {
   organizerName?: string;
   organizerType?: OrganizerType;
   visibility?: EventVisibility;
+  joinMode?: EventJoinMode;
   maxGuests?: number | null;
   whatToBring?: string;
   terms?: string;

@@ -337,6 +337,8 @@ class SpotinRepository : SpotinDataProvider {
                     details = obj.optString("address").takeIf { it.isNotBlank() && it != "null" }
                         ?: "Verify event timings directly with the venue before visiting.",
                     isOffer = false,
+                    joinMode = if (obj.optString("join_mode").equals("approval", ignoreCase = true)) "approval" else "direct",
+                    createdBy = obj.optString("created_by").takeIf { it.isNotBlank() && it != "null" },
                 )
             )
         }
@@ -1055,16 +1057,19 @@ class SpotinRepository : SpotinDataProvider {
         organizerType: String,
         organizerName: String,
         isPrivate: Boolean,
+        joinMode: String = "direct",
         isFree: Boolean,
         entryFee: Double,
         maxGuests: Int?,
         whatToBring: String?,
+        sourceUrl: String? = null,
     ): NearbyItem {
         val cleanTitle = title.trim().take(200)
         val cleanCity = city.trim().ifEmpty { "Visakhapatnam" }
         val cleanState = state?.trim()?.takeIf { it.isNotEmpty() }
         val cleanVenue = venue.trim().ifEmpty { "Local Venue" }
         val cleanOrg = organizerName.trim().ifEmpty { "$organizerType · $cleanVenue" }
+        val normalizedJoinMode = if (joinMode.equals("approval", ignoreCase = true)) "approval" else "direct"
         val inviteCode = if (isPrivate) Formatting.generateInviteCode() else null
         val created = NearbyItem(
             id = if (isPrivate) "priv_evt_${System.currentTimeMillis()}" else "local_evt_${System.currentTimeMillis()}",
@@ -1078,7 +1083,7 @@ class SpotinRepository : SpotinDataProvider {
             minBill = if (isFree) 0.0 else entryFee.coerceAtLeast(0.0),
             distanceKm = 0.5,
             verificationStatus = if (isPrivate) "community_confirmed" else "community_reported",
-            sourceUrl = null,
+            sourceUrl = Formatting.sanitizeExternalUrl(sourceUrl),
             details = if (isPrivate) {
                 "Private gathering hosted by $cleanOrg ($organizerType). Visible only to invitees."
             } else {
@@ -1088,6 +1093,7 @@ class SpotinRepository : SpotinDataProvider {
             isVerifiedHost = false,
             baseGoingCount = 1,
             visibility = if (isPrivate) "private" else "public",
+            joinMode = normalizedJoinMode,
             inviteCode = inviteCode,
             organizerType = organizerType,
             organizerName = cleanOrg,
@@ -1107,6 +1113,7 @@ class SpotinRepository : SpotinDataProvider {
         city: String,
         venue: String,
         dateLabel: String,
+        joinMode: String? = null,
     ): NearbyItem? {
         val cleanTitle = title.trim().take(200)
         val cleanCity = city.trim()
@@ -1119,6 +1126,7 @@ class SpotinRepository : SpotinDataProvider {
                 city = cleanCity.ifEmpty { current.city },
                 venueOrBrand = cleanVenue.ifEmpty { current.venueOrBrand },
                 dateLabel = dateLabel.trim().ifEmpty { current.dateLabel },
+                joinMode = if (joinMode == "approval" || joinMode == "direct") joinMode else current.joinMode,
                 subtitle = "${cleanVenue.ifEmpty { current.venueOrBrand }} · ${current.organizerName ?: current.organizerType ?: "Host"}",
             )
             privateEventStore[idx] = updated

@@ -81,6 +81,18 @@ const PERMISSION_TARGETS = [
     rowSecurity: true,
     note: "create(users), rowSecurity=true",
   },
+  {
+    tableId: "event_members",
+    permissions: [Permission.read(Role.any()), Permission.create(Role.users())],
+    rowSecurity: true,
+    note: "read(any), create(users), rowSecurity=true (host approves/declines requests)",
+  },
+  {
+    tableId: "event_messages",
+    permissions: [Permission.read(Role.any()), Permission.create(Role.users())],
+    rowSecurity: true,
+    note: "read(any), create(users), rowSecurity=true (text-only group chat, owner/host delete)",
+  },
 ];
 
 async function run() {

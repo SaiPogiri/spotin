@@ -7,6 +7,7 @@ import {
   Lock,
   Share2,
   ShieldAlert,
+  UserCheck,
   Users,
   X,
 } from "lucide-react";
@@ -24,12 +25,14 @@ import {
 } from "../lib/url";
 import type {
   DiscoveryCategory,
+  EventJoinMode,
   EventMode,
   EventVisibility,
   LanguagePreference,
   LocalEventRow,
   OrganizerType,
   SubmitDiscoveryInput,
+  WatchPartyPrefill,
 } from "../types/spotin";
 
 export interface SubmitDiscoveryOutcome {
@@ -43,8 +46,10 @@ interface SubmitDiscoveryModalProps {
   open: boolean;
   defaultCity?: string;
   defaultCategory?: DiscoveryCategory;
+  prefill?: WatchPartyPrefill | null;
   isSignedIn: boolean;
   onClose: () => void;
+  onOpenAuth?: () => void;
   onSubmit: (
     input: SubmitDiscoveryInput
   ) => Promise<SubmitDiscoveryOutcome | void>;
@@ -80,12 +85,15 @@ export function SubmitDiscoveryModal({
   open,
   defaultCity = "",
   defaultCategory = "Events",
+  prefill = null,
   isSignedIn,
   onClose,
+  onOpenAuth,
   onSubmit,
   onOpenEventDetail,
 }: SubmitDiscoveryModalProps) {
   const [visibility, setVisibility] = useState<EventVisibility>("public");
+  const [joinMode, setJoinMode] = useState<EventJoinMode>("direct");
   const [organizerType, setOrganizerType] =
     useState<OrganizerType>("Friend Group");
   const [title, setTitle] = useState("");
@@ -122,15 +130,25 @@ export function SubmitDiscoveryModal({
 
   useEffect(() => {
     if (!open) return;
-    setCategory(defaultCategory);
+    setCategory(prefill?.category ?? defaultCategory);
     setVisibility("public");
+    setJoinMode("direct");
     setMode("offline");
     setAnimeTags([]);
     setOrganizerType("Friend Group");
     setConfirmation(null);
     setInviteCopied(false);
     setError(null);
-    if (defaultCity && defaultCity !== "all") {
+    if (prefill) {
+      setTitle(prefill.title.slice(0, 200));
+      setSourceUrl(prefill.sourceUrl ?? "");
+      setWhatToBring(prefill.note ?? "Snacks, drinks, and good energy!");
+      if (prefill.city && prefill.city !== "all") {
+        setCity(prefill.city);
+      } else if (defaultCity && defaultCity !== "all") {
+        setCity(defaultCity);
+      }
+    } else if (defaultCity && defaultCity !== "all") {
       setCity(defaultCity);
     }
     const onKeyDown = (event: KeyboardEvent) => {
@@ -138,7 +156,7 @@ export function SubmitDiscoveryModal({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, defaultCity, defaultCategory, onClose]);
+  }, [open, defaultCity, defaultCategory, prefill, onClose]);
 
   if (!open) return null;
 
@@ -179,6 +197,11 @@ export function SubmitDiscoveryModal({
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError(null);
+
+    if (!isPrivate && isEventLike && !isSignedIn) {
+      setError("Sign in to publish a public event live — or switch to Private / Invite-Only to create a local invite right now.");
+      return;
+    }
 
     const cleanTitle = title.trim();
     const cleanCity = city.trim();
@@ -254,6 +277,7 @@ export function SubmitDiscoveryModal({
         organizerName: organizerName.trim() || `${organizerType} · ${cleanVenue}`,
         organizerType: isEventLike ? organizerType : undefined,
         visibility: isEventLike ? visibility : "public",
+        joinMode: isEventLike ? joinMode : "direct",
         address: address.trim() || undefined,
         startDate: startDate || undefined,
         endDate: endDate || undefined,
@@ -493,7 +517,7 @@ export function SubmitDiscoveryModal({
                         Public Event
                       </span>
                       <span className="mt-0.5 block text-[11px] leading-snug text-[var(--muted)]">
-                        Listed on Nearby, Map, Sports &amp; Home after review.
+                        Listed live on Nearby, Map, Sports &amp; Home right away.
                       </span>
                     </span>
                   </button>
@@ -525,6 +549,92 @@ export function SubmitDiscoveryModal({
                   </button>
                 </div>
               </div>
+
+              {/* Join Mode Toggle (Direct Join vs Approval Join) */}
+              {isEventLike && (
+                <div className="space-y-2">
+                  <span className="block text-xs font-semibold text-[var(--text)]">
+                    How can people join &amp; unlock Group Chat?
+                  </span>
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() => setJoinMode("direct")}
+                      aria-pressed={joinMode === "direct"}
+                      className={`flex items-start gap-3 rounded-2xl border p-3.5 text-left transition-all ${
+                        joinMode === "direct"
+                          ? "border-emerald-400/60 bg-emerald-500/10 text-[var(--text)]"
+                          : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] hover:border-emerald-400/40"
+                      }`}
+                    >
+                      <Users
+                        className={`mt-0.5 h-4 w-4 shrink-0 ${
+                          joinMode === "direct" ? "text-emerald-300" : "text-[var(--muted)]"
+                        }`}
+                        aria-hidden={true}
+                      />
+                      <span>
+                        <span className="block text-xs font-semibold text-[var(--text)]">
+                          Direct Join
+                        </span>
+                        <span className="mt-0.5 block text-[11px] leading-snug text-[var(--muted)]">
+                          Instant join — unlocks event group chat right away.
+                        </span>
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setJoinMode("approval")}
+                      aria-pressed={joinMode === "approval"}
+                      className={`flex items-start gap-3 rounded-2xl border p-3.5 text-left transition-all ${
+                        joinMode === "approval"
+                          ? "border-amber-400/60 bg-amber-500/10 text-[var(--text)]"
+                          : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] hover:border-amber-400/40"
+                      }`}
+                    >
+                      <UserCheck
+                        className={`mt-0.5 h-4 w-4 shrink-0 ${
+                          joinMode === "approval" ? "text-amber-300" : "text-[var(--muted)]"
+                        }`}
+                        aria-hidden={true}
+                      />
+                      <span>
+                        <span className="block text-xs font-semibold text-[var(--text)]">
+                          Approval Join
+                        </span>
+                        <span className="mt-0.5 block text-[11px] leading-snug text-[var(--muted)]">
+                          Approve requests in My Events before chat &amp; address unlock.
+                        </span>
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Friendly Guest Mode Notice */}
+              {!isSignedIn && isEventLike && !isPrivate && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-violet-400/35 bg-violet-500/10 p-3.5">
+                  <p className="text-xs text-[var(--text)]">
+                    <strong className="font-semibold text-[var(--accent-soft)]">
+                      Sign in to publish public events
+                    </strong>{" "}
+                    so everyone on Web &amp; Android can discover and join.
+                  </p>
+                  {onOpenAuth && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleResetAndClose();
+                        onOpenAuth();
+                      }}
+                      className="spotin-btn-primary shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-semibold"
+                    >
+                      Sign In
+                    </button>
+                  )}
+                </div>
+              )}
 
               {/* Organizer Type Pills */}
               {isEventLike && (

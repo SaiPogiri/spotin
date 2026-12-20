@@ -15,20 +15,31 @@ import {
   Globe,
   Lock,
   MapPin,
+  MessageCircle,
   Navigation,
   RefreshCw,
   Share2,
   ShieldCheck,
+  Sparkles,
   Star,
   Ticket,
+  UserCheck,
+  UserPlus,
   Users,
   X,
 } from "lucide-react";
 import { DigitalEventPassModal } from "./DigitalEventPassModal";
+import { EventChatPanel } from "./EventChatPanel";
 import { ReportIssueModal } from "./ReportIssueModal";
 import { ReviewsAndComments } from "./ReviewsAndComments";
 import { VerificationBadge } from "./VerificationBadge";
 import { formatLocalCurrency } from "../lib/currency";
+import { resolveSourceInfo } from "../lib/sourceLinks";
+import {
+  fetchEventMembers,
+  joinOrRequestEvent,
+  resolveEventJoinMode,
+} from "../services/eventSocialService";
 import {
   cacheLiveEntertainmentItem,
   getEventRsvp,
@@ -56,7 +67,9 @@ import {
   shareSpotinItem,
 } from "../lib/url";
 import type {
+  AuthUser,
   EntertainmentItemRow,
+  EventMemberRow,
   EventRsvpRecord,
   ListingIssueReason,
   LocalEventRow,
@@ -67,6 +80,7 @@ import type {
   SocialTargetType,
   SportsFixture,
   VerificationStatus,
+  WatchPartyPrefill,
 } from "../types/spotin";
 
 export type DetailModalItem =
@@ -78,11 +92,14 @@ export type DetailModalItem =
 
 interface DetailModalProps {
   item: DetailModalItem | null;
+  currentUser?: AuthUser | null;
   currentUserId?: string;
   currentUserName?: string;
   onClose: () => void;
+  onOpenAuth?: () => void;
   isSaved?: boolean;
   onAddToWatchlist?: (itemId: string) => void;
+  onPlanWatchParty?: (prefill: WatchPartyPrefill) => void;
   onUpdateVerification?: (
     kind: "event" | "promotion",
     rowId: string,
@@ -210,11 +227,14 @@ function getImageUrl(item: DetailModalItem): string | null {
 
 export function DetailModal({
   item,
+  currentUser = null,
   currentUserId = "guest-local",
   currentUserName = "Guest Member",
   onClose,
+  onOpenAuth,
   isSaved = false,
   onAddToWatchlist,
+  onPlanWatchParty,
   onUpdateVerification,
   onSubmitReport,
   onNotify,
@@ -236,6 +256,10 @@ export function DetailModal({
     tone: "success" | "warning" | "error";
     text: string;
   } | null>(null);
+  const [detailTab, setDetailTab] = useState<"details" | "chat">("details");
+  const [eventMembers, setEventMembers] = useState<EventMemberRow[]>([]);
+  const [joiningEvent, setJoiningEvent] = useState(false);
+  const [showGuestJoinPrompt, setShowGuestJoinPrompt] = useState(false);
 
   useEffect(() => {
     setImageFailed(false);
@@ -243,6 +267,9 @@ export function DetailModal({
     setReportModalOpen(false);
     setCheckInInput("");
     setCheckInResult(null);
+    setDetailTab("details");
+    setEventMembers([]);
+    setShowGuestJoinPrompt(false);
     if (!item) return;
     const targetId = getTargetId(item);
     setReminderActive(getReminderIds().includes(targetId));
@@ -252,11 +279,19 @@ export function DetailModal({
       setRsvp(getEventRsvp(item.data.$id));
       setLocalInviteCode(item.data.invite_code ?? null);
       setLocalInviteRevoked(Boolean(item.data.invite_revoked));
+      let active = true;
+      void fetchEventMembers(item.data.$id).then((res) => {
+        if (active) setEventMembers(res.members);
+      });
+      return () => {
+        active = false;
+      };
     } else {
       setRsvp(null);
       setLocalInviteCode(null);
       setLocalInviteRevoked(false);
     }
+    return undefined;
   }, [item]);
 
   useEffect(() => {
@@ -279,6 +314,7 @@ export function DetailModal({
   const category = getCategoryLabel(item);
   const sourceLabel = getSourceLabel(item);
   const externalUrl = getExternalUrl(item);
+  const sourceInfo = resolveSourceInfo(item);
   const rawImageUrl = getImageUrl(item);
   const showImage = Boolean(rawImageUrl && !imageFailed);
   const statusLabel = getStatusLabel(item);
@@ -337,6 +373,30 @@ export function DetailModal({
   const hasValidPrivateInvite =
     !isPrivateEvent || Boolean(localInviteCode && !localInviteRevoked);
 
+  const eventJoinMode =
+    item.kind === "event" ? resolveEventJoinMode(item.data) : "direct";
+
+  const isEventHost =
+    item.kind === "event" &&
+    Boolean(currentUser && item.data.created_by && item.data.created_by === currentUser.$id);
+
+  const myMemberRecord =
+    item.kind === "event" && currentUser
+      ? eventMembers.find((m) => m.user_id === currentUser.$id) ?? null
+      : null;
+
+  const myMemberStatus = myMemberRecord?.status ?? null;
+
+  const canAccessEventChat =
+    item.kind === "event" && Boolean(currentUser && (isEventHost || myMemberStatus === "approved"));
+
+  const canSeeExactAddress =
+    item.kind !== "event" ||
+    (hasValidPrivateInvite &&
+      (eventJoinMode !== "approval" || isEventHost || myMemberStatus === "approved"));
+
+  const approvedMemberCount = eventMembers.filter((m) => m.status === "approved").length;
+
   const eventCountdown =
     item.kind === "event"
       ? getEventCountdown(item.data.start_date, item.data.registration_deadline)
@@ -345,7 +405,8 @@ export function DetailModal({
   const goingCount =
     item.kind === "event"
       ? (isPrivateEvent ? item.data.base_going_count ?? 1 : item.data.base_going_count ?? 12) +
-        (rsvp?.status === "going" ? 1 : 0)
+        (rsvp?.status === "going" ? 1 : 0) +
+        approvedMemberCount
       : 0;
 
   const maxGuests =
@@ -355,6 +416,66 @@ export function DetailModal({
 
   const spotsRemaining =
     maxGuests !== null ? Math.max(0, maxGuests - goingCount) : null;
+
+  const handleJoinOrRequest = async () => {
+    if (item.kind !== "event") return;
+    if (!currentUser) {
+      setShowGuestJoinPrompt(true);
+      onNotify?.("Sign in to join & unlock Event Chat.");
+      return;
+    }
+    setJoiningEvent(true);
+    try {
+      const { member } = await joinOrRequestEvent({
+        event: item.data,
+        user: currentUser,
+      });
+      setEventMembers((prev) => {
+        const exists = prev.some((m) => m.$id === member.$id);
+        return exists ? prev.map((m) => (m.$id === member.$id ? member : m)) : [...prev, member];
+      });
+      if (member.status === "approved") {
+        setRsvp(setEventRsvp(item.data.$id, "going"));
+        setDetailTab("chat");
+        onNotify?.("You joined! Group Chat is now unlocked.");
+      } else {
+        onNotify?.("Join request sent to the host for approval.");
+      }
+    } catch (err) {
+      onNotify?.(
+        err instanceof Error && err.message
+          ? err.message
+          : "Could not join event right now."
+      );
+    } finally {
+      setJoiningEvent(false);
+    }
+  };
+
+  const canPlanWatchParty =
+    Boolean(onPlanWatchParty) &&
+    (item.kind === "entertainment" || item.kind === "sport");
+
+  const handlePlanWatchPartyClick = () => {
+    if (!onPlanWatchParty) return;
+    if (item.kind === "entertainment") {
+      onPlanWatchParty({
+        title: `${title} Watch Party`,
+        category: item.data.type.toLowerCase() === "anime" ? "Anime & Manga" : "Movie Night",
+        sourceUrl: sourceInfo.url ?? undefined,
+        note: `Watching ${title} together — bring snacks & good energy!`,
+      });
+      onClose();
+    } else if (item.kind === "sport") {
+      onPlanWatchParty({
+        title: `${title} Screening`,
+        category: "Sports Events",
+        sourceUrl: sourceInfo.url ?? undefined,
+        note: `${item.data.competition} live watch meetup.`,
+      });
+      onClose();
+    }
+  };
 
   const handleRsvp = (nextStatus: RsvpStatus) => {
     if (item.kind !== "event") return;
@@ -552,6 +673,29 @@ export function DetailModal({
                 </span>
               )}
 
+              {item.kind === "event" && (
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold backdrop-blur-md ${
+                    eventJoinMode === "approval"
+                      ? "border-amber-400/40 bg-amber-500/25 text-amber-100"
+                      : "border-emerald-400/40 bg-emerald-500/25 text-emerald-100"
+                  }`}
+                >
+                  {eventJoinMode === "approval" ? (
+                    <UserCheck className="h-3 w-3" aria-hidden={true} />
+                  ) : (
+                    <Users className="h-3 w-3" aria-hidden={true} />
+                  )}
+                  <span>{eventJoinMode === "approval" ? "Approval" : "Direct Join"}</span>
+                </span>
+              )}
+
+              {item.kind === "event" && isFreeEvent && (
+                <span className="rounded-full border border-emerald-400/35 bg-emerald-500/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-100 backdrop-blur-md">
+                  Free
+                </span>
+              )}
+
               {(item.kind === "event" || item.kind === "promotion") &&
                 !(item.kind === "event" && item.data.visibility === "private") && (
                   <VerificationBadge status={item.data.verification_status} />
@@ -589,7 +733,7 @@ export function DetailModal({
           {/* Body Content */}
           <div className="space-y-5 p-5 sm:p-7">
             <div>
-              <p className="text-xs font-semibold text-[var(--muted)]">{sourceLabel}</p>
+              <p className="text-xs font-semibold text-[var(--accent-soft)]">{sourceLabel}</p>
               <h2
                 id="detail-modal-title"
                 className="mt-1 font-display text-2xl font-bold leading-snug text-[var(--text)] sm:text-3xl"
@@ -597,6 +741,197 @@ export function DetailModal({
                 {title}
               </h2>
             </div>
+
+            {/* Consistent One-Tap Action Bar */}
+            <div className="flex flex-wrap items-center gap-2">
+              {item.kind === "event" && !isEventHost && (
+                <button
+                  type="button"
+                  disabled={joiningEvent || myMemberStatus === "pending"}
+                  onClick={() => void handleJoinOrRequest()}
+                  className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-all active:scale-[0.98] whitespace-nowrap disabled:opacity-70 ${
+                    myMemberStatus === "approved"
+                      ? "border border-emerald-400/45 bg-emerald-500/18 text-emerald-200"
+                      : myMemberStatus === "pending"
+                        ? "border border-amber-400/40 bg-amber-500/15 text-amber-200"
+                        : "spotin-btn-primary"
+                  }`}
+                >
+                  {myMemberStatus === "approved" ? (
+                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden={true} />
+                  ) : myMemberStatus === "pending" ? (
+                    <Clock className="h-3.5 w-3.5" aria-hidden={true} />
+                  ) : (
+                    <UserPlus className="h-3.5 w-3.5" aria-hidden={true} />
+                  )}
+                  <span>
+                    {joiningEvent
+                      ? "Joining..."
+                      : myMemberStatus === "approved"
+                        ? "Joined ✓"
+                        : myMemberStatus === "pending"
+                          ? "Pending Approval"
+                          : eventJoinMode === "approval"
+                            ? "Request to Join"
+                            : "Join Event"}
+                  </span>
+                </button>
+              )}
+
+              {item.kind === "event" && (
+                <button
+                  type="button"
+                  onClick={() => setDetailTab(detailTab === "chat" ? "details" : "chat")}
+                  className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-all active:scale-[0.98] whitespace-nowrap ${
+                    detailTab === "chat"
+                      ? "spotin-chip-active"
+                      : "spotin-btn-secondary"
+                  }`}
+                >
+                  {canAccessEventChat ? (
+                    <MessageCircle className="h-3.5 w-3.5 text-[var(--accent-soft)]" aria-hidden={true} />
+                  ) : (
+                    <Lock className="h-3.5 w-3.5 text-[var(--muted)]" aria-hidden={true} />
+                  )}
+                  <span>Chat</span>
+                </button>
+              )}
+
+              {item.kind === "entertainment" && onAddToWatchlist && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    cacheLiveEntertainmentItem(item.data);
+                    onAddToWatchlist(item.data.$id);
+                  }}
+                  disabled={isSaved}
+                  className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-all active:scale-[0.98] whitespace-nowrap ${
+                    isSaved
+                      ? "border border-emerald-400/40 bg-emerald-500/15 text-emerald-200"
+                      : "spotin-btn-primary"
+                  }`}
+                >
+                  {isSaved ? (
+                    <Check className="h-3.5 w-3.5" aria-hidden={true} />
+                  ) : (
+                    <Bookmark className="h-3.5 w-3.5" aria-hidden={true} />
+                  )}
+                  <span>{isSaved ? "Saved" : "Save"}</span>
+                </button>
+              )}
+
+              {canPlanWatchParty && (
+                <button
+                  type="button"
+                  onClick={handlePlanWatchPartyClick}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full border border-violet-400/40 bg-violet-500/15 px-4 py-2 text-xs font-semibold text-violet-100 transition-all hover:bg-violet-500/25 active:scale-[0.98] whitespace-nowrap"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-[var(--accent-soft)]" aria-hidden={true} />
+                  <span>Plan a Watch Party</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => void handleShare()}
+                className="spotin-btn-secondary inline-flex min-h-[42px] items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-all active:scale-[0.98] whitespace-nowrap"
+              >
+                <Share2 className="h-3.5 w-3.5 text-[var(--accent-soft)]" aria-hidden={true} />
+                <span>Share</span>
+              </button>
+
+              {sourceInfo.url ? (
+                <a
+                  href={sourceInfo.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="spotin-btn-secondary inline-flex min-h-[42px] items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-all hover:border-[var(--accent)]/60 active:scale-[0.98] whitespace-nowrap"
+                >
+                  <span>{sourceInfo.actionLabel}</span>
+                  <ExternalLink className="h-3.5 w-3.5 text-[var(--accent-soft)]" aria-hidden={true} />
+                </a>
+              ) : (
+                <span className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2 text-xs font-medium text-[var(--muted)] whitespace-nowrap">
+                  <span>{sourceInfo.sourceName}</span>
+                </span>
+              )}
+            </div>
+
+            {showGuestJoinPrompt && !currentUser && item.kind === "event" && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-violet-400/35 bg-violet-500/12 px-4 py-3">
+                <p className="text-xs text-[var(--text)]">
+                  <strong className="font-semibold text-[var(--accent-soft)]">Sign in to join</strong>{" "}
+                  and unlock this event&apos;s group chat and venue details.
+                </p>
+                {onOpenAuth && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenAuth();
+                    }}
+                    className="spotin-btn-primary shrink-0 rounded-full px-4 py-1.5 text-xs font-semibold"
+                  >
+                    Sign In
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Event Details / Chat Tabs */}
+            {item.kind === "event" && (
+              <div
+                role="tablist"
+                aria-label="Event sections"
+                className="flex items-center gap-2 border-b border-[var(--border)] pb-3"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={detailTab === "details"}
+                  onClick={() => setDetailTab("details")}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
+                    detailTab === "details" ? "spotin-chip-active" : "spotin-chip-inactive"
+                  }`}
+                >
+                  <span>Details</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={detailTab === "chat"}
+                  onClick={() => setDetailTab("chat")}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
+                    detailTab === "chat" ? "spotin-chip-active" : "spotin-chip-inactive"
+                  }`}
+                >
+                  {canAccessEventChat ? (
+                    <MessageCircle className="h-3.5 w-3.5" aria-hidden={true} />
+                  ) : (
+                    <Lock className="h-3 w-3" aria-hidden={true} />
+                  )}
+                  <span>Event Chat</span>
+                </button>
+              </div>
+            )}
+
+            {item.kind === "event" && detailTab === "chat" ? (
+              <EventChatPanel
+                event={item.data}
+                currentUser={currentUser}
+                joinMode={eventJoinMode}
+                memberStatus={myMemberStatus}
+                isHost={isEventHost}
+                joining={joiningEvent}
+                onJoinOrRequest={() => void handleJoinOrRequest()}
+                onOpenAuth={() => {
+                  onClose();
+                  onOpenAuth?.();
+                }}
+                onNotify={onNotify}
+              />
+            ) : (
+            <>
 
             {/* Metadata Strip */}
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] px-4 py-3 text-xs text-[var(--muted)]">
@@ -652,9 +987,13 @@ export function DetailModal({
                   <span className="inline-flex items-center gap-1.5 text-[var(--text)]">
                     <MapPin className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
                     <span>
-                      {hasValidPrivateInvite
+                      {canSeeExactAddress
                         ? `${item.data.venue}${item.data.address ? ` · ${item.data.address}` : `, ${item.data.city}`}`
-                        : `${item.data.city} · Exact address hidden until valid invite is entered`}
+                        : `${item.data.city} · ${
+                            hasValidPrivateInvite
+                              ? "Exact address unlocks after host approval"
+                              : "Exact address hidden until valid invite is entered"
+                          }`}
                     </span>
                   </span>
                   <span className="font-mono tabular-nums">
@@ -1047,7 +1386,7 @@ export function DetailModal({
                 <span>{reminderActive ? "Reminding" : "Remind Me"}</span>
               </button>
 
-              {directionsUrl && hasValidPrivateInvite && (
+              {directionsUrl && canSeeExactAddress && (
                 <a
                   href={directionsUrl}
                   target="_blank"
@@ -1098,20 +1437,32 @@ export function DetailModal({
                   <span>Report Issue</span>
                 </button>
               )}
+            </div>
 
-              {externalUrl ? (
+            {/* Dedicated Clickable "Where to Check / Source" Row */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] px-4 py-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">
+                  Where to Check / Source
+                </p>
+                <p className="mt-0.5 truncate text-xs font-medium text-[var(--text)]">
+                  {sourceInfo.sourceName}
+                  {sourceInfo.isMapFallback ? " · Directions & location check" : ""}
+                </p>
+              </div>
+              {sourceInfo.url ? (
                 <a
-                  href={externalUrl}
+                  href={sourceInfo.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="spotin-btn-secondary inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold whitespace-nowrap shrink-0"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-violet-400/40 bg-violet-500/15 px-3.5 py-1.5 text-xs font-semibold text-violet-100 transition-colors hover:bg-violet-500/25"
                 >
-                  <span>Open on {sourceLabel}</span>
+                  <span>{sourceInfo.actionLabel}</span>
                   <ExternalLink className="h-3.5 w-3.5" aria-hidden={true} />
                 </a>
               ) : (
-                <span className="text-xs text-[var(--muted)]">
-                  Details from Spotin feed
+                <span className="inline-flex shrink-0 items-center rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-[11px] font-semibold text-[var(--muted)]">
+                  Community Hosted on Spotin
                 </span>
               )}
             </div>
@@ -1130,6 +1481,8 @@ export function DetailModal({
               }}
               onRatingChange={(average, count) => setLiveRating({ average, count })}
             />
+            </>
+            )}
           </div>
         </div>
       </div>

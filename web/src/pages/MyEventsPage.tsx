@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   CalendarCheck2,
   CalendarDays,
@@ -13,6 +13,9 @@ import {
   Ticket,
   Trash2,
   User,
+  UserCheck,
+  UserX,
+  Users,
   X,
 } from "lucide-react";
 import {
@@ -29,10 +32,22 @@ import {
   shareSpotinItem,
 } from "../lib/url";
 import {
+  fetchPendingRequestsForHost,
+  resolveEventJoinMode,
+  setStoredJoinMode,
+  updateMemberRequestStatus,
+} from "../services/eventSocialService";
+import {
   deletePublicEventRow,
   updatePublicEventRow,
 } from "../services/spotinService";
-import type { AuthUser, LocalEventRow, RsvpStatus } from "../types/spotin";
+import type {
+  AuthUser,
+  EventJoinMode,
+  EventMemberRow,
+  LocalEventRow,
+  RsvpStatus,
+} from "../types/spotin";
 
 type MyEventsTab = "hosted" | "rsvped";
 
@@ -54,6 +69,7 @@ interface EditDraft {
   venue: string;
   category: string;
   startDate: string;
+  joinMode: EventJoinMode;
 }
 
 function toLocalDateInput(iso?: string | null): string {
@@ -82,6 +98,10 @@ export function MyEventsPage({
   const [actionError, setActionError] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [pendingRequests, setPendingRequests] = useState<
+    Array<{ member: EventMemberRow; event: LocalEventRow }>
+  >([]);
+  const [busyRequestId, setBusyRequestId] = useState<string | null>(null);
 
   const privateEvents = useMemo(() => {
     void privateVersion;
@@ -109,6 +129,55 @@ export function MyEventsPage({
       })
       .sort((a, b) => (b.$createdAt || "").localeCompare(a.$createdAt || ""));
   }, [hostedPublicEvents, privateEvents]);
+
+  const loadPendingRequests = useCallback(async () => {
+    if (!user || hostedEvents.length === 0) {
+      setPendingRequests([]);
+      return;
+    }
+    try {
+      const rows = await fetchPendingRequestsForHost(hostedEvents);
+      setPendingRequests(rows);
+    } catch {
+      // Keep current list on transient error
+    }
+  }, [user, hostedEvents]);
+
+  useEffect(() => {
+    void loadPendingRequests();
+  }, [loadPendingRequests]);
+
+  const handleRequestAction = async (
+    event: LocalEventRow,
+    memberId: string,
+    status: "approved" | "declined"
+  ) => {
+    if (!user) return;
+    setBusyRequestId(memberId);
+    setActionError(null);
+    try {
+      await updateMemberRequestStatus({
+        event,
+        hostUserId: user.$id,
+        memberId,
+        status,
+      });
+      setPendingRequests((prev) => prev.filter((item) => item.member.$id !== memberId));
+      onNotify(
+        status === "approved"
+          ? "Member approved — Event Chat unlocked for them."
+          : "Join request declined."
+      );
+    } catch (err) {
+      setActionError(
+        err instanceof Error && err.message
+          ? err.message
+          : "Could not update request. Please try again."
+      );
+    } finally {
+      setBusyRequestId(null);
+    }
+  };
 
   const rsvpedEvents = useMemo(() => {
     const pool = [...events, ...privateEvents];
@@ -181,6 +250,7 @@ export function MyEventsPage({
       venue: ev.venue,
       category: ev.category,
       startDate: toLocalDateInput(ev.start_date),
+      joinMode: resolveEventJoinMode(ev),
     });
   };
 
@@ -202,6 +272,7 @@ export function MyEventsPage({
         : ev.start_date;
 
       if (editDraft.isPrivate) {
+        setStoredJoinMode(ev.$id, editDraft.joinMode);
         savePrivateEvent({
           ...ev,
           title: cleanTitle,
@@ -209,6 +280,7 @@ export function MyEventsPage({
           venue: cleanVenue,
           category: editDraft.category.trim() || ev.category,
           start_date: nextStartIso,
+          join_mode: editDraft.joinMode,
         });
         setPrivateVersion((v) => v + 1);
         onNotify("Private event updated.");
@@ -219,11 +291,17 @@ export function MyEventsPage({
           venue: cleanVenue,
           category: editDraft.category.trim() || ev.category,
           start_date: nextStartIso,
+          join_mode: editDraft.joinMode,
         });
         onEventsChange((prev) =>
           prev.map((row) =>
             row.$id === ev.$id
-              ? { ...row, ...updated, created_by: row.created_by ?? user?.$id ?? null }
+              ? {
+                  ...row,
+                  ...updated,
+                  join_mode: editDraft.joinMode,
+                  created_by: row.created_by ?? user?.$id ?? null,
+                }
               : row
           )
         );
@@ -409,12 +487,71 @@ export function MyEventsPage({
             </button>
           </div>
         ) : (
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="space-y-5">
+            {pendingRequests.length > 0 && (
+              <section className="space-y-3 rounded-2xl border border-amber-400/35 bg-amber-500/8 p-4 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="flex items-center gap-2 text-sm font-semibold text-amber-200">
+                    <UserCheck className="h-4 w-4" aria-hidden={true} />
+                    <span>Pending Join Requests</span>
+                    <span className="rounded-full bg-amber-500/20 px-2 py-0.5 font-mono text-xs tabular-nums">
+                      {pendingRequests.length}
+                    </span>
+                  </h2>
+                  <span className="text-[11px] text-[var(--muted)]">
+                    Approve to unlock Event Chat &amp; venue details
+                  </span>
+                </div>
+                <div className="space-y-2">
+                  {pendingRequests.map(({ member, event }) => {
+                    const busy = busyRequestId === member.$id;
+                    return (
+                      <div
+                        key={member.$id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-semibold text-[var(--text)]">
+                            {member.display_name}
+                          </p>
+                          <p className="truncate text-[11px] text-[var(--muted)]">
+                            Wants to join <span className="text-[var(--accent-soft)]">{event.title}</span>
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleRequestAction(event, member.$id, "approved")}
+                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50"
+                          >
+                            <Check className="h-3.5 w-3.5" aria-hidden={true} />
+                            <span>Approve</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleRequestAction(event, member.$id, "declined")}
+                            className="inline-flex items-center gap-1 rounded-lg border border-rose-400/35 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/20 disabled:opacity-50"
+                          >
+                            <UserX className="h-3.5 w-3.5" aria-hidden={true} />
+                            <span>Decline</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            <div className="grid gap-4 md:grid-cols-2">
             {hostedEvents.map((ev) => {
               const isPrivate = ev.visibility === "private";
               const isEditing = editDraft?.id === ev.$id;
               const isConfirmingDelete = confirmDeleteId === ev.$id;
               const isDeleting = deletingId === ev.$id;
+              const evJoinMode = resolveEventJoinMode(ev);
 
               return (
                 <article
@@ -422,20 +559,36 @@ export function MyEventsPage({
                   className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5 text-[11px] font-semibold ${
-                        isPrivate
-                          ? "border-amber-400/35 bg-amber-500/12 text-amber-200"
-                          : "border-emerald-400/35 bg-emerald-500/12 text-emerald-200"
-                      }`}
-                    >
-                      {isPrivate ? (
-                        <Lock className="h-3 w-3" aria-hidden={true} />
-                      ) : (
-                        <Globe className="h-3 w-3" aria-hidden={true} />
-                      )}
-                      <span>{isPrivate ? "Private · Invite-Only" : "Public · Live"}</span>
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5 text-[11px] font-semibold ${
+                          isPrivate
+                            ? "border-amber-400/35 bg-amber-500/12 text-amber-200"
+                            : "border-emerald-400/35 bg-emerald-500/12 text-emerald-200"
+                        }`}
+                      >
+                        {isPrivate ? (
+                          <Lock className="h-3 w-3" aria-hidden={true} />
+                        ) : (
+                          <Globe className="h-3 w-3" aria-hidden={true} />
+                        )}
+                        <span>{isPrivate ? "Private" : "Public · Live"}</span>
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-semibold ${
+                          evJoinMode === "approval"
+                            ? "border-amber-400/30 bg-amber-500/10 text-amber-200"
+                            : "border-violet-400/30 bg-violet-500/10 text-violet-200"
+                        }`}
+                      >
+                        {evJoinMode === "approval" ? (
+                          <UserCheck className="h-3 w-3" aria-hidden={true} />
+                        ) : (
+                          <Users className="h-3 w-3" aria-hidden={true} />
+                        )}
+                        <span>{evJoinMode === "approval" ? "Approval" : "Direct Join"}</span>
+                      </span>
+                    </div>
 
                     <span className="text-[11px] font-medium text-[var(--muted)]">
                       {ev.category}
@@ -473,6 +626,30 @@ export function MyEventsPage({
                         onChange={(e) => setEditDraft({ ...editDraft, startDate: e.target.value })}
                         className="spotin-input w-full rounded-lg px-3 py-2 text-xs"
                       />
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditDraft({ ...editDraft, joinMode: "direct" })}
+                          className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold ${
+                            editDraft.joinMode === "direct"
+                              ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-200"
+                              : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)]"
+                          }`}
+                        >
+                          Direct Join
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditDraft({ ...editDraft, joinMode: "approval" })}
+                          className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold ${
+                            editDraft.joinMode === "approval"
+                              ? "border-amber-400/50 bg-amber-500/15 text-amber-200"
+                              : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)]"
+                          }`}
+                        >
+                          Approval Join
+                        </button>
+                      </div>
                       <div className="flex flex-wrap items-center gap-2 pt-1">
                         <button
                           type="button"
@@ -602,6 +779,7 @@ export function MyEventsPage({
                 </article>
               );
             })}
+            </div>
           </div>
         )
       )}

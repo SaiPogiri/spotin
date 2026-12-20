@@ -63,6 +63,7 @@ import { ProfilePage } from "./pages/ProfilePage";
 import { ReviewQueuePage } from "./pages/ReviewQueuePage";
 import { SportsPage } from "./pages/Sports";
 import { WatchlistPage } from "./pages/WatchlistPage";
+import { setStoredJoinMode } from "./services/eventSocialService";
 import type { CatalogFallbackFlags } from "./services/spotinService";
 import type {
   DiscoveryCategory,
@@ -80,6 +81,7 @@ import type {
   ThemeMode,
   UpdateWatchlistInput,
   VerificationStatus,
+  WatchPartyPrefill,
 } from "./types/spotin";
 
 const ROUTE_PATHS: Record<SpotinRoute, string> = {
@@ -185,6 +187,8 @@ export function App() {
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
   const [submitDefaultCategory, setSubmitDefaultCategory] =
     useState<DiscoveryCategory>("Events");
+  const [watchPartyPrefill, setWatchPartyPrefill] =
+    useState<WatchPartyPrefill | null>(null);
   const [selectedDetail, setSelectedDetail] = useState<DetailModalItem | null>(null);
   const [smartRemindersEnabled, setSmartRemindersState] = useState<boolean>(() =>
     getSmartRemindersEnabled()
@@ -316,9 +320,22 @@ export function App() {
   }, [smartRemindersEnabled, showToast]);
 
   const openSubmitModal = useCallback((category: DiscoveryCategory = "Events") => {
+    setWatchPartyPrefill(null);
     setSubmitDefaultCategory(category);
     setSubmitModalOpen(true);
   }, []);
+
+  const handlePlanWatchParty = useCallback(
+    (prefill: WatchPartyPrefill) => {
+      setWatchPartyPrefill({
+        ...prefill,
+        city: prefill.city || activeLocation?.city || "Visakhapatnam",
+      });
+      setSubmitDefaultCategory(prefill.category);
+      setSubmitModalOpen(true);
+    },
+    [activeLocation?.city]
+  );
 
   const navigate = useCallback((route: SpotinRoute) => {
     setActiveRoute(route);
@@ -608,6 +625,7 @@ export function App() {
         organizer_name: input.organizerName?.trim() || input.venue.trim(),
         organizer_type: input.organizerType || "Friend Group",
         visibility: "private",
+        join_mode: input.joinMode === "approval" ? "approval" : "direct",
         invite_code: generateInviteCode(),
         max_guests: input.maxGuests ?? null,
         what_to_bring: input.whatToBring?.trim() || null,
@@ -615,6 +633,7 @@ export function App() {
       };
 
       const savedPrivate = savePrivateEvent(privateRow);
+      setStoredJoinMode(savedPrivate.$id, input.joinMode === "approval" ? "approval" : "direct");
       showToast("Private invite-only event created.");
       return {
         kind: "event",
@@ -633,6 +652,7 @@ export function App() {
             organizer_name: input.organizerName || undefined,
             organizer_type: input.organizerType || undefined,
             visibility: "public",
+            join_mode: input.joinMode === "approval" ? "approval" : "direct",
             state: input.state?.trim() || null,
             max_guests: input.maxGuests ?? null,
             what_to_bring: input.whatToBring?.trim() || null,
@@ -1050,15 +1070,18 @@ export function App() {
 
       <DetailModal
         item={selectedDetail}
+        currentUser={user}
         currentUserId={user?.$id ?? "guest"}
         currentUserName={user?.name || user?.email?.split("@")[0] || "Guest"}
         onClose={() => setSelectedDetail(null)}
+        onOpenAuth={() => setAuthModalOpen(true)}
         isSaved={
           selectedDetail?.kind === "entertainment"
             ? watchlistState.isSaved(selectedDetail.data.$id)
             : false
         }
         onAddToWatchlist={handleAddToWatchlist}
+        onPlanWatchParty={handlePlanWatchParty}
         onUpdateVerification={(kind, rowId, status) =>
           void handleUpdateVerification(kind, rowId, status)
         }
@@ -1095,8 +1118,13 @@ export function App() {
         open={submitModalOpen}
         defaultCity={activeLocation?.city ?? "Visakhapatnam"}
         defaultCategory={submitDefaultCategory}
+        prefill={watchPartyPrefill}
         isSignedIn={Boolean(user)}
-        onClose={() => setSubmitModalOpen(false)}
+        onClose={() => {
+          setSubmitModalOpen(false);
+          setWatchPartyPrefill(null);
+        }}
+        onOpenAuth={() => setAuthModalOpen(true)}
         onSubmit={handleSubmitDiscovery}
         onOpenEventDetail={(row) => setSelectedDetail({ kind: "event", data: row })}
       />

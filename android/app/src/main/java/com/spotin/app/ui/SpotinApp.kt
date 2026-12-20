@@ -47,8 +47,11 @@ import com.spotin.app.model.CommunityReview
 import com.spotin.app.model.DetailContent
 import com.spotin.app.model.EntertainmentItem
 import com.spotin.app.model.EpisodeComment
+import com.spotin.app.model.EventMember
+import com.spotin.app.model.EventMessage
 import com.spotin.app.model.NearbyItem
 import com.spotin.app.model.SpotinUiState
+import com.spotin.app.model.WatchPartyPrefill
 import com.spotin.app.ui.components.SpotinAssistantSheet
 import com.spotin.app.ui.components.SpotinDetailBottomSheet
 import com.spotin.app.ui.components.SubmitEventSheet
@@ -226,10 +229,12 @@ class SpotinViewModel(
         organizerType: String,
         organizerName: String,
         isPrivate: Boolean,
+        joinMode: String = "direct",
         isFree: Boolean,
         entryFee: Double,
         maxGuests: Int?,
         whatToBring: String?,
+        sourceUrl: String? = null,
     ): NearbyItem {
         val created = repository.createEvent(
             title = title,
@@ -241,10 +246,12 @@ class SpotinViewModel(
             organizerType = organizerType,
             organizerName = organizerName,
             isPrivate = isPrivate,
+            joinMode = joinMode,
             isFree = isFree,
             entryFee = entryFee,
             maxGuests = maxGuests,
             whatToBring = whatToBring,
+            sourceUrl = sourceUrl,
         )
         _uiState.update { current ->
             if (isPrivate) {
@@ -262,11 +269,12 @@ class SpotinViewModel(
         city: String,
         venue: String,
         dateLabel: String,
+        joinMode: String = "direct",
     ) {
         val cleanTitle = title.trim().take(200)
         val cleanCity = city.trim()
         val cleanVenue = venue.trim()
-        repository.updateEvent(eventId, cleanTitle, cleanCity, cleanVenue, dateLabel)
+        repository.updateEvent(eventId, cleanTitle, cleanCity, cleanVenue, dateLabel, joinMode)
         _uiState.update { current ->
             val updater: (NearbyItem) -> NearbyItem = { item ->
                 if (item.id == eventId) {
@@ -275,6 +283,7 @@ class SpotinViewModel(
                         city = cleanCity.ifEmpty { item.city },
                         venueOrBrand = cleanVenue.ifEmpty { item.venueOrBrand },
                         dateLabel = dateLabel.trim().ifEmpty { item.dateLabel },
+                        joinMode = joinMode,
                         subtitle = "${cleanVenue.ifEmpty { item.venueOrBrand }} · ${item.organizerName ?: item.organizerType ?: "Host"}",
                     )
                 } else {
@@ -285,6 +294,81 @@ class SpotinViewModel(
                 privateEvents = current.privateEvents.map(updater),
                 nearbyItems = current.nearbyItems.map(updater),
             )
+        }
+    }
+
+    fun joinOrRequestEvent(event: NearbyItem) {
+        val status = if (event.joinMode.equals("approval", ignoreCase = true)) "pending" else "approved"
+        _uiState.update { current ->
+            val existing = current.eventMembersByEvent[event.id].orEmpty().toMutableList()
+            val idx = existing.indexOfFirst { it.userId == current.currentUserId }
+            if (idx >= 0) {
+                if (existing[idx].status == "approved" || existing[idx].status == "pending") {
+                    return@update current
+                }
+                existing[idx] = existing[idx].copy(status = status)
+            } else {
+                existing.add(
+                    EventMember(
+                        id = "mem_${System.currentTimeMillis()}",
+                        eventId = event.id,
+                        userId = current.currentUserId,
+                        displayName = current.currentUserName,
+                        status = status,
+                    )
+                )
+            }
+            val nextMembers = current.eventMembersByEvent.toMutableMap()
+            nextMembers[event.id] = existing
+            val nextRsvps = if (status == "approved") current.rsvpEventIds + event.id else current.rsvpEventIds
+            current.copy(eventMembersByEvent = nextMembers, rsvpEventIds = nextRsvps)
+        }
+    }
+
+    fun updateMemberStatus(eventId: String, memberId: String, status: String) {
+        _uiState.update { current ->
+            val list = current.eventMembersByEvent[eventId].orEmpty().map {
+                if (it.id == memberId) it.copy(status = status) else it
+            }
+            val nextMap = current.eventMembersByEvent.toMutableMap()
+            nextMap[eventId] = list
+            current.copy(eventMembersByEvent = nextMap)
+        }
+    }
+
+    private val lastChatSentMs = mutableMapOf<String, Long>()
+
+    fun sendEventMessage(event: NearbyItem, text: String) {
+        val clean = text.trim().take(500)
+        if (clean.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val last = lastChatSentMs[event.id] ?: 0L
+        if (now - last < 1500L) return
+        lastChatSentMs[event.id] = now
+        _uiState.update { current ->
+            val existing = current.eventMessagesByEvent[event.id].orEmpty()
+            val msg = EventMessage(
+                id = "msg_$now",
+                eventId = event.id,
+                userId = current.currentUserId,
+                displayName = current.currentUserName,
+                text = clean,
+            )
+            val nextMap = current.eventMessagesByEvent.toMutableMap()
+            nextMap[event.id] = (existing + msg).takeLast(150)
+            current.copy(eventMessagesByEvent = nextMap)
+        }
+    }
+
+    fun deleteEventMessage(event: NearbyItem, messageId: String) {
+        _uiState.update { current ->
+            val existing = current.eventMessagesByEvent[event.id].orEmpty()
+            val nextList = existing.filterNot { msg ->
+                msg.id == messageId && (msg.userId == current.currentUserId || event.createdBy == current.currentUserId)
+            }
+            val nextMap = current.eventMessagesByEvent.toMutableMap()
+            nextMap[event.id] = nextList
+            current.copy(eventMessagesByEvent = nextMap)
         }
     }
 
@@ -310,6 +394,7 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsState()
     var activeDetail by remember { mutableStateOf<DetailContent?>(null) }
     var showHostSheet by remember { mutableStateOf(false) }
+    var watchPartyPrefill by remember { mutableStateOf<WatchPartyPrefill?>(null) }
     var showLocationSheet by remember { mutableStateOf(false) }
     var showAssistant by remember { mutableStateOf(false) }
 
@@ -432,12 +517,18 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
                             onOpenDetail = { activeDetail = it },
                             onOpenLegal = { section -> navController.navigate("legal/$section") },
                             onContinueAsGuest = { viewModel.continueAsGuest() },
-                            onOpenHostEvent = { showHostSheet = true },
-                            onUpdateEvent = { id, title, city, venue, dateLabel ->
-                                viewModel.updateEvent(id, title, city, venue, dateLabel)
+                            onOpenHostEvent = {
+                                watchPartyPrefill = null
+                                showHostSheet = true
+                            },
+                            onUpdateEvent = { id, title, city, venue, dateLabel, joinMode ->
+                                viewModel.updateEvent(id, title, city, venue, dateLabel, joinMode)
                             },
                             onDeleteEvent = { id -> viewModel.deleteEvent(id) },
                             onToggleRsvp = { id -> viewModel.toggleRsvp(id) },
+                            onUpdateMemberStatus = { evId, memId, status ->
+                                viewModel.updateMemberStatus(evId, memId, status)
+                            },
                         )
                     }
                     composable("legal/{section}") { entry ->
@@ -468,6 +559,10 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
             watchedEpisode = state.watchedEpisodes[targetId] ?: 0,
             reviews = state.reviewsByTarget[targetId].orEmpty(),
             comments = state.commentsByTarget[targetId].orEmpty(),
+            eventMembers = state.eventMembersByEvent[targetId].orEmpty(),
+            eventMessages = state.eventMessagesByEvent[targetId].orEmpty(),
+            currentUserId = state.currentUserId,
+            isGuest = state.isGuest,
             onToggleSave = { viewModel.toggleSaved(it) },
             onToggleRsvp = { viewModel.toggleRsvp(it) },
             onToggleReminder = { viewModel.toggleReminder(it) },
@@ -475,6 +570,15 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
             onMarkEpisodeWatched = { id, ep -> viewModel.markEpisodeWatched(id, ep) },
             onAddReview = { id, stars, text, tag -> viewModel.addReview(id, stars, text, tag) },
             onAddComment = { id, text, ep -> viewModel.addComment(id, text, ep) },
+            onJoinOrRequestEvent = { ev -> viewModel.joinOrRequestEvent(ev) },
+            onSendEventMessage = { ev, text -> viewModel.sendEventMessage(ev, text) },
+            onDeleteEventMessage = { ev, msgId -> viewModel.deleteEventMessage(ev, msgId) },
+            onPlanWatchParty = { prefill ->
+                watchPartyPrefill = prefill.copy(
+                    city = prefill.city ?: state.activeLocation?.city ?: "Visakhapatnam",
+                )
+                showHostSheet = true
+            },
             onDismiss = { activeDetail = null },
         )
     }
@@ -491,7 +595,8 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
     if (showHostSheet) {
         SubmitEventSheet(
             defaultCity = state.activeLocation?.city ?: "Visakhapatnam",
-            onCreateEvent = { title, category, city, stateName, venue, dateLabel, orgType, orgName, isPrivate, isFree, fee, maxGuests, whatToBring ->
+            prefill = watchPartyPrefill,
+            onCreateEvent = { title, category, city, stateName, venue, dateLabel, orgType, orgName, isPrivate, joinMode, isFree, fee, maxGuests, whatToBring, sourceUrl ->
                 viewModel.createEvent(
                     title = title,
                     category = category,
@@ -502,14 +607,19 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
                     organizerType = orgType,
                     organizerName = orgName,
                     isPrivate = isPrivate,
+                    joinMode = joinMode,
                     isFree = isFree,
                     entryFee = fee,
                     maxGuests = maxGuests,
                     whatToBring = whatToBring,
+                    sourceUrl = sourceUrl,
                 )
             },
             onOpenEventDetail = { item -> activeDetail = DetailContent.NearbyDetail(item) },
-            onDismiss = { showHostSheet = false },
+            onDismiss = {
+                showHostSheet = false
+                watchPartyPrefill = null
+            },
         )
     }
 
