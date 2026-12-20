@@ -50,7 +50,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.IconButton
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import com.spotin.app.BuildConfig
 import com.spotin.app.data.Formatting
@@ -76,6 +84,10 @@ fun ProfileScreen(
     onOpenFaq: () -> Unit = {},
     onOpenFeedback: () -> Unit = {},
     onContinueAsGuest: () -> Unit = {},
+    onSignIn: (email: String, password: String) -> Unit = { _, _ -> },
+    onSignUp: (name: String, email: String, password: String) -> Unit = { _, _, _ -> },
+    onSignOut: () -> Unit = {},
+    onClearAuthError: () -> Unit = {},
     onOpenHostEvent: () -> Unit = {},
     onUpdateEvent: (id: String, title: String, city: String, venue: String, dateLabel: String, joinMode: String) -> Unit = { _, _, _, _, _, _ -> },
     onDeleteEvent: (id: String) -> Unit = {},
@@ -84,6 +96,12 @@ fun ProfileScreen(
 ) {
     val context = LocalContext.current
     val savedItems = state.entertainment.filter { state.savedIds.contains(it.id) }
+
+    var authMode by remember { mutableStateOf("signin") }
+    var authName by remember { mutableStateOf("") }
+    var authEmail by remember { mutableStateOf("") }
+    var authPassword by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
 
     var myEventsTab by remember { mutableStateOf("hosted") }
     var editingEventId by remember { mutableStateOf<String?>(null) }
@@ -94,9 +112,10 @@ fun ProfileScreen(
     var editJoinMode by remember { mutableStateOf("direct") }
     var confirmDeleteId by remember { mutableStateOf<String?>(null) }
 
-    val hostedEvents = remember(state.nearbyItems, state.privateEvents) {
-        (state.privateEvents + state.nearbyItems.filter { it.createdBy == "local_user" })
-            .distinctBy { it.id }
+    val hostedEvents = remember(state.nearbyItems, state.privateEvents, state.currentUserId) {
+        (state.privateEvents + state.nearbyItems.filter {
+            it.createdBy == state.currentUserId || it.createdBy == "local_user"
+        }).distinctBy { it.id }
     }
     val pendingRequests = remember(hostedEvents, state.eventMembersByEvent) {
         hostedEvents.flatMap { ev ->
@@ -128,7 +147,7 @@ fun ProfileScreen(
             }
         }
 
-        // Guest Notice Card
+        // Account / Native Sign-In Card
         item {
             Surface(
                 modifier = Modifier
@@ -152,67 +171,205 @@ fun ProfileScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Text(
-                                    text = if (state.isGuest) "Browsing as Guest" else "Signed In",
+                                    text = if (state.isGuest) "Browsing as Guest" else state.currentUserName,
                                     style = MaterialTheme.typography.titleLarge,
                                     color = SpotinTextPrimary,
                                 )
-                                if (state.isGuest) {
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = ElectricCyan.copy(alpha = 0.18f),
-                                    ) {
-                                        Text(
-                                            text = "Guest",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = ElectricIndigo,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                        )
-                                    }
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (state.isGuest) ElectricCyan.copy(alpha = 0.18f) else SpotinSuccess.copy(alpha = 0.18f),
+                                ) {
+                                    Text(
+                                        text = if (state.isGuest) "Guest" else "Synced",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (state.isGuest) ElectricIndigo else SpotinSuccess,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    )
                                 }
                             }
                             Text(
-                                text = "Saved titles, ratings & location stay on this device.",
+                                text = if (state.isGuest) {
+                                    "Saved titles, ratings & location stay on this device."
+                                } else {
+                                    state.currentUserEmail ?: "Connected to Spotin Cloud."
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = SpotinTextMuted,
                             )
                         }
                     }
 
-                    Text(
-                        text = "Sign in or create an account anytime to sync your watchlist, hosted events, followed teams, and discussions across devices.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = SpotinTextMuted,
-                    )
-
-                    Button(
-                        onClick = { Formatting.openSafeHttpsUrl(context, "https://spotin.spotinmyapps.workers.dev/?auth=signin") },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = ElectricCyan,
-                            contentColor = Color.White,
-                        ),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Rounded.PersonOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                    if (!state.isGuest) {
                         Text(
-                            text = "  Sign In / Create Account",
-                            fontWeight = FontWeight.SemiBold,
+                            text = "You're signed in. Public events you host, join requests, and Event Group Chats sync live between Web and Android.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SpotinTextMuted,
                         )
-                    }
-
-                    OutlinedButton(
-                        onClick = onContinueAsGuest,
-                        border = BorderStroke(1.dp, SpotinBorder),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = SpotinTextPrimary,
-                        ),
-                    ) {
+                        OutlinedButton(
+                            onClick = onSignOut,
+                            border = BorderStroke(1.dp, SpotinBorder),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = SpotinTextPrimary),
+                        ) {
+                            Text("Sign Out", fontWeight = FontWeight.SemiBold)
+                        }
+                    } else {
                         Text(
-                            text = "Continue as Guest",
-                            fontWeight = FontWeight.SemiBold,
+                            text = "Sign in with your Spotin account to publish live events and join group chats across Web and Android.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SpotinTextMuted,
                         )
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = authMode == "signin",
+                                onClick = {
+                                    authMode = "signin"
+                                    onClearAuthError()
+                                },
+                                label = { Text("Sign In") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = ObsidianSurfaceElevated,
+                                    labelColor = SpotinTextMuted,
+                                    selectedContainerColor = ElectricIndigo,
+                                    selectedLabelColor = SpotinTextPrimary,
+                                ),
+                            )
+                            FilterChip(
+                                selected = authMode == "signup",
+                                onClick = {
+                                    authMode = "signup"
+                                    onClearAuthError()
+                                },
+                                label = { Text("Create Account") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = ObsidianSurfaceElevated,
+                                    labelColor = SpotinTextMuted,
+                                    selectedContainerColor = ElectricIndigo,
+                                    selectedLabelColor = SpotinTextPrimary,
+                                ),
+                            )
+                        }
+
+                        if (authMode == "signup") {
+                            OutlinedTextField(
+                                value = authName,
+                                onValueChange = { authName = it.take(80) },
+                                label = { Text("Display Name") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                            )
+                        }
+
+                        OutlinedTextField(
+                            value = authEmail,
+                            onValueChange = { authEmail = it },
+                            label = { Text("Email") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                        )
+
+                        OutlinedTextField(
+                            value = authPassword,
+                            onValueChange = { authPassword = it },
+                            label = { Text("Password") },
+                            singleLine = true,
+                            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            trailingIcon = {
+                                IconButton(onClick = { showPassword = !showPassword }) {
+                                    Icon(
+                                        imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        contentDescription = if (showPassword) "Hide password" else "Show password",
+                                        tint = SpotinTextMuted,
+                                    )
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                        )
+
+                        state.authError?.let { err ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = err,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.padding(10.dp),
+                                )
+                            }
+                        }
+
+                        Button(
+                            onClick = {
+                                if (authMode == "signup") {
+                                    onSignUp(authName, authEmail, authPassword)
+                                } else {
+                                    onSignIn(authEmail, authPassword)
+                                }
+                            },
+                            enabled = !state.authLoading,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = ElectricCyan,
+                                contentColor = Color.White,
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            if (state.authLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    color = Color.White,
+                                    strokeWidth = 2.dp,
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                            } else {
+                                Icon(Icons.Rounded.PersonOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                            }
+                            Text(
+                                text = when {
+                                    state.authLoading -> "Please wait..."
+                                    authMode == "signup" -> "Create Account"
+                                    else -> "Sign In"
+                                },
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = onContinueAsGuest,
+                            border = BorderStroke(1.dp, SpotinBorder),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = SpotinTextPrimary,
+                            ),
+                        ) {
+                            Text(
+                                text = "Continue as Guest",
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+
+                        TextButton(
+                            onClick = { Formatting.openSafeHttpsUrl(context, "https://spotin.spotinmyapps.workers.dev/?auth=signin") },
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                        ) {
+                            Text(
+                                text = "Open Web Sign In ↗",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ElectricIndigo,
+                            )
+                        }
                     }
                 }
             }

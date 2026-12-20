@@ -7,14 +7,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -27,6 +30,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,7 +43,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -49,6 +52,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.spotin.app.data.AppwriteRestAuthProvider
+import com.spotin.app.data.AuthProvider
 import com.spotin.app.data.SpotinPreviewData
 import com.spotin.app.data.SpotinRepository
 import com.spotin.app.model.AppFeedbackItem
@@ -97,15 +102,76 @@ enum class SpotinTab(val route: String, val label: String, val icon: ImageVector
 }
 
 class SpotinViewModel(
-    private val repository: SpotinRepository = SpotinRepository(),
-) : ViewModel() {
+    application: android.app.Application,
+) : androidx.lifecycle.AndroidViewModel(application) {
+    private val repository: SpotinRepository = SpotinRepository(application.applicationContext)
+    private val authProvider: AuthProvider = AppwriteRestAuthProvider(application.applicationContext)
     private val _uiState = MutableStateFlow(SpotinUiState(isLoading = true))
     val uiState: StateFlow<SpotinUiState> = _uiState.asStateFlow()
 
     private var lastRefreshAtMs: Long = 0L
 
+    private fun tagHostedEvents(items: List<NearbyItem>, userId: String): List<NearbyItem> {
+        val hostedIds = repository.getHostedEventIds(userId)
+        if (hostedIds.isEmpty()) return items
+        return items.map { item ->
+            if (hostedIds.contains(item.id)) item.copy(createdBy = userId) else item
+        }
+    }
+
     init {
-        refresh(initial = true)
+        authProvider.currentSession?.let { session ->
+            _uiState.update {
+                it.copy(
+                    isGuest = false,
+                    currentUserId = session.userId,
+                    currentUserName = session.displayName,
+                    currentUserEmail = session.email,
+                )
+            }
+        }
+        viewModelScope.launch {
+            val restored = authProvider.restoreSession()
+            if (restored != null) {
+                _uiState.update { cur ->
+                    cur.copy(
+                        isGuest = false,
+                        currentUserId = restored.userId,
+                        currentUserName = restored.displayName,
+                        currentUserEmail = restored.email,
+                        nearbyItems = tagHostedEvents(cur.nearbyItems, restored.userId),
+                    )
+                }
+            } else {
+                _uiState.update { cur ->
+                    cur.copy(
+                        isGuest = true,
+                        currentUserId = "local_user",
+                        currentUserName = "You",
+                        currentUserEmail = null,
+                    )
+                }
+            }
+        }
+
+        val cached = repository.loadCachedCatalog()
+        if (cached != null) {
+            val uid = _uiState.value.currentUserId
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    entertainment = cached.entertainment,
+                    newsUpdates = cached.newsUpdates,
+                    nearbyItems = tagHostedEvents(cached.nearbyItems, uid),
+                    localSportsEvents = SpotinPreviewData.featuredLocalSports,
+                    liveHighlights = cached.liveHighlights,
+                    statusBanner = "Showing saved updates — refreshing…",
+                )
+            }
+            refresh(initial = false)
+        } else {
+            refresh(initial = true)
+        }
     }
 
     fun refreshIfStale(cooldownMs: Long = 5L * 60L * 1000L) {
@@ -121,20 +187,23 @@ class SpotinViewModel(
                 it.copy(
                     isLoading = initial && it.entertainment.isEmpty(),
                     isRefreshing = !initial,
+                    loadError = null,
                 )
             }
             val payload = repository.loadCatalog()
             lastRefreshAtMs = System.currentTimeMillis()
-            _uiState.update {
-                it.copy(
+            _uiState.update { cur ->
+                val taggedNearby = tagHostedEvents(payload.nearbyItems, cur.currentUserId)
+                cur.copy(
                     isLoading = false,
                     isRefreshing = false,
                     entertainment = payload.entertainment,
                     newsUpdates = payload.newsUpdates,
-                    nearbyItems = payload.nearbyItems,
+                    nearbyItems = taggedNearby,
                     localSportsEvents = SpotinPreviewData.featuredLocalSports,
                     liveHighlights = payload.liveHighlights,
                     statusBanner = if (payload.usingFeaturedPicks) "Featured picks for you" else null,
+                    loadError = payload.loadError,
                 )
             }
         }
@@ -201,7 +270,138 @@ class SpotinViewModel(
     }
 
     fun continueAsGuest() {
-        _uiState.update { it.copy(isGuest = true, statusBanner = "Continuing as Guest — saved locally on this device.") }
+        _uiState.update {
+            it.copy(
+                isGuest = true,
+                authError = null,
+                statusBanner = "Continuing as Guest — saved locally on this device.",
+            )
+        }
+    }
+
+    fun clearAuthError() {
+        _uiState.update { it.copy(authError = null) }
+    }
+
+    fun signIn(email: String, password: String) {
+        if (_uiState.value.authLoading) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(authLoading = true, authError = null) }
+            val result = authProvider.signIn(email, password)
+            result.fold(
+                onSuccess = { session ->
+                    _uiState.update { cur ->
+                        cur.copy(
+                            isGuest = false,
+                            authLoading = false,
+                            authError = null,
+                            currentUserId = session.userId,
+                            currentUserName = session.displayName,
+                            currentUserEmail = session.email,
+                            nearbyItems = tagHostedEvents(cur.nearbyItems, session.userId),
+                            statusBanner = "Signed in as ${session.displayName}.",
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            authLoading = false,
+                            authError = err.message ?: "Sign-in failed. Please try again.",
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun signUp(name: String, email: String, password: String) {
+        if (_uiState.value.authLoading) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(authLoading = true, authError = null) }
+            val result = authProvider.signUp(name, email, password)
+            result.fold(
+                onSuccess = { session ->
+                    _uiState.update { cur ->
+                        cur.copy(
+                            isGuest = false,
+                            authLoading = false,
+                            authError = null,
+                            currentUserId = session.userId,
+                            currentUserName = session.displayName,
+                            currentUserEmail = session.email,
+                            nearbyItems = tagHostedEvents(cur.nearbyItems, session.userId),
+                            statusBanner = "Account created — welcome, ${session.displayName}!",
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            authLoading = false,
+                            authError = err.message ?: "Could not create account.",
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun signOut() {
+        viewModelScope.launch {
+            authProvider.signOut()
+            _uiState.update {
+                it.copy(
+                    isGuest = true,
+                    authLoading = false,
+                    authError = null,
+                    currentUserId = "local_user",
+                    currentUserName = "You",
+                    currentUserEmail = null,
+                    statusBanner = "Signed out — browsing as Guest.",
+                )
+            }
+        }
+    }
+
+    fun loadEventSocial(event: NearbyItem) {
+        _uiState.update { it.copy(eventSocialError = null) }
+        if (repository.isLocalEventId(event.id)) return
+        val sessionSecret = authProvider.currentSession?.sessionSecret
+        viewModelScope.launch {
+            val remoteMembers = repository.fetchEventMembersRemote(event.id, sessionSecret)
+            val remoteMessages = repository.fetchEventMessagesRemote(event.id, sessionSecret)
+            _uiState.update { cur ->
+                val nextMembers = cur.eventMembersByEvent.toMutableMap()
+                if (remoteMembers != null) nextMembers[event.id] = remoteMembers
+                val nextMessages = cur.eventMessagesByEvent.toMutableMap()
+                if (remoteMessages != null) nextMessages[event.id] = remoteMessages
+                cur.copy(
+                    eventMembersByEvent = nextMembers,
+                    eventMessagesByEvent = nextMessages,
+                )
+            }
+        }
+    }
+
+    fun loadHostedEventRequests() {
+        val session = authProvider.currentSession ?: return
+        val hostedRemote = _uiState.value.nearbyItems
+            .filter { it.createdBy == session.userId && !repository.isLocalEventId(it.id) }
+            .take(8)
+        if (hostedRemote.isEmpty()) return
+        viewModelScope.launch {
+            val updates = mutableMapOf<String, List<EventMember>>()
+            for (ev in hostedRemote) {
+                val remoteMembers = repository.fetchEventMembersRemote(ev.id, session.sessionSecret)
+                if (remoteMembers != null) updates[ev.id] = remoteMembers
+            }
+            if (updates.isNotEmpty()) {
+                _uiState.update { cur ->
+                    cur.copy(eventMembersByEvent = cur.eventMembersByEvent + updates)
+                }
+            }
+        }
     }
 
     fun addReview(targetId: String, rating: Int, body: String, tag: String? = null) {
@@ -235,7 +435,7 @@ class SpotinViewModel(
         }
     }
 
-    fun createEvent(
+    suspend fun createEvent(
         title: String,
         category: String,
         city: String,
@@ -252,28 +452,54 @@ class SpotinViewModel(
         whatToBring: String?,
         sourceUrl: String? = null,
     ): NearbyItem {
-        val created = repository.createEvent(
-            title = title,
-            category = category,
-            city = city,
-            state = state,
-            venue = venue,
-            dateLabel = dateLabel,
-            organizerType = organizerType,
-            organizerName = organizerName,
-            isPrivate = isPrivate,
-            joinMode = joinMode,
-            isFree = isFree,
-            entryFee = entryFee,
-            maxGuests = maxGuests,
-            whatToBring = whatToBring,
-            sourceUrl = sourceUrl,
-        )
+        val session = authProvider.currentSession
+        val created = if (!isPrivate && session != null && !session.sessionSecret.isNullOrBlank()) {
+            // Live Appwrite write — throws inline error on failure (never silently drops into local-only storage)
+            repository.createPublicEventRemote(
+                title = title,
+                category = category,
+                city = city,
+                state = state,
+                venue = venue,
+                dateLabel = dateLabel,
+                organizerType = organizerType,
+                organizerName = organizerName,
+                joinMode = joinMode,
+                isFree = isFree,
+                entryFee = entryFee,
+                maxGuests = maxGuests,
+                whatToBring = whatToBring,
+                sourceUrl = sourceUrl,
+                userId = session.userId,
+                sessionSecret = session.sessionSecret,
+            )
+        } else {
+            repository.createEvent(
+                title = title,
+                category = category,
+                city = city,
+                state = state,
+                venue = venue,
+                dateLabel = dateLabel,
+                organizerType = organizerType,
+                organizerName = organizerName,
+                isPrivate = isPrivate,
+                joinMode = joinMode,
+                isFree = isFree,
+                entryFee = entryFee,
+                maxGuests = maxGuests,
+                whatToBring = whatToBring,
+                sourceUrl = sourceUrl,
+            )
+        }
         _uiState.update { current ->
             if (isPrivate) {
                 current.copy(privateEvents = listOf(created) + current.privateEvents)
             } else {
-                current.copy(nearbyItems = listOf(created) + current.nearbyItems)
+                current.copy(
+                    nearbyItems = listOf(created) + current.nearbyItems,
+                    statusBanner = if (session != null) "Event published live!" else "Saved locally — sign in to publish live.",
+                )
             }
         }
         return created
@@ -290,7 +516,41 @@ class SpotinViewModel(
         val cleanTitle = title.trim().take(200)
         val cleanCity = city.trim()
         val cleanVenue = venue.trim()
+        val session = authProvider.currentSession
+        val isRemote = !repository.isLocalEventId(eventId)
+        if (isRemote && session != null && !session.sessionSecret.isNullOrBlank()) {
+            viewModelScope.launch {
+                try {
+                    repository.updatePublicEventRemote(
+                        eventId = eventId,
+                        title = cleanTitle,
+                        city = cleanCity,
+                        venue = cleanVenue,
+                        dateLabel = dateLabel,
+                        joinMode = joinMode,
+                        sessionSecret = session.sessionSecret,
+                    )
+                    applyLocalEventUpdate(eventId, cleanTitle, cleanCity, cleanVenue, dateLabel, joinMode)
+                } catch (e: Exception) {
+                    _uiState.update {
+                        it.copy(statusBanner = e.message ?: "Could not update event right now.")
+                    }
+                }
+            }
+            return
+        }
         repository.updateEvent(eventId, cleanTitle, cleanCity, cleanVenue, dateLabel, joinMode)
+        applyLocalEventUpdate(eventId, cleanTitle, cleanCity, cleanVenue, dateLabel, joinMode)
+    }
+
+    private fun applyLocalEventUpdate(
+        eventId: String,
+        cleanTitle: String,
+        cleanCity: String,
+        cleanVenue: String,
+        dateLabel: String,
+        joinMode: String,
+    ) {
         _uiState.update { current ->
             val updater: (NearbyItem) -> NearbyItem = { item ->
                 if (item.id == eventId) {
@@ -314,6 +574,46 @@ class SpotinViewModel(
     }
 
     fun joinOrRequestEvent(event: NearbyItem) {
+        _uiState.update { it.copy(eventSocialError = null) }
+        val session = authProvider.currentSession
+        val isRemote = !repository.isLocalEventId(event.id)
+        if (isRemote && session != null && !session.sessionSecret.isNullOrBlank()) {
+            viewModelScope.launch {
+                try {
+                    val member = repository.joinOrRequestEventRemote(
+                        event = event,
+                        userId = session.userId,
+                        displayName = session.displayName,
+                        sessionSecret = session.sessionSecret,
+                    )
+                    if (member != null) {
+                        _uiState.update { current ->
+                            val existing = current.eventMembersByEvent[event.id].orEmpty()
+                                .filterNot { it.userId == member.userId }
+                            val nextMembers = current.eventMembersByEvent.toMutableMap()
+                            nextMembers[event.id] = existing + member
+                            val nextRsvps = if (member.status == "approved") current.rsvpEventIds + event.id else current.rsvpEventIds
+                            current.copy(
+                                eventMembersByEvent = nextMembers,
+                                rsvpEventIds = nextRsvps,
+                                eventSocialError = null,
+                            )
+                        }
+                        return@launch
+                    }
+                    joinOrRequestLocal(event)
+                } catch (e: Exception) {
+                    _uiState.update {
+                        it.copy(eventSocialError = e.message ?: "Could not join event. Please try again.")
+                    }
+                }
+            }
+            return
+        }
+        joinOrRequestLocal(event)
+    }
+
+    private fun joinOrRequestLocal(event: NearbyItem) {
         val status = if (event.joinMode.equals("approval", ignoreCase = true)) "pending" else "approved"
         _uiState.update { current ->
             val existing = current.eventMembersByEvent[event.id].orEmpty().toMutableList()
@@ -331,7 +631,7 @@ class SpotinViewModel(
                         userId = current.currentUserId,
                         displayName = current.currentUserName,
                         status = status,
-                    )
+                    ),
                 )
             }
             val nextMembers = current.eventMembersByEvent.toMutableMap()
@@ -342,6 +642,24 @@ class SpotinViewModel(
     }
 
     fun updateMemberStatus(eventId: String, memberId: String, status: String) {
+        val session = authProvider.currentSession
+        if (session != null && !session.sessionSecret.isNullOrBlank() && !memberId.startsWith("mem_")) {
+            viewModelScope.launch {
+                try {
+                    repository.updateMemberStatusRemote(memberId, status, session.sessionSecret)
+                    applyLocalMemberStatus(eventId, memberId, status)
+                } catch (e: Exception) {
+                    _uiState.update {
+                        it.copy(statusBanner = e.message ?: "Could not update join request.")
+                    }
+                }
+            }
+            return
+        }
+        applyLocalMemberStatus(eventId, memberId, status)
+    }
+
+    private fun applyLocalMemberStatus(eventId: String, memberId: String, status: String) {
         _uiState.update { current ->
             val list = current.eventMembersByEvent[eventId].orEmpty().map {
                 if (it.id == memberId) it.copy(status = status) else it
@@ -361,22 +679,76 @@ class SpotinViewModel(
         val last = lastChatSentMs[event.id] ?: 0L
         if (now - last < 1500L) return
         lastChatSentMs[event.id] = now
+        _uiState.update { it.copy(eventSocialError = null) }
+
+        val session = authProvider.currentSession
+        val isRemote = !repository.isLocalEventId(event.id)
+        if (isRemote && session != null && !session.sessionSecret.isNullOrBlank()) {
+            viewModelScope.launch {
+                try {
+                    val sent = repository.sendEventMessageRemote(
+                        event = event,
+                        userId = session.userId,
+                        displayName = session.displayName,
+                        text = clean,
+                        sessionSecret = session.sessionSecret,
+                    )
+                    if (sent != null) {
+                        _uiState.update { current ->
+                            val existing = current.eventMessagesByEvent[event.id].orEmpty()
+                            val nextMap = current.eventMessagesByEvent.toMutableMap()
+                            nextMap[event.id] = (existing + sent).takeLast(150)
+                            current.copy(eventMessagesByEvent = nextMap, eventSocialError = null)
+                        }
+                        return@launch
+                    }
+                    appendLocalMessage(event.id, now, clean)
+                } catch (e: Exception) {
+                    _uiState.update {
+                        it.copy(eventSocialError = e.message ?: "Could not send message. Please try again.")
+                    }
+                }
+            }
+            return
+        }
+        appendLocalMessage(event.id, now, clean)
+    }
+
+    private fun appendLocalMessage(eventId: String, now: Long, clean: String) {
         _uiState.update { current ->
-            val existing = current.eventMessagesByEvent[event.id].orEmpty()
+            val existing = current.eventMessagesByEvent[eventId].orEmpty()
             val msg = EventMessage(
                 id = "msg_$now",
-                eventId = event.id,
+                eventId = eventId,
                 userId = current.currentUserId,
                 displayName = current.currentUserName,
                 text = clean,
             )
             val nextMap = current.eventMessagesByEvent.toMutableMap()
-            nextMap[event.id] = (existing + msg).takeLast(150)
+            nextMap[eventId] = (existing + msg).takeLast(150)
             current.copy(eventMessagesByEvent = nextMap)
         }
     }
 
     fun deleteEventMessage(event: NearbyItem, messageId: String) {
+        val session = authProvider.currentSession
+        if (session != null && !session.sessionSecret.isNullOrBlank() && !messageId.startsWith("msg_")) {
+            viewModelScope.launch {
+                try {
+                    repository.deleteEventMessageRemote(messageId, session.sessionSecret)
+                    removeLocalMessage(event, messageId)
+                } catch (e: Exception) {
+                    _uiState.update {
+                        it.copy(eventSocialError = e.message ?: "Could not delete message.")
+                    }
+                }
+            }
+            return
+        }
+        removeLocalMessage(event, messageId)
+    }
+
+    private fun removeLocalMessage(event: NearbyItem, messageId: String) {
         _uiState.update { current ->
             val existing = current.eventMessagesByEvent[event.id].orEmpty()
             val nextList = existing.filterNot { msg ->
@@ -389,7 +761,26 @@ class SpotinViewModel(
     }
 
     fun deleteEvent(eventId: String) {
+        val session = authProvider.currentSession
+        val isRemote = !repository.isLocalEventId(eventId)
+        if (isRemote && session != null && !session.sessionSecret.isNullOrBlank()) {
+            viewModelScope.launch {
+                try {
+                    repository.deletePublicEventRemote(eventId, session.userId, session.sessionSecret)
+                    removeLocalEvent(eventId)
+                } catch (e: Exception) {
+                    _uiState.update {
+                        it.copy(statusBanner = e.message ?: "Could not delete event right now.")
+                    }
+                }
+            }
+            return
+        }
         repository.deleteEvent(eventId)
+        removeLocalEvent(eventId)
+    }
+
+    private fun removeLocalEvent(eventId: String) {
         _uiState.update { current ->
             current.copy(
                 privateEvents = current.privateEvents.filterNot { it.id == eventId },
@@ -499,7 +890,39 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
                                 color = SpotinTextPrimary,
                             )
                         }
-                        TwoLineMenuButton(onClick = { showMenuSheet = true })
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            androidx.compose.material3.IconButton(
+                                onClick = { navController.navigate("calendar") },
+                            ) {
+                                Icon(
+                                    imageVector = androidx.compose.material.icons.Icons.Rounded.CalendarMonth,
+                                    contentDescription = "Release Calendar",
+                                    tint = SpotinTextMuted,
+                                )
+                            }
+                            androidx.compose.material3.IconButton(
+                                onClick = { viewModel.refresh(initial = false) },
+                                enabled = !state.isRefreshing,
+                            ) {
+                                if (state.isRefreshing) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        color = ElectricCyan,
+                                        strokeWidth = 2.dp,
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = androidx.compose.material.icons.Icons.Rounded.Refresh,
+                                        contentDescription = "Refresh updates",
+                                        tint = SpotinTextMuted,
+                                    )
+                                }
+                            }
+                            TwoLineMenuButton(onClick = { showMenuSheet = true })
+                        }
                     }
                     HorizontalDivider(color = SpotinBorder)
                 }
@@ -593,6 +1016,9 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
                         )
                     }
                     composable(SpotinTab.PROFILE.route) {
+                        LaunchedEffect(state.currentUserId, state.isGuest) {
+                            if (!state.isGuest) viewModel.loadHostedEventRequests()
+                        }
                         ProfileScreen(
                             state = state,
                             onOpenDetail = { activeDetail = it },
@@ -603,6 +1029,10 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
                                 navController.navigate("feedback")
                             },
                             onContinueAsGuest = { viewModel.continueAsGuest() },
+                            onSignIn = { email, password -> viewModel.signIn(email, password) },
+                            onSignUp = { name, email, password -> viewModel.signUp(name, email, password) },
+                            onSignOut = { viewModel.signOut() },
+                            onClearAuthError = { viewModel.clearAuthError() },
                             onOpenHostEvent = {
                                 watchPartyPrefill = null
                                 showHostSheet = true
@@ -656,6 +1086,11 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
     }
 
     activeDetail?.let { detail ->
+        LaunchedEffect(detail) {
+            if (detail is DetailContent.NearbyDetail) {
+                viewModel.loadEventSocial(detail.item)
+            }
+        }
         val targetId = when (detail) {
             is DetailContent.TitleDetail -> detail.item.id
             is DetailContent.NewsDetail -> detail.item.id
@@ -675,6 +1110,7 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
             eventMessages = state.eventMessagesByEvent[targetId].orEmpty(),
             currentUserId = state.currentUserId,
             isGuest = state.isGuest,
+            eventSocialError = state.eventSocialError,
             onToggleSave = { viewModel.toggleSaved(it) },
             onToggleRsvp = { viewModel.toggleRsvp(it) },
             onToggleReminder = { viewModel.toggleReminder(it) },

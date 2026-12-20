@@ -173,8 +173,14 @@ data class SpotinUiState(
     val isGuest: Boolean = true,
     val currentUserId: String = "local_user",
     val currentUserName: String = "You",
+    val currentUserEmail: String? = null,
+    val authLoading: Boolean = false,
+    val authError: String? = null,
+    val eventSocialLoading: Boolean = false,
+    val eventSocialError: String? = null,
     val selectedLanguage: String = "all",
     val statusBanner: String? = null,
+    val loadError: String? = null,
 )
 
 val REVIEW_TAGS = listOf(

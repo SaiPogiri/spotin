@@ -60,7 +60,7 @@ import com.spotin.app.data.AssistantActionType
 import com.spotin.app.data.AssistantCard
 import com.spotin.app.data.AssistantMessage
 import com.spotin.app.data.Formatting
-import com.spotin.app.data.LocalSpotinAssistantAdapter
+import com.spotin.app.data.RemoteSpotinAssistantAdapter
 import com.spotin.app.data.SpotinAssistantAdapter
 import com.spotin.app.model.DetailContent
 import com.spotin.app.model.SpotinUiState
@@ -91,7 +91,7 @@ private val STARTER_CHIPS = listOf(
 @Composable
 fun SpotinAssistantSheet(
     state: SpotinUiState,
-    adapter: SpotinAssistantAdapter = remember { LocalSpotinAssistantAdapter() },
+    adapter: SpotinAssistantAdapter = remember { RemoteSpotinAssistantAdapter() },
     onOpenDetail: (DetailContent) -> Unit,
     onOpenHostEvent: () -> Unit,
     onOpenNearby: () -> Unit,
@@ -135,8 +135,10 @@ fun SpotinAssistantSheet(
         isThinking = true
         coroutineScope.launch {
             try {
-                val reply = adapter.ask(cleaned, state)
-                delay(1050L)
+                val startedAt = System.currentTimeMillis()
+                val reply = adapter.askAsync(cleaned, state)
+                val elapsed = System.currentTimeMillis() - startedAt
+                if (elapsed < 350L) delay(350L - elapsed)
                 messages.add(reply)
             } finally {
                 isThinking = false

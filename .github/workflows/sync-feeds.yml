@@ -3,8 +3,8 @@ name: Sync Live Feeds to Appwrite
 on:
   schedule:
     # Off-peak minute (:17) avoids GitHub Actions top-of-hour queue delays.
-    # Runs every 2 hours during active India daytime (06:47, 08:47, 10:47, 12:47, 14:47, 16:47, 18:47, 20:47, 22:47 IST).
-    - cron: "17 1,3,5,7,9,11,13,15,17 * * *"
+    # Runs every 2 hours around the clock (IST: every 2h at :47) so feeds stay fresh day & night.
+    - cron: "17 */2 * * *"
   workflow_dispatch:
 
 permissions:
@@ -32,11 +32,14 @@ jobs:
         working-directory: scripts
         run: npm install --no-audit --no-fund
 
-      - name: Sync TVmaze, AniList, Jikan, Kitsu, movie/news feeds, and optional enrichment + prune
+      - name: Sync structured media, regional events, news feeds, and run DB cleanup
         env:
-          APPWRITE_ENDPOINT: ${{ vars.VITE_APPWRITE_ENDPOINT }}
-          APPWRITE_PROJECT_ID: ${{ vars.VITE_APPWRITE_PROJECT_ID }}
-          APPWRITE_DATABASE_ID: ${{ vars.VITE_APPWRITE_DATABASE_ID }}
+          APPWRITE_ENDPOINT: ${{ vars.VITE_APPWRITE_ENDPOINT || vars.APPWRITE_ENDPOINT }}
+          APPWRITE_PROJECT_ID: ${{ vars.VITE_APPWRITE_PROJECT_ID || vars.APPWRITE_PROJECT_ID }}
+          APPWRITE_DATABASE_ID: ${{ vars.VITE_APPWRITE_DATABASE_ID || vars.APPWRITE_DATABASE_ID }}
+          VITE_APPWRITE_ENDPOINT: ${{ vars.VITE_APPWRITE_ENDPOINT || vars.APPWRITE_ENDPOINT }}
+          VITE_APPWRITE_PROJECT_ID: ${{ vars.VITE_APPWRITE_PROJECT_ID || vars.APPWRITE_PROJECT_ID }}
+          VITE_APPWRITE_DATABASE_ID: ${{ vars.VITE_APPWRITE_DATABASE_ID || vars.APPWRITE_DATABASE_ID }}
           APPWRITE_API_KEY: ${{ secrets.APPWRITE_API_KEY }}
           OMDB_API_KEY: ${{ secrets.OMDB_API_KEY }}
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}

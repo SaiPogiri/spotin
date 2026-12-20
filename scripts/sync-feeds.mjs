@@ -19,8 +19,6 @@ const TABLE_IDS = {
 };
 
 const MAX_NEWS_AGE_DAYS = 14;
-const MAX_NEWS_ROWS = 150;
-const SHOW_RETENTION_DAYS_PAST = 2;
 const TVMAZE_LOOKAHEAD_DAYS = 7;
 
 // Verified public, keyless HTTPS RSS/Atom feeds across movies, TV series, anime, and entertainment news.
@@ -331,6 +329,31 @@ function getUtcDateString(offsetDays = 0) {
   return d.toISOString().slice(0, 10);
 }
 
+function getIstDateString(offsetDays = 0) {
+  const target = new Date(Date.now() + offsetDays * 24 * 60 * 60 * 1000);
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(target);
+}
+
+function toIstDateString(rawDate) {
+  if (!rawDate) return null;
+  if (typeof rawDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(rawDate.trim())) {
+    return rawDate.trim();
+  }
+  const parsed = new Date(rawDate);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(parsed);
+}
+
 function extractFirstHttpsImgSrc(html) {
   if (!html || typeof html !== "string") return null;
   const lower = html.toLowerCase();
@@ -613,7 +636,7 @@ async function fetchAniListData() {
   const payload = await response.json();
   const schedules = payload?.data?.schedules?.airingSchedules ?? [];
   const trending = payload?.data?.trending?.media ?? [];
-  const todayDate = getUtcDateString(0);
+  const todayDate = getIstDateString(0);
 
   const seenMedia = new Set();
   const entertainment = [];
@@ -624,7 +647,7 @@ async function fetchAniListData() {
     if (!media?.id || media.isAdult === true) continue;
 
     const airIso = toIsoDateTime(sched.airingAt * 1000);
-    const airDate = airIso ? airIso.slice(0, 10) : todayDate;
+    const airDate = airIso ? toIstDateString(airIso) || todayDate : todayDate;
     if (airDate < todayDate) continue;
 
     const title = sanitizeText(media.title?.english || media.title?.romaji, 250);
@@ -686,16 +709,15 @@ async function fetchAniListData() {
     const officialUrl = toSafeHttpsUrl(media.siteUrl);
     if (!title || !officialUrl) continue;
 
-    let releaseDate = todayDate;
+    let releaseDate = null;
     if (media.nextAiringEpisode?.airingAt) {
       const nextIso = toIsoDateTime(media.nextAiringEpisode.airingAt * 1000);
-      if (nextIso) releaseDate = nextIso.slice(0, 10);
+      if (nextIso) releaseDate = toIstDateString(nextIso);
     } else if (media.startDate?.year) {
       const y = media.startDate.year;
       const m = media.startDate.month ? String(media.startDate.month).padStart(2, "0") : "01";
       const d = media.startDate.day ? String(media.startDate.day).padStart(2, "0") : "01";
-      const candidate = `${y}-${m}-${d}`;
-      if (candidate >= todayDate) releaseDate = candidate;
+      releaseDate = `${y}-${m}-${d}`;
     }
 
     const posterUrl = toSafeHttpsUrl(media.coverImage?.large);
@@ -770,8 +792,8 @@ async function fetchJikanAnime() {
         ? anime.genres.map((g) => sanitizeText(g?.name, 60)).filter(Boolean).slice(0, 5)
         : [];
       const synopsis = sanitizeText(anime.synopsis || `${title} airing this season.`, 1000);
-      const airedFrom = typeof anime.aired?.from === "string" ? anime.aired.from.slice(0, 10) : "";
-      const releaseDate = airedFrom && airedFrom >= todayDate ? airedFrom : todayDate;
+      const airedFrom = typeof anime.aired?.from === "string" ? toIstDateString(anime.aired.from) : null;
+      const releaseDate = airedFrom || null;
 
       items.push({
         rowId: createDeterministicRowId("jikan", String(anime.mal_id)),
@@ -839,8 +861,8 @@ async function fetchKitsuAnime() {
         ? Math.min(10, Math.max(0, Number((avgRating / 10).toFixed(1))))
         : null;
       const synopsis = sanitizeText(attrs.synopsis || attrs.description || `${title} airing now.`, 1000);
-      const startDate = typeof attrs.startDate === "string" ? attrs.startDate.slice(0, 10) : "";
-      const releaseDate = startDate && startDate >= todayDate ? startDate : todayDate;
+      const startDate = typeof attrs.startDate === "string" ? toIstDateString(attrs.startDate) : null;
+      const releaseDate = startDate || null;
 
       items.push({
         rowId: createDeterministicRowId("kitsu", String(entry.id)),
@@ -1160,101 +1182,6 @@ async function listAllRows(tablesDB, tableId) {
   return allRows;
 }
 
-async function deleteRowSafe(tablesDB, tableId, rowId) {
-  try {
-    await tablesDB.deleteRow({
-      databaseId: APPWRITE_DATABASE_ID,
-      tableId,
-      rowId,
-    });
-    return true;
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    console.warn(`[prune] Failed deleting ${tableId}/${rowId}: ${msg}`);
-    return false;
-  }
-}
-
-/**
- * Automatic Appwrite free-tier storage pruning.
- * Leaves user-generated tables (watchlists, profiles, communities, local_events, promotions) untouched.
- */
-async function pruneExpiredRows(tablesDB) {
-  let prunedCount = 0;
-  const newsCutoffMs = Date.now() - MAX_NEWS_AGE_DAYS * 24 * 60 * 60 * 1000;
-  const showCutoffDate = getUtcDateString(-SHOW_RETENTION_DAYS_PAST);
-
-  // 1) news_feed: drop rows older than 14 days and cap at newest 150 rows.
-  try {
-    const newsRows = await listAllRows(tablesDB, TABLE_IDS.newsFeed);
-    const keepCandidates = [];
-
-    for (const row of newsRows) {
-      const publishedMs = row.published_at ? new Date(row.published_at).getTime() : NaN;
-      if (!Number.isFinite(publishedMs) || publishedMs < newsCutoffMs) {
-        if (await deleteRowSafe(tablesDB, TABLE_IDS.newsFeed, row.$id)) {
-          prunedCount += 1;
-        }
-      } else {
-        keepCandidates.push({ id: row.$id, publishedMs });
-      }
-    }
-
-    if (keepCandidates.length > MAX_NEWS_ROWS) {
-      keepCandidates.sort((a, b) => b.publishedMs - a.publishedMs);
-      const overflow = keepCandidates.slice(MAX_NEWS_ROWS);
-      for (const item of overflow) {
-        if (await deleteRowSafe(tablesDB, TABLE_IDS.newsFeed, item.id)) {
-          prunedCount += 1;
-        }
-      }
-    }
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    console.warn(`[prune] Skipping news_feed prune: ${msg}`);
-  }
-
-  // 2) entertainment_items: drop outdated rows where release_date/airdate < 2 days ago.
-  try {
-    const entRows = await listAllRows(tablesDB, TABLE_IDS.entertainmentItems);
-    for (const row of entRows) {
-      const rawDate = row.airdate || row.release_date;
-      if (!rawDate || typeof rawDate !== "string") continue;
-      const dateStr = rawDate.trim().slice(0, 10);
-      if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr) && dateStr < showCutoffDate) {
-        if (await deleteRowSafe(tablesDB, TABLE_IDS.entertainmentItems, row.$id)) {
-          prunedCount += 1;
-        }
-      }
-    }
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    console.warn(`[prune] Skipping entertainment_items prune: ${msg}`);
-  }
-
-  // 3) release_calendar (optional table if provisioned): drop expired entries < 2 days ago.
-  try {
-    const calRows = await listAllRows(tablesDB, TABLE_IDS.releaseCalendar);
-    for (const row of calRows) {
-      const rawDate = row.airdate || row.release_date;
-      if (!rawDate || typeof rawDate !== "string") continue;
-      const dateStr = rawDate.trim().slice(0, 10);
-      if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr) && dateStr < showCutoffDate) {
-        if (await deleteRowSafe(tablesDB, TABLE_IDS.releaseCalendar, row.$id)) {
-          prunedCount += 1;
-        }
-      }
-    }
-  } catch (err) {
-    if ((err?.code ?? 0) !== 404) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.warn(`[prune] Skipping release_calendar prune: ${msg}`);
-    }
-  }
-
-  return prunedCount;
-}
-
 function writeStepSummary({
   startedIst,
   finishedIst,
@@ -1329,22 +1256,110 @@ function writeStepSummary({
   }
 }
 
+/**
+ * Keyless Apple iTunes IN Top Movies JSON chart (live-verified HTTP 200) for real movies
+ * with structured release dates, high-res portrait posters, genres, synopses, and official links.
+ * Prevents RSS news articles from polluting entertainment_items with fake movie release dates.
+ */
+async function fetchItunesMovies() {
+  const charts = [
+    { url: "https://itunes.apple.com/in/rss/topmovies/limit=25/json", region: "IN" },
+    { url: "https://itunes.apple.com/us/rss/topmovies/limit=10/json", region: "US" },
+  ];
+  const seenIds = new Set();
+  const movies = [];
+
+  for (const chart of charts) {
+    if (movies.length >= 24) break;
+    const res = await fetchWithRetry(chart.url, { headers: { Accept: "application/json" } }, 1);
+    if (!res) continue;
+    try {
+      const payload = await res.json();
+      const rawEntries = payload?.feed?.entry;
+      const entries = Array.isArray(rawEntries) ? rawEntries : rawEntries ? [rawEntries] : [];
+      for (const entry of entries) {
+        if (movies.length >= 24) break;
+        const trackId = String(entry?.id?.attributes?.["im:id"] ?? "").trim();
+        if (!trackId || seenIds.has(trackId)) continue;
+        const title = sanitizeText(entry?.["im:name"]?.label, 180);
+        const links = Array.isArray(entry?.link) ? entry.link : entry?.link ? [entry.link] : [];
+        const altLink = links.find((l) => l?.attributes?.rel === "alternate")?.attributes?.href || entry?.id?.label;
+        const officialUrl = toSafeHttpsUrl(altLink);
+        if (!title || !officialUrl) continue;
+        seenIds.add(trackId);
+        const images = Array.isArray(entry?.["im:image"]) ? entry["im:image"] : [];
+        const bestImg = images[images.length - 1]?.label || "";
+        const posterUrl = toSafeHttpsUrl(
+          bestImg ? bestImg.replace(/\/\d+x\d+bb\.(png|jpg)$/i, "/400x600bb.jpg") : ""
+        );
+        const releaseDate = toIstDateString(entry?.["im:releaseDate"]?.label);
+        const genre = sanitizeText(entry?.category?.attributes?.term || "Film", 40);
+        const director = sanitizeText(entry?.["im:artist"]?.label || "", 80);
+        const rawSummary = sanitizeText(entry?.summary?.label || "", 900);
+        const synopsis = rawSummary || (director ? `${title} — directed by ${director}.` : `${title} — ${genre} movie.`);
+        movies.push({
+          rowId: createDeterministicRowId("itunes-in", trackId),
+          data: {
+            external_id: `itunes-${trackId}`,
+            source: "itunes_in",
+            type: "movie",
+            title,
+            poster_url: posterUrl,
+            release_date: releaseDate,
+            rating: null,
+            genres: [genre, "Movies"].filter(Boolean).slice(0, 4),
+            language: "English",
+            region: chart.region,
+            synopsis: synopsis.slice(0, 1000),
+            official_url: officialUrl,
+          },
+        });
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      recordSourceFailure("itunes_in", msg);
+    }
+  }
+
+  movies.sort((a, b) => String(b.data.release_date || "").localeCompare(String(a.data.release_date || "")));
+  console.log(`[sync] iTunes IN fetched ${movies.length} structured movies with real release dates.`);
+  return movies;
+}
+
 async function run() {
   const startedIst = formatIstTimestamp(new Date());
   console.log(
-    `[sync] Starting keyless SpotIn feed sync at ${startedIst} (TVmaze +${TVMAZE_LOOKAHEAD_DAYS}d, AniList, Jikan, Kitsu, ${RSS_FEEDS.length} public feeds${OMDB_API_KEY ? ", optional OMDb enabled" : ""})...`
+    `[sync] Starting keyless SpotIn feed sync at ${startedIst} (TVmaze +${TVMAZE_LOOKAHEAD_DAYS}d, AniList, Jikan, Kitsu, iTunes IN, ${RSS_FEEDS.length} public feeds${OMDB_API_KEY ? ", optional OMDb enabled" : ""})...`
   );
 
-  const [tvmazeResult, anilistResult, jikanAnime, kitsuAnime, rssNews, blueskyBuzz, realEventsResult] =
-    await Promise.all([
-      fetchTVmazeData(),
-      fetchAniListData(),
-      fetchJikanAnime(),
-      fetchKitsuAnime(),
-      fetchRssFeeds(),
-      fetchBlueskyBuzz(),
-      fetchRealIndiaEvents({ maxEvents: 160 }),
-    ]);
+  const settled = await Promise.allSettled([
+    fetchTVmazeData(),
+    fetchAniListData(),
+    fetchJikanAnime(),
+    fetchKitsuAnime(),
+    fetchItunesMovies(),
+    fetchRssFeeds(),
+    fetchBlueskyBuzz(),
+    fetchRealIndiaEvents({ maxEvents: 165 }),
+  ]);
+
+  const safeVal = (idx, fallback, label) => {
+    const entry = settled[idx];
+    if (entry.status === "fulfilled") return entry.value;
+    const msg = entry.reason instanceof Error ? entry.reason.message : String(entry.reason);
+    recordSourceFailure(label, msg);
+    console.warn(`[sync] Fetcher "${label}" failed safely: ${msg}`);
+    return fallback;
+  };
+
+  const tvmazeResult = safeVal(0, { entertainment: [], news: [] }, "tvmaze");
+  const anilistResult = safeVal(1, { entertainment: [], news: [] }, "anilist");
+  const jikanAnime = safeVal(2, [], "jikan");
+  const kitsuAnime = safeVal(3, [], "kitsu");
+  const itunesMovies = safeVal(4, [], "itunes_in");
+  const rssNews = safeVal(5, [], "rss");
+  const blueskyBuzz = safeVal(6, [], "bluesky");
+  const realEventsResult = safeVal(7, { events: [] }, "india_events");
 
   // Deduplicate anime across AniList (primary) + Jikan + Kitsu by normalized title.
   const seenAnimeTitles = new Set();
@@ -1359,48 +1374,12 @@ async function run() {
     `[sync] Merged anime catalog: ${animeEntertainmentRecords.length} unique titles (AniList: ${anilistResult.entertainment.length}, Jikan: ${jikanAnime.length}, Kitsu: ${kitsuAnime.length}).`
   );
 
-  // Promote top fresh movie items into entertainment_items so Movies stays populated.
-  const todayIsoDate = getUtcDateString(0);
-  const seenMovieTitles = new Set();
-  const movieEntertainmentRecords = [];
-  for (const article of rssNews) {
-    if (article.data.category !== "movie" || movieEntertainmentRecords.length >= 18) continue;
-    if (!isCleanMediaTitle(article.data.title)) continue;
-    const normTitle = normalizeTitleKey(article.data.title);
-    if (!normTitle || seenMovieTitles.has(normTitle)) continue;
-    seenMovieTitles.add(normTitle);
-    const pubDate =
-      typeof article.data.published_at === "string"
-        ? article.data.published_at.slice(0, 10)
-        : todayIsoDate;
-
-    movieEntertainmentRecords.push({
-      rowId: createDeterministicRowId("movie-rss", article.data.external_id),
-      data: {
-        external_id: `movie-${article.rowId.slice(0, 24)}`,
-        source: article.data.source_name,
-        type: "movie",
-        title: article.data.title,
-        poster_url: article.data.image_url,
-        release_date: pubDate,
-        rating: null,
-        genres: [
-          "Movies",
-          article.data.language && article.data.language !== "English"
-            ? article.data.language
-            : "Film",
-        ],
-        language: article.data.language || "English",
-        region: article.data.region || "IN",
-        synopsis: article.data.summary || `Movie coverage from ${article.data.source_name}.`,
-        official_url: article.data.source_url,
-      },
-    });
-  }
-
+  // Use ONLY real structured movies (iTunes IN + optional OMDb metadata enrichment).
+  // RSS movie news articles stay strictly in news_feed so articles never masquerade as Movie releases.
+  const movieEntertainmentRecords = [...itunesMovies];
   const omdbEnriched = await enrichMoviesWithOMDb(movieEntertainmentRecords);
   console.log(
-    `[sync] Promoted ${movieEntertainmentRecords.length} fresh movie items into entertainment_items.`
+    `[sync] Structured movie catalog ready: ${movieEntertainmentRecords.length} real movies (${omdbEnriched} enriched).`
   );
 
   const dedupHashes = new Set();
@@ -1553,6 +1532,11 @@ async function run() {
     failedCount,
     prunedCount,
   });
+
+  if (syncedCount === 0 && failedCount > 0) {
+    console.error(`[sync] Failing run because 0 rows synced and ${failedCount} errors occurred.`);
+    process.exit(1);
+  }
 }
 
 run().catch((error) => {

@@ -26,14 +26,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -48,7 +48,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,7 +67,6 @@ import com.spotin.app.model.DetailContent
 import com.spotin.app.model.SpotinUiState
 import com.spotin.app.ui.components.LivePulseDot
 import com.spotin.app.ui.components.PosterCard
-import com.spotin.app.ui.components.SpotinTopWordmark
 import com.spotin.app.ui.theme.AccentAnimeMagenta
 import com.spotin.app.ui.theme.AccentCommunityViolet
 import com.spotin.app.ui.theme.AccentEventsEmerald
@@ -153,10 +154,21 @@ fun HomeScreen(
         slides.toList()
     }
     val pagerState = rememberPagerState(pageCount = { maxOf(1, spotlightItems.size) })
+    val coroutineScope = rememberCoroutineScope()
+    var autoAdvanceKey by remember { mutableStateOf(0) }
     var selectedMood by remember { mutableStateOf("Weekend Plans") }
     val moods = listOf("Need a Laugh", "Late Night Binge", "Weekend Plans", "Free Tonight")
 
-    LaunchedEffect(spotlightItems.size, pagerState.isScrollInProgress) {
+    fun goToSpotlightPage(index: Int) {
+        if (spotlightItems.isEmpty()) return
+        val wrapped = ((index % spotlightItems.size) + spotlightItems.size) % spotlightItems.size
+        autoAdvanceKey += 1
+        coroutineScope.launch {
+            pagerState.animateScrollToPage(wrapped)
+        }
+    }
+
+    LaunchedEffect(spotlightItems.size, pagerState.isScrollInProgress, autoAdvanceKey) {
         if (spotlightItems.size <= 1 || pagerState.isScrollInProgress) return@LaunchedEffect
         while (true) {
             delay(5000L)
@@ -181,37 +193,36 @@ fun HomeScreen(
             contentPadding = PaddingValues(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SpotinTopWordmark()
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onOpenCalendar) {
-                        Icon(
-                            imageVector = Icons.Rounded.CalendarMonth,
-                            contentDescription = "Release Calendar",
-                            tint = SpotinTextMuted,
+        if (state.loadError != null) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = ObsidianSurfaceElevated,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, AccentLiveCoral.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .clickable { onRefresh() },
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = state.loadError,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SpotinTextPrimary,
+                            modifier = Modifier.weight(1f),
                         )
-                    }
-                    IconButton(onClick = onRefresh, enabled = !state.isRefreshing) {
-                        if (state.isRefreshing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                color = ElectricCyan,
-                                strokeWidth = 2.dp,
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = "Refresh updates",
-                                tint = SpotinTextMuted,
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Retry",
+                            tint = ElectricCyan,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                 }
             }
@@ -479,28 +490,67 @@ fun HomeScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 20.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                                .padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = "${pagerState.currentPage + 1} / ${spotlightItems.size}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = SpotinTextMuted,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { goToSpotlightPage(pagerState.currentPage - 1) },
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(ObsidianSurface)
+                                    .border(1.dp, SpotinBorder, CircleShape),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronLeft,
+                                    contentDescription = "Previous slide",
+                                    tint = SpotinTextPrimary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .padding(horizontal = 10.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(ObsidianSurface)
+                                    .border(1.dp, SpotinBorder, RoundedCornerShape(50))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 for (index in spotlightItems.indices) {
                                     val active = pagerState.currentPage == index
                                     Box(
                                         modifier = Modifier
-                                            .padding(start = 6.dp)
-                                            .height(7.dp)
-                                            .width(if (active) 22.dp else 7.dp)
                                             .clip(RoundedCornerShape(50))
-                                            .background(if (active) ElectricCyan else SpotinBorder)
-                                    )
+                                            .clickable { goToSpotlightPage(index) }
+                                            .padding(horizontal = 4.dp, vertical = 8.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .height(7.dp)
+                                                .width(if (active) 22.dp else 7.dp)
+                                                .clip(RoundedCornerShape(50))
+                                                .background(if (active) ElectricCyan else SpotinBorder),
+                                        )
+                                    }
                                 }
+                            }
+                            IconButton(
+                                onClick = { goToSpotlightPage(pagerState.currentPage + 1) },
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(ObsidianSurface)
+                                    .border(1.dp, SpotinBorder, CircleShape),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronRight,
+                                    contentDescription = "Next slide",
+                                    tint = SpotinTextPrimary,
+                                    modifier = Modifier.size(18.dp),
+                                )
                             }
                         }
                     }

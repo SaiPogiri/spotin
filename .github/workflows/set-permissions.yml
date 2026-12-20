@@ -1,6 +1,12 @@
 name: Set Appwrite Table Permissions
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - "scripts/set-permissions.mjs"
+      - ".github/workflows/set-permissions.yml"
   workflow_dispatch:
 
 permissions:

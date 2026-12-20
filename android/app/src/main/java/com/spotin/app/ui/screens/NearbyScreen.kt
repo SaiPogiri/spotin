@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -60,10 +61,12 @@ import com.spotin.app.data.Formatting
 import com.spotin.app.model.DetailContent
 import com.spotin.app.model.SpotinUiState
 import com.spotin.app.ui.components.VerificationBadgeChip
+import com.spotin.app.ui.theme.AccentLiveCoral
 import com.spotin.app.ui.theme.ElectricCyan
 import com.spotin.app.ui.theme.ElectricIndigo
 import com.spotin.app.ui.theme.ObsidianBg
 import com.spotin.app.ui.theme.ObsidianSurface
+import com.spotin.app.ui.theme.ObsidianSurfaceElevated
 import com.spotin.app.ui.theme.SpotinBorder
 import com.spotin.app.ui.theme.SpotinTextMuted
 import com.spotin.app.ui.theme.SpotinTextPrimary
@@ -164,6 +167,40 @@ fun NearbyScreen(
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (state.loadError != null) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = ObsidianSurfaceElevated,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, AccentLiveCoral.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .clickable { onRefresh() },
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = state.loadError,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SpotinTextPrimary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Retry",
+                            tint = ElectricCyan,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
         item {
             Column(
                 modifier = Modifier

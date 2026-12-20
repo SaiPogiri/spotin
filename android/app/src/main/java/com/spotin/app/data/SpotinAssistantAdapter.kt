@@ -1,10 +1,20 @@
 package com.spotin.app.data
 
+import com.spotin.app.config.AppConfig
 import com.spotin.app.model.DetailContent
 import com.spotin.app.model.EntertainmentItem
 import com.spotin.app.model.LocalSportsEvent
 import com.spotin.app.model.NearbyItem
 import com.spotin.app.model.SpotinUiState
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
 
 enum class AssistantActionType {
     NONE,
@@ -34,6 +44,116 @@ data class AssistantMessage(
 
 interface SpotinAssistantAdapter {
     fun ask(query: String, state: SpotinUiState): AssistantMessage
+    suspend fun askAsync(query: String, state: SpotinUiState): AssistantMessage = ask(query, state)
+}
+
+/**
+ * Connects SpotinBot to the live Cloudflare Workers AI endpoint (`POST /api/chat`,
+ * `@cf/meta/llama-3.1-8b-instruct`) using compact catalog context, and falls back
+ * seamlessly to LocalSpotinAssistantAdapter on offline, rate-limit, timeout, or
+ * `{ fallback: true }` responses.
+ */
+class RemoteSpotinAssistantAdapter(
+    private val endpoint: String = AppConfig.RESOLVED_AI_ENDPOINT,
+    private val localFallback: LocalSpotinAssistantAdapter = LocalSpotinAssistantAdapter(),
+) : SpotinAssistantAdapter {
+    private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
+    private val httpClient = OkHttpClient.Builder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(8, TimeUnit.SECONDS)
+        .callTimeout(9, TimeUnit.SECONDS)
+        .build()
+
+    override fun ask(query: String, state: SpotinUiState): AssistantMessage =
+        localFallback.ask(query, state)
+
+    override suspend fun askAsync(query: String, state: SpotinUiState): AssistantMessage =
+        withContext(Dispatchers.IO) {
+            val localReply = localFallback.ask(query, state)
+            val cleanQuery = query.trim().take(260)
+            if (
+                cleanQuery.isEmpty() ||
+                AppConfig.AI_PROVIDER.equals("local-only", ignoreCase = true) ||
+                !endpoint.startsWith("https://")
+            ) {
+                return@withContext localReply
+            }
+
+            try {
+                val moviesCount = state.entertainment.count { it.type.equals("movie", ignoreCase = true) }
+                val animeCount = state.entertainment.count { it.type.equals("anime", ignoreCase = true) }
+                val eventsCount = state.nearbyItems.count { !it.isOffer }
+                val offersCount = state.nearbyItems.count { it.isOffer }
+
+                val contextArray = JSONArray()
+                val addedTitles = mutableSetOf<String>()
+
+                fun addContextItem(type: String, title: String, meta: String) {
+                    if (contextArray.length() >= 12) return
+                    val cleanTitle = title.trim().take(100)
+                    if (cleanTitle.isEmpty() || !addedTitles.add(cleanTitle.lowercase())) return
+                    contextArray.put(
+                        JSONObject()
+                            .put("type", type.take(24))
+                            .put("title", cleanTitle)
+                            .put("meta", meta.take(80)),
+                    )
+                }
+
+                // Prefer cards already matched locally for high grounding accuracy
+                localReply.cards.forEach { card ->
+                    addContextItem(card.categoryKey, card.title, card.subtitle)
+                }
+                state.entertainment.take(6).forEach { item ->
+                    val ratingLabel = item.rating?.let { String.format("%.1f/10", it) } ?: "Featured"
+                    addContextItem(item.type, item.title, "$ratingLabel · ${item.releaseDate.orEmpty()}")
+                }
+                state.nearbyItems.take(6).forEach { item ->
+                    addContextItem(
+                        if (item.isOffer) "offer" else "event",
+                        item.title,
+                        "${item.city} · ${item.dateLabel}",
+                    )
+                }
+
+                val payload = JSONObject()
+                    .put("query", cleanQuery)
+                    .put(
+                        "summary",
+                        JSONObject()
+                            .put("moviesCount", moviesCount)
+                            .put("animeCount", animeCount)
+                            .put("eventsCount", eventsCount)
+                            .put("offersCount", offersCount),
+                    )
+                    .put("contextItems", contextArray)
+                    .toString()
+
+                val request = Request.Builder()
+                    .url(endpoint)
+                    .post(payload.toRequestBody(jsonMediaType))
+                    .header("Content-Type", "application/json")
+                    .header("Accept", "application/json")
+                    .build()
+
+                httpClient.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@withContext localReply
+                    val raw = response.body?.string() ?: return@withContext localReply
+                    val json = JSONObject(raw)
+                    if (json.optBoolean("fallback", false)) return@withContext localReply
+                    val answer = json.optString("answer").trim()
+                    if (answer.isEmpty()) return@withContext localReply
+                    AssistantMessage(
+                        id = "ai_${System.currentTimeMillis()}",
+                        isUser = false,
+                        text = answer,
+                        cards = localReply.cards.take(4),
+                    )
+                }
+            } catch (_: Exception) {
+                localReply
+            }
+        }
 }
 
 /**

@@ -44,7 +44,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -92,7 +94,7 @@ private val GatheringCategories = listOf(
 fun SubmitEventSheet(
     defaultCity: String = "Visakhapatnam",
     prefill: WatchPartyPrefill? = null,
-    onCreateEvent: (
+    onCreateEvent: suspend (
         title: String,
         category: String,
         city: String,
@@ -138,6 +140,8 @@ fun SubmitEventSheet(
     var whatToBring by remember(prefill) { mutableStateOf(prefill?.note.orEmpty()) }
     var sourceUrl by remember(prefill) { mutableStateOf(prefill?.sourceUrl.orEmpty()) }
     var errorText by remember { mutableStateOf<String?>(null) }
+    var isSubmitting by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
     var createdEvent by remember { mutableStateOf<NearbyItem?>(null) }
 
     ModalBottomSheet(
@@ -547,40 +551,50 @@ fun SubmitEventSheet(
                         errorText = null
                         val maxGuests = maxGuestsText.toIntOrNull()?.takeIf { it > 0 }
                         val fee = if (isFree) 0.0 else (entryFeeText.toDoubleOrNull() ?: 0.0)
-                        try {
-                            createdEvent = onCreateEvent(
-                                cleanTitle,
-                                category,
-                                cleanCity,
-                                stateName.trim().takeIf { it.isNotEmpty() },
-                                cleanVenue,
-                                dateLabel,
-                                organizerType,
-                                organizerName,
-                                isPrivate,
-                                joinMode,
-                                isFree,
-                                fee,
-                                maxGuests,
-                                whatToBring,
-                                sourceUrl.trim().takeIf { it.isNotEmpty() },
-                            )
-                        } catch (e: Exception) {
-                            android.util.Log.e("SpotinCreateEvent", "Event publish failed", e)
-                            errorText = e.message?.takeIf { it.isNotBlank() }
-                                ?: "Could not publish event. Please try again."
+                        isSubmitting = true
+                        coroutineScope.launch {
+                            try {
+                                createdEvent = onCreateEvent(
+                                    cleanTitle,
+                                    category,
+                                    cleanCity,
+                                    stateName.trim().takeIf { it.isNotEmpty() },
+                                    cleanVenue,
+                                    dateLabel,
+                                    organizerType,
+                                    organizerName,
+                                    isPrivate,
+                                    joinMode,
+                                    isFree,
+                                    fee,
+                                    maxGuests,
+                                    whatToBring,
+                                    sourceUrl.trim().takeIf { it.isNotEmpty() },
+                                )
+                            } catch (e: Exception) {
+                                android.util.Log.e("SpotinCreateEvent", "Event publish failed", e)
+                                errorText = e.message?.takeIf { it.isNotBlank() }
+                                    ?: "Could not publish event. Please try again."
+                            } finally {
+                                isSubmitting = false
+                            }
                         }
                     },
+                    enabled = !isSubmitting,
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = Color.White),
                     shape = RoundedCornerShape(14.dp),
                 ) {
-                    if (isPrivate) {
+                    if (isPrivate && !isSubmitting) {
                         Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                     }
                     Text(
-                        text = if (isPrivate) "Create Private Invite" else "Publish Event Live",
+                        text = when {
+                            isSubmitting -> if (isPrivate) "Creating..." else "Publishing..."
+                            isPrivate -> "Create Private Invite"
+                            else -> "Publish Event Live"
+                        },
                         fontWeight = FontWeight.SemiBold,
                     )
                 }

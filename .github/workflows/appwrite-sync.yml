@@ -5,12 +5,21 @@ on:
     branches:
       - main
     paths:
-      - appwrite.config.json
+      - "appwrite.config.json"
+      - ".github/workflows/appwrite-sync.yml"
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: appwrite-sync-schema
+  cancel-in-progress: false
 
 jobs:
   sync-tables:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -24,11 +33,15 @@ jobs:
         run: npm install -g appwrite-cli
 
       - name: Configure Appwrite CLI client
+        env:
+          ENDPOINT: ${{ vars.VITE_APPWRITE_ENDPOINT || vars.APPWRITE_ENDPOINT }}
+          PROJECT_ID: ${{ vars.VITE_APPWRITE_PROJECT_ID || vars.APPWRITE_PROJECT_ID }}
+          API_KEY: ${{ secrets.APPWRITE_API_KEY }}
         run: |
           appwrite client \
-            --endpoint "${{ vars.APPWRITE_ENDPOINT }}" \
-            --project-id "${{ vars.APPWRITE_PROJECT_ID }}" \
-            --key "${{ secrets.APPWRITE_API_KEY }}"
+            --endpoint "${ENDPOINT}" \
+            --project-id "${PROJECT_ID}" \
+            --key "${API_KEY}"
 
       - name: Push TablesDB schema
         run: appwrite push tables --all --force

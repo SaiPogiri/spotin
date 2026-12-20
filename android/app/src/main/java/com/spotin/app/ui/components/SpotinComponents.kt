@@ -155,24 +155,6 @@ fun SpotinLogoMark(size: Dp = 32.dp) {
 }
 
 @Composable
-fun SpotinTopWordmark() {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        SpotinLogoMark(size = 32.dp)
-        Text(
-            text = buildAnnotatedString {
-                withStyle(SpanStyle(color = SpotinTextPrimary, fontWeight = FontWeight.Bold)) {
-                    append("Spot")
-                }
-                withStyle(SpanStyle(brush = SpotinAccentBrush, fontWeight = FontWeight.Bold)) {
-                    append("in")
-                }
-            },
-            style = MaterialTheme.typography.titleLarge,
-        )
-    }
-}
-
-@Composable
 fun PosterCard(
     item: EntertainmentItem,
     modifier: Modifier = Modifier,
@@ -377,6 +359,7 @@ fun SpotinDetailBottomSheet(
     eventMessages: List<com.spotin.app.model.EventMessage> = emptyList(),
     currentUserId: String = "local_user",
     isGuest: Boolean = true,
+    eventSocialError: String? = null,
     onToggleSave: (String) -> Unit,
     onToggleRsvp: (String) -> Unit,
     onToggleReminder: (String) -> Unit,
@@ -990,6 +973,21 @@ fun SpotinDetailBottomSheet(
                                 text = "Guest mode — saved locally on this device. Sign in from Profile to sync across devices.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = SpotinTextPrimary,
+                                modifier = Modifier.padding(10.dp),
+                            )
+                        }
+                    }
+
+                    if (!eventSocialError.isNullOrBlank()) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = eventSocialError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.padding(10.dp),
                             )
                         }

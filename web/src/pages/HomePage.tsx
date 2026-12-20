@@ -243,10 +243,24 @@ export function HomePage({
       const key = entry.title.trim().toLowerCase();
       if (!key || seen.has(key) || slides.length >= 10) return;
       seen.add(key);
-      slides.push(entry);
+      const seenChips = new Set<string>();
+      const uniqueChips = entry.chips.filter((c) => {
+        const norm = (c ?? "").trim().toLowerCase();
+        if (!norm || seenChips.has(norm)) return false;
+        seenChips.add(norm);
+        return true;
+      });
+      slides.push({ ...entry, chips: uniqueChips });
     };
 
-    const movies = entertainment.filter((e) => e.type.toLowerCase() === "movie" && isCleanMediaTitle(e.title));
+    const NEWS_OUTLET_RE = /(variety|deadline|hollywood reporter|indiewire|firstshowing|collider|screen rant|google news)/i;
+    const movies = entertainment.filter(
+      (e) =>
+        e.type.toLowerCase() === "movie" &&
+        isCleanMediaTitle(e.title) &&
+        !NEWS_OUTLET_RE.test(e.source || "") &&
+        !(e.genres ?? []).some((g) => g.toLowerCase() === "film news")
+    );
     const anime = entertainment.filter((e) => e.type.toLowerCase() === "anime" && isCleanMediaTitle(e.title));
     const series = entertainment.filter((e) => e.type.toLowerCase() === "series" && isCleanMediaTitle(e.title));
 
@@ -334,7 +348,7 @@ export function HomePage({
       setProgressKey((prev) => prev + 1);
     }, SPOTLIGHT_INTERVAL_MS);
     return () => window.clearInterval(timer);
-  }, [heroSlides.length, isPaused, prefersReducedMotion]);
+  }, [heroSlides.length, isPaused, prefersReducedMotion, progressKey]);
 
   const goToSlide = (idx: number) => {
     setHeroIndex(idx);
@@ -747,7 +761,7 @@ export function HomePage({
             className="spotin-accent-bar absolute inset-x-0 top-0 h-[3px] opacity-90"
           />
 
-          <div className="relative flex h-full flex-col justify-end p-5 pb-12 sm:p-10 sm:pb-12 lg:max-w-3xl lg:p-12">
+          <div className="relative flex h-full flex-col justify-end p-5 pb-16 sm:p-10 sm:pb-12 lg:max-w-3xl lg:p-12">
             <div className="flex flex-wrap items-center gap-2">
               <span
                 className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold text-white"
@@ -766,9 +780,9 @@ export function HomePage({
                   <span>{heroItem.ratingLabel}</span>
                 </span>
               )}
-              {heroItem.chips.map((chip) => (
+              {heroItem.chips.map((chip, chipIdx) => (
                 <span
-                  key={chip}
+                  key={`${heroItem.id}-${chip}-${chipIdx}`}
                   className="rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-xs font-medium text-white/90 backdrop-blur-md"
                 >
                   {chip}
@@ -831,42 +845,65 @@ export function HomePage({
             <div
               role="group"
               aria-label="Featured slide controls"
-              className="absolute bottom-4 right-5 z-10 flex items-center gap-2 sm:bottom-5 sm:right-6"
+              className="absolute bottom-3.5 left-5 right-5 z-10 flex items-center justify-between gap-2 sm:bottom-5 sm:left-auto sm:right-6 sm:justify-end"
             >
-              <span className="mr-1 font-mono text-[11px] font-semibold tabular-nums text-white/85">
-                {safeHeroIndex + 1} / {heroSlides.length}
-              </span>
-              {heroSlides.map((slide, idx) => {
-                const isActive = idx === safeHeroIndex;
-                return (
-                  <button
-                    key={slide.id}
-                    type="button"
-                    onClick={() => goToSlide(idx)}
-                    aria-label={`Show slide ${idx + 1}: ${slide.title}`}
-                    aria-current={isActive ? "true" : undefined}
-                    className={`relative h-1.5 overflow-hidden rounded-full transition-all duration-300 ${
-                      isActive ? "w-8 bg-white/30" : "w-2 bg-white/40 hover:bg-white/70"
-                    }`}
-                  >
-                    {isActive && (
+              <button
+                type="button"
+                onClick={() => goToSlide((safeHeroIndex - 1 + heroSlides.length) % heroSlides.length)}
+                aria-label="Previous slide"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/20 bg-black/45 text-white/90 backdrop-blur-md transition-colors hover:border-[var(--accent)] hover:bg-black/70 hover:text-white"
+              >
+                <ChevronLeft className="h-4 w-4" aria-hidden={true} />
+              </button>
+
+              <div className="flex items-center gap-0.5 rounded-full border border-white/15 bg-black/40 px-2 py-1 backdrop-blur-md">
+                {heroSlides.map((slide, idx) => {
+                  const isActive = idx === safeHeroIndex;
+                  return (
+                    <button
+                      key={slide.id}
+                      type="button"
+                      onClick={() => goToSlide(idx)}
+                      aria-label={`Show slide: ${slide.title}`}
+                      aria-current={isActive ? "true" : undefined}
+                      className="group flex h-5 items-center justify-center px-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] rounded-full"
+                    >
                       <span
-                        key={`${slide.id}_${progressKey}_${isPaused}`}
-                        aria-hidden="true"
-                        className="spotin-accent-bar absolute inset-y-0 left-0 rounded-full"
-                        style={
-                          !isPaused && !prefersReducedMotion
-                            ? {
-                                width: "100%",
-                                animation: `spotin-progress ${SPOTLIGHT_INTERVAL_MS}ms linear forwards`,
-                              }
-                            : { width: "100%" }
-                        }
-                      />
-                    )}
-                  </button>
-                );
-              })}
+                        className={`relative block h-1.5 overflow-hidden rounded-full transition-all duration-300 ${
+                          isActive
+                            ? "w-7 bg-white/30"
+                            : "w-2 bg-white/45 group-hover:bg-white/85"
+                        }`}
+                      >
+                        {isActive && (
+                          <span
+                            key={`${slide.id}_${progressKey}_${isPaused}`}
+                            aria-hidden="true"
+                            className="spotin-accent-bar absolute inset-y-0 left-0 rounded-full"
+                            style={
+                              !isPaused && !prefersReducedMotion
+                                ? {
+                                    width: "100%",
+                                    animation: `spotin-progress ${SPOTLIGHT_INTERVAL_MS}ms linear forwards`,
+                                  }
+                                : { width: "100%" }
+                            }
+                          />
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => goToSlide((safeHeroIndex + 1) % heroSlides.length)}
+                aria-label="Next slide"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/20 bg-black/45 text-white/90 backdrop-blur-md transition-colors hover:border-[var(--accent)] hover:bg-black/70 hover:text-white"
+              >
+                <ChevronRight className="h-4 w-4" aria-hidden={true} />
+              </button>
             </div>
           )}
           <style>{`

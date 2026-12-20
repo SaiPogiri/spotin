@@ -32,8 +32,11 @@ object AppConfig {
 
     // Provider switches
     val DATA_PROVIDER: String = BuildConfig.DATA_PROVIDER.ifBlank { "appwrite" }
-    val AUTH_PROVIDER: String = BuildConfig.AUTH_PROVIDER.ifBlank { "web-handoff" }
-    val AI_PROVIDER: String = BuildConfig.AI_PROVIDER.ifBlank { "local-only" }
+    val AUTH_PROVIDER: String = BuildConfig.AUTH_PROVIDER.ifBlank { "appwrite" }
+    val AI_PROVIDER: String = BuildConfig.AI_PROVIDER.ifBlank { "workers-ai" }
     val MAP_PROVIDER: String = BuildConfig.MAP_PROVIDER.ifBlank { "google-maps-intent" }
     val AI_ENDPOINT: String = BuildConfig.AI_ENDPOINT.trim()
+    val RESOLVED_AI_ENDPOINT: String = AI_ENDPOINT
+        .takeIf { it.startsWith("https://") }
+        ?: "$PUBLIC_APP_URL/api/chat"
 }

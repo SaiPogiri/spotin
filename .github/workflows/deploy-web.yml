@@ -5,12 +5,18 @@ on:
     branches:
       - main
     paths:
-      - web/**
+      - "web/**"
+      - ".github/workflows/deploy-web.yml"
   workflow_dispatch:
+
+concurrency:
+  group: deploy-web
+  cancel-in-progress: true
 
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       deployments: write
