@@ -140,6 +140,16 @@ sealed interface DetailContent {
     ) : DetailContent
 }
 
+data class AppFeedbackItem(
+    val id: String,
+    val rating: Int,
+    val category: String,
+    val city: String = "",
+    val sourceUrl: String? = null,
+    val message: String,
+    val createdAtLabel: String,
+)
+
 data class SpotinUiState(
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
@@ -158,6 +168,7 @@ data class SpotinUiState(
     val commentsByTarget: Map<String, List<EpisodeComment>> = emptyMap(),
     val eventMembersByEvent: Map<String, List<EventMember>> = emptyMap(),
     val eventMessagesByEvent: Map<String, List<EventMessage>> = emptyMap(),
+    val feedbackItems: List<AppFeedbackItem> = emptyList(),
     val activeLocation: com.spotin.app.data.ActiveLocation? = null,
     val isGuest: Boolean = true,
     val currentUserId: String = "local_user",

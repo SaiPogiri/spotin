@@ -73,6 +73,8 @@ fun ProfileScreen(
     state: SpotinUiState,
     onOpenDetail: (DetailContent) -> Unit,
     onOpenLegal: (String) -> Unit,
+    onOpenFaq: () -> Unit = {},
+    onOpenFeedback: () -> Unit = {},
     onContinueAsGuest: () -> Unit = {},
     onOpenHostEvent: () -> Unit = {},
     onUpdateEvent: (id: String, title: String, city: String, venue: String, dateLabel: String, joinMode: String) -> Unit = { _, _, _, _, _, _ -> },
@@ -723,15 +725,17 @@ fun ProfileScreen(
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         listOf(
-                            "terms" to "Terms & Conditions",
-                            "privacy" to "Privacy Policy",
-                            "sources" to "Sources & Acknowledgements",
-                        ).forEach { (sectionId, label) ->
+                            "FAQs & Help" to onOpenFaq,
+                            "Submit Review & Feedback" to onOpenFeedback,
+                            "Terms & Conditions" to { onOpenLegal("terms") },
+                            "Privacy Policy" to { onOpenLegal("privacy") },
+                            "Sources & Acknowledgements" to { onOpenLegal("sources") },
+                        ).forEach { (label, action) ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .clickable { onOpenLegal(sectionId) }
+                                    .clickable { action() }
                                     .padding(vertical = 8.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,

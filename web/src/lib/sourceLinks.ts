@@ -31,6 +31,22 @@ function inferHostLabel(url: string, fallback: string): string {
     if (host.includes("hollywoodreporter.com")) return "THR";
     if (host.includes("deadline.com")) return "Deadline";
     if (host.includes("indiewire.com")) return "IndieWire";
+    if (host.includes("lu.ma") || host.includes("luma.com")) return "Luma";
+    if (host.includes("allevents.in")) return "AllEvents";
+    if (host.includes("techsnap.in")) return "Techsnap";
+    if (host.includes("devfolio.co")) return "Devfolio";
+    if (host.includes("devsemble.com")) return "Devsemble";
+    if (host.includes("unstop.com")) return "Unstop";
+    if (host.includes("konfhub.com")) return "KonfHub";
+    if (host.includes("meetup.com")) return "Meetup";
+    if (host.includes("eventbrite.")) return "Eventbrite";
+    if (host.includes("townscript.com")) return "Townscript";
+    if (host.includes("bookmyshow.com")) return "BookMyShow";
+    if (host.includes("district.in")) return "District";
+    if (host.includes("insider.in")) return "Insider";
+    if (host.includes("communitie.in")) return "Communitie";
+    if (host.includes("openct.co")) return "openCT";
+    if (host.includes("instagram.com")) return "Instagram";
     if (host.includes("openstreetmap.org")) return "OpenStreetMap";
     if (host.includes("google.com/maps") || host.includes("maps.google.")) return "Google Maps";
     if (fallback.trim()) return fallback.trim();
@@ -120,12 +136,13 @@ export function resolveSourceInfo(item: DetailModalItem): ResolvedSourceInfo {
   const safe = sanitizeExternalUrl(item.data.source_url);
   if (safe) {
     const name = inferHostLabel(safe, "Organizer Site");
+    const isMap = name === "Google Maps" || name === "OpenStreetMap";
     return {
       url: safe,
       sourceName: name,
-      actionLabel: name === "Google Maps" || name === "OpenStreetMap" ? "Venue Map" : "Official Site",
+      actionLabel: isMap ? "Venue Map" : `Open on ${name}`,
       isCommunityHosted: false,
-      isMapFallback: false,
+      isMapFallback: isMap,
     };
   }
 

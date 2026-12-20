@@ -11,6 +11,8 @@ export type SpotinRoute =
   | "my-events"
   | "profile"
   | "review"
+  | "faq"
+  | "feedback"
   | "legal";
 
 export type ThemeMode = "dark" | "light";

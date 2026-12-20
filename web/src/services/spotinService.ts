@@ -104,7 +104,7 @@ export async function fetchDiscoveryCatalog(searchQuery?: string): Promise<Catal
       tablesDB.listRows({
         databaseId: APPWRITE_CONFIG.databaseId,
         tableId: TABLE_IDS.localEvents,
-        queries: [Query.limit(50), Query.orderAsc("start_date")],
+        queries: [Query.limit(100), Query.orderAsc("start_date")],
       }),
       tablesDB.listRows({
         databaseId: APPWRITE_CONFIG.databaseId,

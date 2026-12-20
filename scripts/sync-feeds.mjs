@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { XMLParser } from "fast-xml-parser";
 import { Client, Permission, Query, Role, TablesDB } from "node-appwrite";
 import { runDbCleanup } from "./cleanup-db.mjs";
+import { fetchRealIndiaEvents } from "./fetch-real-events.mjs";
 
 const APPWRITE_ENDPOINT = (process.env.APPWRITE_ENDPOINT ?? "").trim();
 const APPWRITE_PROJECT_ID = (process.env.APPWRITE_PROJECT_ID ?? "").trim();
@@ -1262,6 +1263,7 @@ function writeStepSummary({
   omdbEnriched,
   seriesCount,
   animeCount,
+  localEventsCount = 0,
   newsCount,
   duplicatesSkipped = 0,
   datesChanged = 0,
@@ -1281,6 +1283,7 @@ function writeStepSummary({
     `| Movies | ${moviesCount}${omdbEnriched > 0 ? ` (${omdbEnriched} enriched)` : ""} |`,
     `| Series | ${seriesCount} |`,
     `| Anime | ${animeCount} |`,
+    `| Real Local Events (India) | ${localEventsCount} |`,
     "| Sports | Live client-side |",
     `| News | ${newsCount} |`,
     `| Duplicates Filtered | ${duplicatesSkipped} |`,
@@ -1332,14 +1335,16 @@ async function run() {
     `[sync] Starting keyless SpotIn feed sync at ${startedIst} (TVmaze +${TVMAZE_LOOKAHEAD_DAYS}d, AniList, Jikan, Kitsu, ${RSS_FEEDS.length} public feeds${OMDB_API_KEY ? ", optional OMDb enabled" : ""})...`
   );
 
-  const [tvmazeResult, anilistResult, jikanAnime, kitsuAnime, rssNews, blueskyBuzz] = await Promise.all([
-    fetchTVmazeData(),
-    fetchAniListData(),
-    fetchJikanAnime(),
-    fetchKitsuAnime(),
-    fetchRssFeeds(),
-    fetchBlueskyBuzz(),
-  ]);
+  const [tvmazeResult, anilistResult, jikanAnime, kitsuAnime, rssNews, blueskyBuzz, realEventsResult] =
+    await Promise.all([
+      fetchTVmazeData(),
+      fetchAniListData(),
+      fetchJikanAnime(),
+      fetchKitsuAnime(),
+      fetchRssFeeds(),
+      fetchBlueskyBuzz(),
+      fetchRealIndiaEvents({ maxEvents: 160 }),
+    ]);
 
   // Deduplicate anime across AniList (primary) + Jikan + Kitsu by normalized title.
   const seenAnimeTitles = new Set();
@@ -1430,6 +1435,7 @@ async function run() {
       omdbEnriched,
       seriesCount: tvmazeResult.entertainment.length,
       animeCount: animeEntertainmentRecords.length,
+      localEventsCount: realEventsResult.events.length,
       newsCount: newsRecords.length,
       duplicatesSkipped,
       datesChanged: 0,
@@ -1498,6 +1504,32 @@ async function run() {
     }
   }
 
+  for (const record of realEventsResult.events) {
+    try {
+      await upsertRowSafe(tablesDB, "local_events", record.rowId, record.data);
+      syncedCount += 1;
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      if (/join_mode|Unknown attribute/i.test(msg)) {
+        try {
+          const { join_mode: _ignored, ...withoutJoinMode } = record.data;
+          await upsertRowSafe(tablesDB, "local_events", record.rowId, withoutJoinMode);
+          syncedCount += 1;
+          continue;
+        } catch (retryErr) {
+          failedCount += 1;
+          const retryMsg = retryErr instanceof Error ? retryErr.message : String(retryErr);
+          recordSourceFailure("upsert:local_events", retryMsg);
+          console.warn(`[sync] Failed upserting local_events row ${record.rowId}: ${retryMsg}`);
+          continue;
+        }
+      }
+      failedCount += 1;
+      recordSourceFailure("upsert:local_events", msg);
+      console.warn(`[sync] Failed upserting local_events row ${record.rowId}: ${msg}`);
+    }
+  }
+
   const cleanupSummary = await runDbCleanup(tablesDB, {
     databaseId: APPWRITE_DATABASE_ID,
     writeSummary: true,
@@ -1513,6 +1545,7 @@ async function run() {
     omdbEnriched,
     seriesCount: tvmazeResult.entertainment.length,
     animeCount: animeEntertainmentRecords.length,
+    localEventsCount: realEventsResult.events.length,
     newsCount: newsRecords.length,
     duplicatesSkipped,
     datesChanged,

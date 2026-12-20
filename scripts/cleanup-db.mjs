@@ -10,11 +10,25 @@ const DEFAULT_DB_ID = (
 ).trim();
 
 export const RETENTION_POLICY = {
-  expiredEventsDaysPast: 7,
+  expiredEventsGraceHours: 2,
+  upcomingEventsWindowDays: 10,
+  maxLocalEventsRows: 180,
   maxEntertainmentRows: 220,
   maxNewsRows: 120,
   maxNewsAgeDays: 14,
 };
+
+const CLOSED_OR_CANCELLED_STATUSES = new Set([
+  "cancelled",
+  "canceled",
+  "expired",
+  "booking_closed",
+  "closed",
+  "sold_out",
+]);
+
+const CLOSED_TITLE_REGEX =
+  /\b(sold\s*out|booking(?:s)?\s*closed|registration(?:s)?\s*closed|entries\s*closed|cancelled|canceled|event\s*ended)\b/i;
 
 function isMissingTableError(err) {
   const code = err?.code ?? err?.status ?? 0;
@@ -62,7 +76,7 @@ function appendHygieneSummary(summary) {
     "### DB Hygiene Summary",
     "| Table | Kept | Deleted | Policy |",
     "| --- | ---: | ---: | --- |",
-    `| \`local_events\` | ${summary.events.kept} | ${summary.events.deleted} | Prune > ${RETENTION_POLICY.expiredEventsDaysPast}d past event date |`,
+    `| \`local_events\` | ${summary.events.kept} | ${summary.events.deleted} | Remove completed (>${RETENTION_POLICY.expiredEventsGraceHours}h past), cancelled/booking-closed, >${RETENTION_POLICY.upcomingEventsWindowDays}d ahead, cap ${RETENTION_POLICY.maxLocalEventsRows} |`,
     `| \`event_members\` | ${summary.eventMembers.kept} | ${summary.eventMembers.deleted} | Cascade from deleted events |`,
     `| \`event_messages\` | ${summary.eventMessages.kept} | ${summary.eventMessages.deleted} | Cascade from deleted events |`,
     `| \`entertainment_items\` | ${summary.entertainment.kept} | ${summary.entertainment.deleted} | Cap at freshest ${RETENTION_POLICY.maxEntertainmentRows} rows |`,
@@ -89,7 +103,8 @@ function appendHygieneSummary(summary) {
 export async function runDbCleanup(tablesDB, options = {}) {
   const databaseId = (options.databaseId || DEFAULT_DB_ID).trim();
   const nowMs = Date.now();
-  const eventCutoffMs = nowMs - RETENTION_POLICY.expiredEventsDaysPast * 24 * 60 * 60 * 1000;
+  const eventCutoffMs = nowMs - RETENTION_POLICY.expiredEventsGraceHours * 60 * 60 * 1000;
+  const eventMaxFutureMs = nowMs + RETENTION_POLICY.upcomingEventsWindowDays * 24 * 60 * 60 * 1000;
   const newsCutoffMs = nowMs - RETENTION_POLICY.maxNewsAgeDays * 24 * 60 * 60 * 1000;
 
   const summary = {
@@ -101,20 +116,47 @@ export async function runDbCleanup(tablesDB, options = {}) {
     totalDeleted: 0,
   };
 
-  // 1. Prune expired local_events older than 7 days past end_date || start_date
+  // 1. Immediately prune completed (>2h past end_date || start_date), booking-closed/cancelled,
+  //    or far-future synced (>10d) local_events, and enforce max row cap to keep DB storage lean.
   const expiredEventIds = new Set();
   try {
     const events = await listAllRows(tablesDB, databaseId, "local_events");
     const toDelete = [];
+    const surviving = [];
     for (const row of events) {
       const refRaw = row.end_date || row.start_date;
+      const startRaw = row.start_date || refRaw;
       const refMs = refRaw ? new Date(refRaw).getTime() : NaN;
-      if (Number.isFinite(refMs) && refMs < eventCutoffMs) {
+      const startMs = startRaw ? new Date(startRaw).getTime() : NaN;
+      const status = String(row.verification_status || "").toLowerCase().trim();
+      const title = String(row.title || "");
+      const isClosedOrCancelled =
+        CLOSED_OR_CANCELLED_STATUSES.has(status) || CLOSED_TITLE_REGEX.test(title);
+      const isCompleted = Number.isFinite(refMs) && refMs < eventCutoffMs;
+      const isSyncedEvent = !row.created_by;
+      const isBeyondWindow = isSyncedEvent && Number.isFinite(startMs) && startMs > eventMaxFutureMs;
+
+      if (isCompleted || isClosedOrCancelled || isBeyondWindow) {
+        toDelete.push(row.$id);
+        expiredEventIds.add(row.$id);
+      } else {
+        surviving.push(row);
+      }
+    }
+
+    if (surviving.length > RETENTION_POLICY.maxLocalEventsRows) {
+      // Drop farthest-future synced events first so user-hosted events stay untouched.
+      const syncedSorted = surviving
+        .filter((r) => !r.created_by)
+        .sort((a, b) => new Date(b.start_date || 0).getTime() - new Date(a.start_date || 0).getTime());
+      const excess = surviving.length - RETENTION_POLICY.maxLocalEventsRows;
+      for (const row of syncedSorted.slice(0, excess)) {
         toDelete.push(row.$id);
         expiredEventIds.add(row.$id);
       }
     }
-    const deleted = await deleteRowsById(tablesDB, databaseId, "local_events", toDelete);
+
+    const deleted = await deleteRowsById(tablesDB, databaseId, "local_events", [...expiredEventIds]);
     summary.events = { kept: Math.max(0, events.length - deleted), deleted };
   } catch (err) {
     if (!isMissingTableError(err)) {

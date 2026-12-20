@@ -2,6 +2,7 @@ package com.spotin.app.data
 
 import android.util.Log
 import com.spotin.app.BuildConfig
+import com.spotin.app.config.AppConfig
 import com.spotin.app.model.DetailContent
 import com.spotin.app.model.EntertainmentItem
 import com.spotin.app.model.LiveHighlight
@@ -76,12 +77,14 @@ class SpotinRepository : SpotinDataProvider {
             val entDeferred = async { fetchEntertainmentRows() }
             val newsDeferred = async { fetchNewsRows() }
             val eventsDeferred = async { fetchEventRows() }
+            val liveEventsDeferred = async { fetchLiveIndiaEvents() }
             val promosDeferred = async { fetchPromotionRows() }
             val sportsDeferred = async { fetchLiveSportsHighlights() }
 
             val remoteEnt = entDeferred.await()
             val remoteNews = newsDeferred.await()
             val remoteEvents = eventsDeferred.await()
+            val liveIndiaEvents = liveEventsDeferred.await()
             val remotePromos = promosDeferred.await()
             val liveSports = sportsDeferred.await()
 
@@ -92,8 +95,15 @@ class SpotinRepository : SpotinDataProvider {
                 newsItems = if (remoteNews.isNotEmpty()) remoteNews else SpotinPreviewData.featuredNews,
             )
             val news = if (remoteNews.isNotEmpty()) remoteNews else SpotinPreviewData.featuredNews
+            val realEventsMerged = buildList {
+                val seen = mutableSetOf<String>()
+                for (evt in remoteEvents + liveIndiaEvents) {
+                    val key = "${evt.title.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()}::${evt.city.lowercase().trim()}"
+                    if (seen.add(key)) add(evt)
+                }
+            }
             val nearby = buildList {
-                addAll(remoteEvents)
+                addAll(realEventsMerged)
                 addAll(remotePromos)
             }.ifEmpty { SpotinPreviewData.featuredNearby }
 
@@ -319,6 +329,10 @@ class SpotinRepository : SpotinDataProvider {
             if (title.isEmpty()) continue
             val city = obj.optString("city", "Visakhapatnam")
             val startRaw = obj.optString("start_date")
+            val endRaw = obj.optString("end_date").ifBlank { startRaw }
+            val status = obj.optString("verification_status", "community_submitted")
+            if (isEventClosedOrCancelled(title, status)) continue
+            if (!isWithinUpcomingWindow(startRaw, endRaw, isSynced = obj.optString("created_by").isNullOrBlank() || obj.optString("created_by") == "null")) continue
             val dedupKey = "${title.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()}::${startRaw.take(10)}::${city.lowercase().trim()}"
             if (!seenKeys.add(dedupKey)) continue
             items.add(
@@ -332,7 +346,7 @@ class SpotinRepository : SpotinDataProvider {
                     dateLabel = Formatting.formatShortDate(startRaw),
                     minBill = 0.0,
                     distanceKm = 2.0 + (i % 15) * 1.1,
-                    verificationStatus = obj.optString("verification_status", "community_submitted"),
+                    verificationStatus = status,
                     sourceUrl = obj.optString("source_url").takeIf { Formatting.isSafeHttpsUrl(it) },
                     details = obj.optString("address").takeIf { it.isNotBlank() && it != "null" }
                         ?: "Verify event timings directly with the venue before visiting.",
@@ -343,6 +357,280 @@ class SpotinRepository : SpotinDataProvider {
             )
         }
         return items
+    }
+
+    private fun normalizeEventCity(raw: String?, fallback: String = "Online"): String {
+        val cleaned = raw?.trim().orEmpty()
+        if (cleaned.isEmpty() || cleaned.equals("null", ignoreCase = true) || cleaned.equals("unknown", ignoreCase = true)) {
+            return fallback
+        }
+        val lower = cleaned.lowercase()
+        return when {
+            lower.contains("bangalore") || lower.contains("bengaluru") -> "Bengaluru"
+            lower.contains("hyderabad") || lower.contains("secunderabad") || lower.contains("rai durg") || lower.contains("madhapur") -> "Hyderabad"
+            lower.contains("mumbai") || lower.contains("thane") -> "Mumbai"
+            lower.contains("delhi") || lower.contains("gurgaon") || lower.contains("gurugram") || lower.contains("noida") || lower.contains("faridabad") -> "Delhi NCR"
+            lower.contains("chennai") -> "Chennai"
+            lower.contains("pune") -> "Pune"
+            lower.contains("kolkata") -> "Kolkata"
+            lower.contains("visakhapatnam") || lower.contains("vizag") -> "Visakhapatnam"
+            lower.contains("vijayawada") -> "Vijayawada"
+            lower.contains("ahmedabad") -> "Ahmedabad"
+            lower.contains("kochi") -> "Kochi"
+            lower.contains("jaipur") -> "Jaipur"
+            else -> cleaned
+        }
+    }
+
+    private fun classifyLiveEventCategory(title: String, hint: String = ""): String {
+        val s = "$title $hint".lowercase()
+        return when {
+            Regex("\\b(anime|manga|cosplay|otaku|comic\\s*con)\\b").containsMatchIn(s) -> "Anime & Manga"
+            Regex("\\b(hackathon|hack\\b|coding|developer|devfest|ai\\b|llm|cloud|python|web3|startup|tech|data|devops)\\b").containsMatchIn(s) -> "Tech & Hackathons"
+            Regex("\\b(esports|gaming|valorant|bgmi|chess)\\b").containsMatchIn(s) -> "Gaming & Esports"
+            Regex("\\b(stand[- ]?up|comedy|open\\s*mic|improv)\\b").containsMatchIn(s) -> "Stand-up Comedy"
+            Regex("\\b(concert|music|dj\\b|live\\s*band|acoustic|jazz|rock|edm|sufi|new\\s*year|party|festival)\\b").containsMatchIn(s) -> "Music & Concerts"
+            Regex("\\b(food|coffee|culinary|wine|beer|brunch|dining)\\b").containsMatchIn(s) -> "Food Festivals"
+            Regex("\\b(movie|film|cinema|screening)\\b").containsMatchIn(s) -> "Movies & Screenings"
+            Regex("\\b(exhibition|expo|haat|gallery|art\\b|fashion|design|book\\s*launch|book\\s*fair)\\b").containsMatchIn(s) -> "Exhibitions"
+            Regex("\\b(run\\b|marathon|5k|10k|cycling|cricket|football|fitness|yoga|mobility|sports|trek)\\b").containsMatchIn(s) -> "Sports Activities"
+            Regex("\\b(photo|photography|workshop|bootcamp|masterclass|summit)\\b").containsMatchIn(s) -> "Photography & Workshops"
+            else -> "Community Meetups"
+        }
+    }
+
+    private val closedEventStatuses = setOf(
+        "cancelled", "canceled", "expired", "booking_closed", "closed", "sold_out",
+    )
+
+    private val closedEventTitleRegex = Regex(
+        "\\b(sold\\s*out|booking(?:s)?\\s*closed|registration(?:s)?\\s*closed|entries\\s*closed|cancelled|canceled|event\\s*ended)\\b",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private fun isEventClosedOrCancelled(title: String, statusHint: String = ""): Boolean {
+        val lowerStatus = statusHint.lowercase().trim()
+        if (lowerStatus in closedEventStatuses || Regex("(closed|ended|expired|cancelled|canceled|sold)").containsMatchIn(lowerStatus)) {
+            return true
+        }
+        return closedEventTitleRegex.containsMatchIn(title)
+    }
+
+    private fun isWithinUpcomingWindow(
+        startRaw: String,
+        endRaw: String? = null,
+        isSynced: Boolean = true,
+        windowDays: Int = 10,
+    ): Boolean {
+        val startDate = startRaw.take(10)
+        if (startDate.length < 10) return false
+        val endDate = endRaw?.take(10)?.takeIf { it.length == 10 } ?: startDate
+        val today = Formatting.todayIsoDate()
+        if (endDate < today) return false
+        if (isSynced) {
+            val maxDate = try {
+                java.time.LocalDate.parse(today).plusDays(windowDays.toLong()).toString()
+            } catch (_: Exception) {
+                val cal = java.util.Calendar.getInstance()
+                cal.add(java.util.Calendar.DAY_OF_YEAR, windowDays)
+                java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(cal.time)
+            }
+            if (startDate > maxDate) return false
+        }
+        return true
+    }
+
+    /**
+     * Pulls real upcoming events across India (strictly today through next 10 days, excluding
+     * completed / sold-out / booking-closed events) from the shared Spotin Worker `/api/events`
+     * (AllEvents.in + Luma) alongside Techsnap (CC BY 4.0) and direct Luma Discover fallback.
+     */
+    private suspend fun fetchLiveIndiaEvents(): List<NearbyItem> = coroutineScope {
+        val hubs = listOf(
+            Triple("Hyderabad", 17.385, 78.4867),
+            Triple("Bengaluru", 12.9716, 77.5946),
+            Triple("Mumbai", 19.076, 72.8777),
+            Triple("Chennai", 13.0827, 80.2707),
+            Triple("Delhi NCR", 28.6139, 77.209),
+            Triple("Visakhapatnam", 17.6868, 83.2185),
+        )
+
+        val workerDeferred = async {
+            val out = mutableListOf<NearbyItem>()
+            try {
+                val req = Request.Builder()
+                    .url("${AppConfig.PUBLIC_APP_URL}/api/events")
+                    .header("User-Agent", "Mozilla/5.0 SpotinAndroid/1.0")
+                    .build()
+                searchHttpClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use
+                    val arr = JSONObject(resp.body?.string().orEmpty()).optJSONArray("events") ?: return@use
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val title = obj.optString("title").trim()
+                        val startRaw = obj.optString("start_date").trim()
+                        val endRaw = obj.optString("end_date").ifBlank { startRaw }
+                        val status = obj.optString("verification_status", "source_verified")
+                        val directUrl = Formatting.sanitizeExternalUrl(obj.optString("source_url")) ?: continue
+                        if (title.isEmpty() || isEventClosedOrCancelled(title, status)) continue
+                        if (!isWithinUpcomingWindow(startRaw, endRaw, isSynced = true)) continue
+                        val city = normalizeEventCity(obj.optString("city"), "India")
+                        val venue = obj.optString("venue").takeIf { it.isNotBlank() && it != "null" } ?: city
+                        out.add(
+                            NearbyItem(
+                                id = obj.optString("\$id", "live_api_${directUrl.hashCode().toUInt()}"),
+                                title = title,
+                                subtitle = venue,
+                                category = obj.optString("category").ifBlank { classifyLiveEventCategory(title) },
+                                city = city,
+                                venueOrBrand = venue,
+                                dateLabel = Formatting.formatShortDate(startRaw),
+                                minBill = 0.0,
+                                distanceKm = 2.0 + (i % 12) * 0.9,
+                                verificationStatus = status,
+                                sourceUrl = directUrl,
+                                details = obj.optString("address").takeIf { it.isNotBlank() && it != "null" }
+                                    ?: "Direct event listing on ${Formatting.resolveFriendlySourceLabel(null, directUrl)}.",
+                                isOffer = false,
+                                joinMode = "direct",
+                            )
+                        )
+                    }
+                }
+            } catch (_: Exception) {
+                // Fall back to direct Techsnap + Luma calls below
+            }
+            out
+        }
+
+        val techsnapDeferred = async {
+            val out = mutableListOf<NearbyItem>()
+            for ((feedUrl, isHackathon) in listOf(
+                "https://techsnap.in/events/feed.json" to false,
+                "https://techsnap.in/hackathons/feed.json" to true,
+            )) {
+                try {
+                    val req = Request.Builder()
+                        .url(feedUrl)
+                        .header("User-Agent", "Mozilla/5.0 SpotinAndroid/1.0")
+                        .build()
+                    searchHttpClient.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) return@use
+                        val body = resp.body?.string().orEmpty()
+                        val items = JSONObject(body).optJSONArray("items") ?: return@use
+                        var added = 0
+                        val limit = if (isHackathon) 25 else 50
+                        for (i in 0 until items.length()) {
+                            if (added >= limit) break
+                            val obj = items.optJSONObject(i) ?: continue
+                            val title = obj.optString("title").trim()
+                            val startDate = obj.optString("start_date").trim()
+                            val endDate = obj.optString("end_date").takeIf { it.isNotBlank() && it != "null" } ?: startDate
+                            if (title.isEmpty()) continue
+                            if (isEventClosedOrCancelled(title, obj.optString("registration_status"))) continue
+                            if (!isWithinUpcomingWindow(startDate, endDate, isSynced = true)) continue
+                            val directUrl = listOf(
+                                obj.optString("register_url"),
+                                obj.optString("apply_url"),
+                                obj.optString("url"),
+                            ).firstNotNullOfOrNull { Formatting.sanitizeExternalUrl(it) } ?: continue
+                            val isOnline = obj.optString("mode").equals("online", ignoreCase = true)
+                            val city = normalizeEventCity(obj.optString("city"), if (isOnline) "Online" else "India")
+                            val venue = obj.optString("venue").takeIf { it.isNotBlank() && it != "null" }
+                                ?: obj.optString("organiser").takeIf { it.isNotBlank() && it != "null" }
+                                ?: if (isOnline) "Online Event" else city
+                            out.add(
+                                NearbyItem(
+                                    id = "live_${if (isHackathon) "hack" else "ts"}_${directUrl.hashCode().toUInt()}",
+                                    title = title,
+                                    subtitle = venue,
+                                    category = if (isHackathon) "Tech & Hackathons" else classifyLiveEventCategory(title, obj.optString("type")),
+                                    city = city,
+                                    venueOrBrand = venue,
+                                    dateLabel = Formatting.formatShortDate(startDate),
+                                    minBill = 0.0,
+                                    distanceKm = if (isOnline) 0.5 else 3.0 + (added % 12) * 0.9,
+                                    verificationStatus = "source_verified",
+                                    sourceUrl = directUrl,
+                                    details = obj.optString("address").takeIf { it.isNotBlank() && it != "null" }
+                                        ?: "Direct registration via ${Formatting.resolveFriendlySourceLabel(null, directUrl)}.",
+                                    isOffer = false,
+                                    joinMode = "direct",
+                                )
+                            )
+                            added++
+                        }
+                    }
+                } catch (_: Exception) {
+                    // Best-effort source
+                }
+            }
+            out
+        }
+
+        val lumaDeferred = hubs.map { (hubCity, lat, lng) ->
+            async {
+                val out = mutableListOf<NearbyItem>()
+                try {
+                    val req = Request.Builder()
+                        .url("https://api.lu.ma/discover/get-paginated-events?latitude=$lat&longitude=$lng&pagination_limit=8")
+                        .header("User-Agent", "Mozilla/5.0 SpotinAndroid/1.0")
+                        .build()
+                    searchHttpClient.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) return@use
+                        val entries = JSONObject(resp.body?.string().orEmpty()).optJSONArray("entries") ?: return@use
+                        for (i in 0 until entries.length()) {
+                            val entry = entries.optJSONObject(i) ?: continue
+                            if (entry.optJSONObject("ticket_info")?.optBoolean("is_sold_out") == true) continue
+                            val evt = entry.optJSONObject("event") ?: continue
+                            val title = evt.optString("name").trim()
+                            val startAt = evt.optString("start_at").trim()
+                            val endAt = evt.optString("end_at").ifBlank { startAt }
+                            val slug = evt.optString("url").trim()
+                            if (title.isEmpty() || slug.isEmpty()) continue
+                            if (isEventClosedOrCancelled(title, evt.optString("visibility"))) continue
+                            if (!isWithinUpcomingWindow(startAt, endAt, isSynced = true)) continue
+                            val rawUrl = if (slug.startsWith("https://")) slug else "https://lu.ma/$slug"
+                            val directUrl = Formatting.sanitizeExternalUrl(rawUrl) ?: continue
+                            val geo = evt.optJSONObject("geo_address_info")
+                            val isOnline = evt.optString("location_type").equals("online", ignoreCase = true)
+                            val city = normalizeEventCity(geo?.optString("city"), if (isOnline) "Online" else hubCity)
+                            val venue = geo?.optString("address")?.takeIf { it.isNotBlank() && it != "null" }
+                                ?: geo?.optString("sublocality")?.takeIf { it.isNotBlank() && it != "null" }
+                                ?: if (isOnline) "Online via Luma" else city
+                            out.add(
+                                NearbyItem(
+                                    id = "live_luma_${evt.optString("api_id", slug)}",
+                                    title = title,
+                                    subtitle = venue,
+                                    category = classifyLiveEventCategory(title),
+                                    city = city,
+                                    venueOrBrand = venue,
+                                    dateLabel = Formatting.formatShortDate(startAt),
+                                    minBill = 0.0,
+                                    distanceKm = 2.0 + (i % 10) * 1.0,
+                                    verificationStatus = "source_verified",
+                                    sourceUrl = directUrl,
+                                    details = geo?.optString("full_address")?.takeIf { it.isNotBlank() && it != "null" }
+                                        ?: "Verified event hosted on Luma.",
+                                    isOffer = false,
+                                    joinMode = "direct",
+                                )
+                            )
+                        }
+                    }
+                } catch (_: Exception) {
+                    // Best-effort source
+                }
+                out
+            }
+        }
+
+        val combined = mutableListOf<NearbyItem>()
+        combined.addAll(workerDeferred.await())
+        lumaDeferred.awaitAll().forEach { combined.addAll(it) }
+        combined.addAll(techsnapDeferred.await())
+        combined
     }
 
     private fun fetchPromotionRows(): List<NearbyItem> {

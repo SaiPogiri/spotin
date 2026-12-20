@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   BadgeCheck,
   Calendar,
@@ -47,11 +47,11 @@ import {
   requestBrowserLocationAndGeocode,
   resolveItemCoordinates,
 } from "../lib/geo";
+import { resolveSourceInfo } from "../lib/sourceLinks";
 import {
   buildGoogleMapsDirectionsUrl,
   formatDateTime,
   formatShortDate,
-  sanitizeExternalUrl,
 } from "../lib/url";
 import type {
   LocalEventRow,
@@ -76,12 +76,18 @@ interface ExploreNearbyPageProps {
 
 const CITY_PILLS = [
   { id: "all", label: "All India" },
-  { id: "Visakhapatnam", label: "Visakhapatnam" },
   { id: "Hyderabad", label: "Hyderabad" },
   { id: "Bengaluru", label: "Bengaluru" },
-  { id: "Chennai", label: "Chennai" },
   { id: "Mumbai", label: "Mumbai" },
+  { id: "Delhi NCR", label: "Delhi NCR" },
+  { id: "Chennai", label: "Chennai" },
+  { id: "Pune", label: "Pune" },
+  { id: "Visakhapatnam", label: "Visakhapatnam" },
   { id: "Vijayawada", label: "Vijayawada" },
+  { id: "Kolkata", label: "Kolkata" },
+  { id: "Kochi", label: "Kochi" },
+  { id: "Ahmedabad", label: "Ahmedabad" },
+  { id: "Jaipur", label: "Jaipur" },
 ] as const;
 
 const RADIUS_OPTIONS = [2, 5, 10, 25, 50] as const;
@@ -182,6 +188,22 @@ export function ExploreNearbyPage({
   const [inviteCodeInput, setInviteCodeInput] = useState("");
   const [inviteError, setInviteError] = useState<string | null>(null);
   const rsvpMap = useMemo(() => getAllRsvps(), [submitOpen]);
+
+  // Automatically filter Nearby listings when the user picks or clears an active location.
+  useEffect(() => {
+    if (activeLocation?.city) {
+      setSelectedCity(activeLocation.city);
+      if (
+        typeof activeLocation.lat === "number" &&
+        typeof activeLocation.lng === "number" &&
+        activeLocation.isDetected
+      ) {
+        setUserLocation({ lat: activeLocation.lat, lng: activeLocation.lng });
+      }
+    } else {
+      setSelectedCity("all");
+    }
+  }, [activeLocation?.city, activeLocation?.lat, activeLocation?.lng, activeLocation?.isDetected]);
 
   const handleOpenInvite = (event: React.FormEvent) => {
     event.preventDefault();
@@ -774,7 +796,8 @@ export function ExploreNearbyPage({
         ) : (
           <div className="grid gap-5 md:grid-cols-2">
             {visibleItems.map((card) => {
-              const safeUrl = sanitizeExternalUrl(card.sourceUrl);
+              const sourceInfo = resolveSourceInfo(card.target);
+              const safeUrl = sourceInfo.url;
               const mapsUrl = buildGoogleMapsDirectionsUrl(
                 card.address
                   ? `${card.venueOrBrand}, ${card.address}, ${card.city}`
@@ -902,20 +925,21 @@ export function ExploreNearbyPage({
                         <Navigation className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden={true} />
                         <span>Get Directions</span>
                       </a>
-                      {safeUrl ? (
+                      {safeUrl && !sourceInfo.isMapFallback ? (
                         <a
                           href={safeUrl}
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center gap-1 font-semibold text-[var(--accent)] hover:underline whitespace-nowrap shrink-0"
+                          title={`Go directly to ${sourceInfo.sourceName}`}
+                          className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/35 bg-[var(--accent)]/12 px-2.5 py-1 font-semibold text-[var(--accent-soft)] transition-colors hover:bg-[var(--accent)]/25 whitespace-nowrap shrink-0"
                         >
-                          <span>Source</span>
-                          <ExternalLink className="h-3.5 w-3.5" aria-hidden={true} />
+                          <span>{sourceInfo.actionLabel}</span>
+                          <ExternalLink className="h-3 w-3" aria-hidden={true} />
                         </a>
                       ) : (
                         <span className="text-[11px] text-[var(--muted)]">
-                          Details from Spotin feed
+                          Community Hosted
                         </span>
                       )}
                     </div>

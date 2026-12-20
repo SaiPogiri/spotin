@@ -70,7 +70,21 @@ import com.spotin.app.ui.theme.SpotinTextPrimary
 
 import com.spotin.app.model.NearbyItem
 
-private val Cities = listOf("All", "Visakhapatnam", "Hyderabad", "Bengaluru", "Chennai", "Mumbai", "Vijayawada")
+private val Cities = listOf(
+    "All",
+    "Hyderabad",
+    "Bengaluru",
+    "Mumbai",
+    "Delhi NCR",
+    "Chennai",
+    "Pune",
+    "Visakhapatnam",
+    "Vijayawada",
+    "Kolkata",
+    "Kochi",
+    "Ahmedabad",
+    "Jaipur",
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -119,15 +133,21 @@ fun NearbyScreen(
         }
     }
 
-    val filtered = remember(state.nearbyItems, selectedCity, radiusKm) {
-        val matches = state.nearbyItems.filter { item ->
+    androidx.compose.runtime.LaunchedEffect(state.activeLocation?.city) {
+        val activeCity = state.activeLocation?.city?.trim().orEmpty()
+        selectedCity = if (activeCity.isNotEmpty()) activeCity else "All"
+    }
+
+    val filtered = remember(state.nearbyItems, selectedCity, radiusKm, state.activeLocation?.isDetected) {
+        val useRadiusFilter = state.activeLocation?.isDetected == true
+        state.nearbyItems.filter { item ->
             val cityMatch = selectedCity == "All" ||
                 item.city.contains(selectedCity, ignoreCase = true) ||
-                item.venueOrBrand.contains(selectedCity, ignoreCase = true)
-            val distMatch = item.distanceKm <= radiusKm
+                item.venueOrBrand.contains(selectedCity, ignoreCase = true) ||
+                (item.city.equals("Online", ignoreCase = true) && selectedCity == "All")
+            val distMatch = !useRadiusFilter || item.distanceKm <= radiusKm
             cityMatch && distMatch
         }
-        matches
     }
 
     PullToRefreshBox(

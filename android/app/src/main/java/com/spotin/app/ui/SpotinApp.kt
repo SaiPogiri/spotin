@@ -1,8 +1,13 @@
 package com.spotin.app.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.EmojiEvents
@@ -12,7 +17,9 @@ import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -29,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
@@ -43,6 +51,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.spotin.app.data.SpotinPreviewData
 import com.spotin.app.data.SpotinRepository
+import com.spotin.app.model.AppFeedbackItem
 import com.spotin.app.model.CommunityReview
 import com.spotin.app.model.DetailContent
 import com.spotin.app.model.EntertainmentItem
@@ -54,9 +63,14 @@ import com.spotin.app.model.SpotinUiState
 import com.spotin.app.model.WatchPartyPrefill
 import com.spotin.app.ui.components.SpotinAssistantSheet
 import com.spotin.app.ui.components.SpotinDetailBottomSheet
+import com.spotin.app.ui.components.SpotinLogoMark
+import com.spotin.app.ui.components.SpotinMenuSheet
 import com.spotin.app.ui.components.SubmitEventSheet
+import com.spotin.app.ui.components.TwoLineMenuButton
 import com.spotin.app.ui.screens.CalendarScreen
 import com.spotin.app.ui.screens.EntertainmentScreen
+import com.spotin.app.ui.screens.FaqScreen
+import com.spotin.app.ui.screens.FeedbackScreen
 import com.spotin.app.ui.screens.HomeScreen
 import com.spotin.app.ui.screens.LegalScreen
 import com.spotin.app.ui.screens.NearbyScreen
@@ -65,7 +79,9 @@ import com.spotin.app.ui.screens.SportsScreen
 import com.spotin.app.ui.theme.ElectricCyan
 import com.spotin.app.ui.theme.ObsidianBg
 import com.spotin.app.ui.theme.ObsidianSurface
+import com.spotin.app.ui.theme.SpotinBorder
 import com.spotin.app.ui.theme.SpotinTextMuted
+import com.spotin.app.ui.theme.SpotinTextPrimary
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -386,6 +402,36 @@ class SpotinViewModel(
     fun findPrivateEventByInviteCode(code: String): NearbyItem? {
         return repository.findPrivateEventByInviteCode(code)
     }
+
+    fun submitFeedback(
+        rating: Int,
+        category: String,
+        city: String,
+        sourceUrl: String?,
+        message: String,
+    ): AppFeedbackItem {
+        val now = java.text.SimpleDateFormat("MMM d · h:mm a", java.util.Locale.getDefault())
+            .format(java.util.Date())
+        val item = AppFeedbackItem(
+            id = "fb_${System.currentTimeMillis()}",
+            rating = rating.coerceIn(1, 5),
+            category = category,
+            city = city,
+            sourceUrl = sourceUrl,
+            message = message.trim().take(1000),
+            createdAtLabel = now,
+        )
+        _uiState.update { current ->
+            current.copy(feedbackItems = (listOf(item) + current.feedbackItems).take(50))
+        }
+        return item
+    }
+
+    fun deleteFeedback(id: String) {
+        _uiState.update { current ->
+            current.copy(feedbackItems = current.feedbackItems.filterNot { it.id == id })
+        }
+    }
 }
 
 @Composable
@@ -397,9 +443,12 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
     var watchPartyPrefill by remember { mutableStateOf<WatchPartyPrefill?>(null) }
     var showLocationSheet by remember { mutableStateOf(false) }
     var showAssistant by remember { mutableStateOf(false) }
+    var showMenuSheet by remember { mutableStateOf(false) }
+    var feedbackInitialCategory by remember { mutableStateOf("General Feedback") }
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
+    val isTopTabRoute = SpotinTab.entries.any { it.route == currentDestination?.route }
     val lifecycleOwner = LocalLifecycleOwner.current
 
     DisposableEffect(lifecycleOwner) {
@@ -424,6 +473,38 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
 
     Scaffold(
         containerColor = ObsidianBg,
+        topBar = {
+            if (isTopTabRoute) {
+                androidx.compose.foundation.layout.Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ObsidianSurface)
+                        .statusBarsPadding(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            SpotinLogoMark(size = 28.dp)
+                            Text(
+                                text = "Spotin",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = SpotinTextPrimary,
+                            )
+                        }
+                        TwoLineMenuButton(onClick = { showMenuSheet = true })
+                    }
+                    HorizontalDivider(color = SpotinBorder)
+                }
+            }
+        },
         floatingActionButton = {
             com.spotin.app.ui.components.SpotinBotFab(
                 onClick = { showAssistant = true },
@@ -516,6 +597,11 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
                             state = state,
                             onOpenDetail = { activeDetail = it },
                             onOpenLegal = { section -> navController.navigate("legal/$section") },
+                            onOpenFaq = { navController.navigate("faq") },
+                            onOpenFeedback = {
+                                feedbackInitialCategory = "General Feedback"
+                                navController.navigate("feedback")
+                            },
                             onContinueAsGuest = { viewModel.continueAsGuest() },
                             onOpenHostEvent = {
                                 watchPartyPrefill = null
@@ -529,6 +615,32 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
                             onUpdateMemberStatus = { evId, memId, status ->
                                 viewModel.updateMemberStatus(evId, memId, status)
                             },
+                        )
+                    }
+                    composable("faq") {
+                        FaqScreen(
+                            onBack = { navController.popBackStack() },
+                            onOpenFeedback = { cat ->
+                                feedbackInitialCategory = cat
+                                navController.navigate("feedback")
+                            },
+                            onOpenHostEvent = {
+                                watchPartyPrefill = null
+                                showHostSheet = true
+                            },
+                        )
+                    }
+                    composable("feedback") {
+                        FeedbackScreen(
+                            defaultCity = state.activeLocation?.city ?: "",
+                            initialCategory = feedbackInitialCategory,
+                            history = state.feedbackItems,
+                            onSubmitFeedback = { stars, cat, city, url, msg ->
+                                viewModel.submitFeedback(stars, cat, city, url, msg)
+                            },
+                            onDeleteFeedback = { id -> viewModel.deleteFeedback(id) },
+                            onOpenFaq = { navController.navigate("faq") },
+                            onBack = { navController.popBackStack() },
                         )
                     }
                     composable("legal/{section}") { entry ->
@@ -631,6 +743,26 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
             onOpenNearby = { navigateToTab(SpotinTab.NEARBY.route) },
             onOpenSports = { navigateToTab(SpotinTab.SPORTS.route) },
             onDismiss = { showAssistant = false },
+        )
+    }
+
+    if (showMenuSheet) {
+        SpotinMenuSheet(
+            isGuest = state.isGuest,
+            feedbackCount = state.feedbackItems.size,
+            onOpenFaq = { navController.navigate("faq") },
+            onOpenFeedback = {
+                feedbackInitialCategory = "General Feedback"
+                navController.navigate("feedback")
+            },
+            onOpenCalendar = { navController.navigate("calendar") },
+            onOpenHostEvent = {
+                watchPartyPrefill = null
+                showHostSheet = true
+            },
+            onOpenProfile = { navigateToTab(SpotinTab.PROFILE.route) },
+            onOpenLegal = { section -> navController.navigate("legal/$section") },
+            onDismiss = { showMenuSheet = false },
         )
     }
 }

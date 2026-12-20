@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Download, WifiOff } from "lucide-react";
+import { Download, HelpCircle, MessageSquareHeart, WifiOff } from "lucide-react";
 import { AuthModal } from "./components/AuthModal";
 import { DetailModal, type DetailModalItem } from "./components/DetailModal";
 import { GlobalSearchModal } from "./components/GlobalSearchModal";
@@ -56,6 +56,8 @@ import { CalendarPage } from "./pages/CalendarPage";
 import { CommunitiesPage } from "./pages/Communities";
 import { EntertainmentPage } from "./pages/EntertainmentPage";
 import { ExploreNearbyPage } from "./pages/ExploreNearbyPage";
+import { FaqPage } from "./pages/FaqPage";
+import { FeedbackPage } from "./pages/FeedbackPage";
 import { HomePage } from "./pages/HomePage";
 import { LegalPage, type LegalSectionId } from "./pages/Legal";
 import { MyEventsPage } from "./pages/MyEventsPage";
@@ -63,7 +65,13 @@ import { ProfilePage } from "./pages/ProfilePage";
 import { ReviewQueuePage } from "./pages/ReviewQueuePage";
 import { SportsPage } from "./pages/Sports";
 import { WatchlistPage } from "./pages/WatchlistPage";
+import type { FeedbackCategory } from "./lib/faqAndFeedback";
 import { setStoredJoinMode } from "./services/eventSocialService";
+import {
+  fetchLiveInternetEvents,
+  isActiveUpcomingEvent,
+  isRealEventRow,
+} from "./services/liveEventsService";
 import type { CatalogFallbackFlags } from "./services/spotinService";
 import type {
   DiscoveryCategory,
@@ -95,6 +103,8 @@ const ROUTE_PATHS: Record<SpotinRoute, string> = {
   "my-events": "/my-events",
   profile: "/profile",
   review: "/review",
+  faq: "/faq",
+  feedback: "/feedback",
   legal: "/legal",
 };
 
@@ -109,12 +119,16 @@ function parseInitialRoute(): SpotinRoute {
   if (path.startsWith("/my-events")) return "my-events";
   if (path.startsWith("/profile")) return "profile";
   if (path.startsWith("/review")) return "review";
+  if (path.startsWith("/faq") || path.startsWith("/help")) return "faq";
+  if (path.startsWith("/feedback") || path.startsWith("/submit-review")) return "feedback";
   if (path.startsWith("/legal") || path.startsWith("/privacy") || path.startsWith("/terms")) {
     return "legal";
   }
   if (typeof window !== "undefined") {
     const q = new URLSearchParams(window.location.search);
     if (q.get("view") === "legal") return "legal";
+    if (q.get("view") === "faq") return "faq";
+    if (q.get("view") === "feedback") return "feedback";
   }
   return "home";
 }
@@ -142,34 +156,38 @@ function normalizeEventKey(title: string, city: string): string {
   return `${normTitle}::${normCity}`;
 }
 
-function mergeEventsWithLocalSports(incoming: LocalEventRow[]): LocalEventRow[] {
+function mergeEventsWithLocalSports(
+  incoming: LocalEventRow[],
+  liveInternet: LocalEventRow[] = []
+): LocalEventRow[] {
   const overrides = getEventStatusOverrides();
   const managed = getManagedEvents();
+  const realIncoming = incoming.filter(isRealEventRow);
+  const hasRealEvents = managed.length > 0 || realIncoming.length > 0 || liveInternet.length > 0;
   const seenIds = new Set<string>();
   const seenKeys = new Set<string>();
   const merged: LocalEventRow[] = [];
-  for (const row of [
-    ...managed,
-    ...incoming,
-    ...INDIA_FEATURED_EVENTS,
-    ...LOCAL_SPORTS_EVENTS,
-  ]) {
+  const sources = hasRealEvents
+    ? [...managed, ...realIncoming, ...liveInternet]
+    : [...managed, ...incoming, ...INDIA_FEATURED_EVENTS, ...LOCAL_SPORTS_EVENTS];
+
+  for (const row of sources) {
     const key = normalizeEventKey(row.title, row.city);
     if (seenIds.has(row.$id) || (key !== "::" && seenKeys.has(key))) continue;
     seenIds.add(row.$id);
     if (key !== "::") seenKeys.add(key);
     const override = overrides[row.$id];
-    merged.push(
-      override
-        ? {
-            ...row,
-            verification_status: override.status,
-            previous_start_date:
-              override.previousStartDate ?? row.previous_start_date,
-            last_checked_at: override.updatedAt,
-          }
-        : row
-    );
+    const resolved = override
+      ? {
+          ...row,
+          verification_status: override.status,
+          previous_start_date:
+            override.previousStartDate ?? row.previous_start_date,
+          last_checked_at: override.updatedAt,
+        }
+      : row;
+    if (!isActiveUpcomingEvent(resolved)) continue;
+    merged.push(resolved);
   }
   return merged;
 }
@@ -222,6 +240,8 @@ export function App() {
   const [loadingCatalog, setLoadingCatalog] = useState(true);
   const [refreshingCatalog, setRefreshingCatalog] = useState(false);
   const lastCatalogFetchRef = useRef<number>(0);
+  const rawAppwriteEventsRef = useRef<LocalEventRow[]>([]);
+  const liveInternetEventsRef = useRef<LocalEventRow[]>([]);
   const [fallbackFlags, setFallbackFlags] = useState<CatalogFallbackFlags>({
     entertainment: false,
     events: false,
@@ -346,6 +366,14 @@ export function App() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
+  const [feedbackInitialCategory, setFeedbackInitialCategory] =
+    useState<FeedbackCategory>("General Feedback");
+
+  const openFeedback = useCallback((category: FeedbackCategory = "General Feedback") => {
+    setFeedbackInitialCategory(category);
+    navigate("feedback");
+  }, [navigate]);
+
   const openLegalSection = useCallback((section: LegalSectionId) => {
     setActiveRoute("legal");
     try {
@@ -407,13 +435,31 @@ export function App() {
       }
       try {
         const bundle = await SpotinDataAdapter.fetchCatalog(searchQuery);
+        rawAppwriteEventsRef.current = bundle.events;
         setEntertainment(bundle.entertainment);
-        setEvents(mergeEventsWithLocalSports(bundle.events));
+        setEvents(mergeEventsWithLocalSports(bundle.events, liveInternetEventsRef.current));
         setPromotions(bundle.promotions);
         setNewsFeed(bundle.newsFeed);
-        setFallbackFlags(bundle.fallbackFlags);
+        setFallbackFlags({
+          ...bundle.fallbackFlags,
+          events:
+            bundle.fallbackFlags.events && liveInternetEventsRef.current.length === 0,
+        });
         setCatalogNotice(bundle.notice ?? null);
         lastCatalogFetchRef.current = Date.now();
+
+        // Fetch real upcoming internet events in background so Nearby stays genuinely live.
+        void fetchLiveInternetEvents({
+          city: activeLocation?.city ?? null,
+          lat: activeLocation?.lat ?? null,
+          lng: activeLocation?.lng ?? null,
+          force: silent,
+        }).then((realLive) => {
+          if (realLive.length === 0) return;
+          liveInternetEventsRef.current = realLive;
+          setEvents(mergeEventsWithLocalSports(rawAppwriteEventsRef.current, realLive));
+          setFallbackFlags((prev) => ({ ...prev, events: false }));
+        });
       } finally {
         if (silent) {
           setRefreshingCatalog(false);
@@ -422,12 +468,32 @@ export function App() {
         }
       }
     },
-    []
+    [activeLocation?.city, activeLocation?.lat, activeLocation?.lng]
   );
 
   useEffect(() => {
     void loadCatalog();
   }, [loadCatalog]);
+
+  // Also fetch fresh location-specific real events whenever the user picks a new city.
+  useEffect(() => {
+    if (!activeLocation?.city) return;
+    let cancelled = false;
+    void fetchLiveInternetEvents({
+      city: activeLocation.city,
+      lat: activeLocation.lat ?? null,
+      lng: activeLocation.lng ?? null,
+    }).then((realLive) => {
+      if (cancelled || realLive.length === 0) return;
+      const mergedLive = [...realLive, ...liveInternetEventsRef.current];
+      liveInternetEventsRef.current = mergedLive;
+      setEvents(mergeEventsWithLocalSports(rawAppwriteEventsRef.current, mergedLive));
+      setFallbackFlags((prev) => ({ ...prev, events: false }));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeLocation?.city, activeLocation?.lat, activeLocation?.lng]);
 
   // Quietly refresh latest synced snapshot on tab/window focus if stale (> 5 min cooldown).
   useEffect(() => {
@@ -880,6 +946,8 @@ export function App() {
         onOpenInterestPicker={() => setInterestModalOpen(true)}
         userInterestsCount={userInterests.length}
         onOpenLegalSection={openLegalSection}
+        onOpenFaq={() => navigate("faq")}
+        onOpenFeedback={() => openFeedback("General Feedback")}
         onSignOut={handleSignOut}
       />
 
@@ -1053,6 +1121,24 @@ export function App() {
           />
         )}
 
+        {activeRoute === "faq" && (
+          <FaqPage
+            onBack={() => navigate("home")}
+            onOpenFeedback={(category) => openFeedback(category ?? "General Feedback")}
+            onOpenSubmitEvent={() => openSubmitModal("Events")}
+          />
+        )}
+
+        {activeRoute === "feedback" && (
+          <FeedbackPage
+            defaultCity={activeLocation?.city ?? ""}
+            initialCategory={feedbackInitialCategory}
+            onBack={() => navigate("home")}
+            onOpenFaq={() => navigate("faq")}
+            onNotify={showToast}
+          />
+        )}
+
         {activeRoute === "legal" && (
           <LegalPage
             onBack={() => navigate("home")}
@@ -1167,6 +1253,37 @@ export function App() {
 
       <footer className="border-t border-[var(--border)] bg-[var(--surface)] py-8">
         <div className="mx-auto max-w-7xl space-y-5 px-4 sm:px-6">
+          {/* Bottom FAQs & Review / Feedback Bar */}
+          <div className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+            <div className="space-y-0.5">
+              <p className="text-sm font-semibold text-[var(--text)]">
+                Questions, reviews, or local event apps to add?
+              </p>
+              <p className="text-xs text-[var(--muted)]">
+                Browse FAQs or share feedback and suggest local event apps, clubs, or Instagram
+                community pages.
+              </p>
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => navigate("faq")}
+                className="spotin-btn-secondary inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold"
+              >
+                <HelpCircle className="h-3.5 w-3.5" aria-hidden={true} />
+                <span>FAQs</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => openFeedback("General Feedback")}
+                className="spotin-btn-primary inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold"
+              >
+                <MessageSquareHeart className="h-3.5 w-3.5" aria-hidden={true} />
+                <span>Submit Review &amp; Feedback</span>
+              </button>
+            </div>
+          </div>
+
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-col gap-1.5">
               <SpotinLogo size="sm" />
@@ -1224,6 +1341,20 @@ export function App() {
                 className="transition-colors hover:text-[var(--text)]"
               >
                 Watchlist
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("faq")}
+                className="transition-colors hover:text-[var(--text)]"
+              >
+                FAQs
+              </button>
+              <button
+                type="button"
+                onClick={() => openFeedback("General Feedback")}
+                className="transition-colors hover:text-[var(--text)]"
+              >
+                Review &amp; Feedback
               </button>
               <button
                 type="button"
