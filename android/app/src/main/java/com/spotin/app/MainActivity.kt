@@ -6,7 +6,16 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import com.spotin.app.ui.SpotinApp
+import com.spotin.app.ui.components.SplashIntro
+import com.spotin.app.ui.components.SpotinSplashState
 import com.spotin.app.ui.theme.SpotinTheme
 
 class MainActivity : ComponentActivity() {
@@ -18,7 +27,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             SpotinTheme {
-                SpotinApp()
+                var showSplash by remember { mutableStateOf(!SpotinSplashState.hasPlayedInProcess) }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    SpotinApp()
+                    if (showSplash) {
+                        SplashIntro(onFinished = { showSplash = false })
+                    }
+                }
             }
         }
     }

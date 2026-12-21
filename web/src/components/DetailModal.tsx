@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   BadgeCheck,
   Bell,
@@ -249,6 +249,11 @@ export function DetailModal({
     average: null,
     count: 0,
   });
+  const handleLiveRatingChange = useCallback((average: number | null, count: number) => {
+    setLiveRating((prev) =>
+      prev.average === average && prev.count === count ? prev : { average, count }
+    );
+  }, []);
   const [localInviteCode, setLocalInviteCode] = useState<string | null>(null);
   const [localInviteRevoked, setLocalInviteRevoked] = useState(false);
   const [checkInInput, setCheckInInput] = useState("");
@@ -1479,7 +1484,7 @@ export function DetailModal({
                   cacheLiveEntertainmentItem(item.data);
                 }
               }}
-              onRatingChange={(average, count) => setLiveRating({ average, count })}
+              onRatingChange={handleLiveRatingChange}
             />
             </>
             )}

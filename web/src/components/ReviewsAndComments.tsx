@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
   Eye,
@@ -100,9 +100,14 @@ export function ReviewsAndComments({
     return Number((reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1));
   }, [reviews]);
 
+  const onRatingChangeRef = useRef(onRatingChange);
   useEffect(() => {
-    onRatingChange?.(averageRating, reviews.length);
-  }, [averageRating, reviews.length, onRatingChange]);
+    onRatingChangeRef.current = onRatingChange;
+  });
+
+  useEffect(() => {
+    onRatingChangeRef.current?.(averageRating, reviews.length);
+  }, [averageRating, reviews.length]);
 
   const totalCommentCount = useMemo(
     () => comments.reduce((acc, c) => acc + 1 + c.replies.length, 0),

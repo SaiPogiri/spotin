@@ -6,6 +6,7 @@ import { GlobalSearchModal } from "./components/GlobalSearchModal";
 import { InstallAppModal } from "./components/InstallAppModal";
 import { InterestPickerModal } from "./components/InterestPickerModal";
 import { LocationPickerModal } from "./components/LocationPickerModal";
+import { SplashIntro } from "./components/SplashIntro";
 import { SpotinAssistant } from "./components/SpotinAssistant";
 import { SpotinLogo } from "./components/SpotinLogo";
 import {
@@ -281,7 +282,7 @@ export function App() {
     if (themeColorMeta) {
       themeColorMeta.setAttribute(
         "content",
-        theme === "dark" ? "#0B0714" : "#F6F4FB"
+        theme === "dark" ? "#000000" : "#F6F4FB"
       );
     }
 
@@ -930,6 +931,7 @@ export function App() {
 
   return (
     <div className="min-h-[100dvh] flex flex-col bg-[var(--bg)] text-[var(--text)] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
+      <SplashIntro />
       <TopNav
         activeRoute={activeRoute}
         onNavigate={navigate}
