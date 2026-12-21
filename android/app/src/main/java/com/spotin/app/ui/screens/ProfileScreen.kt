@@ -137,14 +137,15 @@ fun ProfileScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(ObsidianBg),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 28.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Account, Events & Watchlist", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
-                Text("Profile", style = MaterialTheme.typography.displaySmall, color = SpotinTextPrimary)
-            }
+            Text(
+                text = "Account, Events & Watchlist",
+                style = MaterialTheme.typography.labelMedium,
+                color = SpotinTextMuted,
+            )
         }
 
         // Account / Native Sign-In Card
@@ -229,11 +230,18 @@ fun ProfileScreen(
                                     onClearAuthError()
                                 },
                                 label = { Text("Sign In") },
+                                shape = RoundedCornerShape(50),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = authMode == "signin",
+                                    borderColor = Color(0x1FFFFFFF),
+                                    selectedBorderColor = Color(0x73A78BFA),
+                                ),
                                 colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = ObsidianSurfaceElevated,
+                                    containerColor = Color(0x0FFFFFFF),
                                     labelColor = SpotinTextMuted,
-                                    selectedContainerColor = ElectricIndigo,
-                                    selectedLabelColor = SpotinTextPrimary,
+                                    selectedContainerColor = Color(0x478B5CF6),
+                                    selectedLabelColor = Color.White,
                                 ),
                             )
                             FilterChip(
@@ -243,11 +251,18 @@ fun ProfileScreen(
                                     onClearAuthError()
                                 },
                                 label = { Text("Create Account") },
+                                shape = RoundedCornerShape(50),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = authMode == "signup",
+                                    borderColor = Color(0x1FFFFFFF),
+                                    selectedBorderColor = Color(0x73A78BFA),
+                                ),
                                 colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = ObsidianSurfaceElevated,
+                                    containerColor = Color(0x0FFFFFFF),
                                     labelColor = SpotinTextMuted,
-                                    selectedContainerColor = ElectricIndigo,
-                                    selectedLabelColor = SpotinTextPrimary,
+                                    selectedContainerColor = Color(0x478B5CF6),
+                                    selectedLabelColor = Color.White,
                                 ),
                             )
                         }
@@ -405,22 +420,36 @@ fun ProfileScreen(
                     selected = myEventsTab == "hosted",
                     onClick = { myEventsTab = "hosted" },
                     label = { Text("Hosted by Me (${hostedEvents.size})") },
+                    shape = RoundedCornerShape(50),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = myEventsTab == "hosted",
+                        borderColor = Color(0x1FFFFFFF),
+                        selectedBorderColor = Color(0x73A78BFA),
+                    ),
                     colors = FilterChipDefaults.filterChipColors(
-                        containerColor = ObsidianSurfaceElevated,
+                        containerColor = Color(0x0FFFFFFF),
                         labelColor = SpotinTextMuted,
-                        selectedContainerColor = ElectricIndigo,
-                        selectedLabelColor = SpotinTextPrimary,
+                        selectedContainerColor = Color(0x478B5CF6),
+                        selectedLabelColor = Color.White,
                     ),
                 )
                 FilterChip(
                     selected = myEventsTab == "rsvped",
                     onClick = { myEventsTab = "rsvped" },
                     label = { Text("RSVP'd (${rsvpedNearby.size + rsvpedSports.size})") },
+                    shape = RoundedCornerShape(50),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = myEventsTab == "rsvped",
+                        borderColor = Color(0x1FFFFFFF),
+                        selectedBorderColor = Color(0x73A78BFA),
+                    ),
                     colors = FilterChipDefaults.filterChipColors(
-                        containerColor = ObsidianSurfaceElevated,
+                        containerColor = Color(0x0FFFFFFF),
                         labelColor = SpotinTextMuted,
-                        selectedContainerColor = ElectricIndigo,
-                        selectedLabelColor = SpotinTextPrimary,
+                        selectedContainerColor = Color(0x478B5CF6),
+                        selectedLabelColor = Color.White,
                     ),
                 )
             }
@@ -588,11 +617,37 @@ fun ProfileScreen(
                                         selected = editJoinMode == "direct",
                                         onClick = { editJoinMode = "direct" },
                                         label = { Text("Direct Join") },
+                                        shape = RoundedCornerShape(50),
+                                        border = FilterChipDefaults.filterChipBorder(
+                                            enabled = true,
+                                            selected = editJoinMode == "direct",
+                                            borderColor = Color(0x1FFFFFFF),
+                                            selectedBorderColor = Color(0x73A78BFA),
+                                        ),
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = Color(0x0FFFFFFF),
+                                            labelColor = SpotinTextMuted,
+                                            selectedContainerColor = Color(0x478B5CF6),
+                                            selectedLabelColor = Color.White,
+                                        ),
                                     )
                                     FilterChip(
                                         selected = editJoinMode == "approval",
                                         onClick = { editJoinMode = "approval" },
                                         label = { Text("Approval") },
+                                        shape = RoundedCornerShape(50),
+                                        border = FilterChipDefaults.filterChipBorder(
+                                            enabled = true,
+                                            selected = editJoinMode == "approval",
+                                            borderColor = Color(0x1FFFFFFF),
+                                            selectedBorderColor = Color(0x73A78BFA),
+                                        ),
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = Color(0x0FFFFFFF),
+                                            labelColor = SpotinTextMuted,
+                                            selectedContainerColor = Color(0x478B5CF6),
+                                            selectedLabelColor = Color.White,
+                                        ),
                                     )
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

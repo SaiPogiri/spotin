@@ -258,10 +258,17 @@ fun FaqScreen(
                         selected = active,
                         onClick = { selectedCategory = cat },
                         label = { Text(cat) },
+                        shape = RoundedCornerShape(50),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = active,
+                            borderColor = Color(0x1FFFFFFF),
+                            selectedBorderColor = Color(0x73A78BFA),
+                        ),
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = ObsidianSurfaceElevated,
+                            containerColor = Color(0x0FFFFFFF),
                             labelColor = SpotinTextMuted,
-                            selectedContainerColor = ElectricCyan,
+                            selectedContainerColor = Color(0x478B5CF6),
                             selectedLabelColor = Color.White,
                         ),
                     )

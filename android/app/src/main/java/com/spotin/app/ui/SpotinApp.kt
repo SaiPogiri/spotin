@@ -1,14 +1,32 @@
 package com.spotin.app.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -19,14 +37,10 @@ import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -38,9 +52,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -66,6 +85,7 @@ import com.spotin.app.model.EventMessage
 import com.spotin.app.model.NearbyItem
 import com.spotin.app.model.SpotinUiState
 import com.spotin.app.model.WatchPartyPrefill
+import com.spotin.app.ui.components.GlassTopBarIconButton
 import com.spotin.app.ui.components.SpotinAssistantSheet
 import com.spotin.app.ui.components.SpotinDetailBottomSheet
 import com.spotin.app.ui.components.SpotinLogoMark
@@ -83,12 +103,15 @@ import com.spotin.app.ui.screens.ProfileScreen
 import com.spotin.app.ui.screens.SportsScreen
 import com.spotin.app.ui.theme.ElectricCyan
 import com.spotin.app.ui.theme.ObsidianBg
-import com.spotin.app.ui.theme.ObsidianSurface
-import com.spotin.app.ui.theme.SpotinBorder
-import com.spotin.app.ui.theme.SpotinGlassBorder
-import com.spotin.app.ui.theme.SpotinGlassSurface
+import com.spotin.app.ui.theme.SpotinDockActiveBg
+import com.spotin.app.ui.theme.SpotinDockActiveBorder
+import com.spotin.app.ui.theme.SpotinDockInactiveTint
+import com.spotin.app.ui.theme.SpotinFloatingDockBg
+import com.spotin.app.ui.theme.SpotinFloatingDockBorder
 import com.spotin.app.ui.theme.SpotinTextMuted
 import com.spotin.app.ui.theme.SpotinTextPrimary
+import com.spotin.app.ui.theme.SpotinTopBarBg
+import com.spotin.app.ui.theme.SpotinTopBarHairline
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -864,14 +887,46 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
         }
     }
 
-    Scaffold(
-        containerColor = ObsidianBg,
-        topBar = {
+    val activeTab = SpotinTab.entries.firstOrNull { tab ->
+        currentDestination?.hierarchy?.any { it.route == tab.route } == true
+    } ?: SpotinTab.HOME
+    val topBarTitle = when (activeTab) {
+        SpotinTab.HOME -> "Spotin"
+        SpotinTab.ENTERTAINMENT -> "Watch"
+        SpotinTab.SPORTS -> "Sports"
+        SpotinTab.NEARBY -> "Nearby"
+        SpotinTab.PROFILE -> "Profile"
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ObsidianBg),
+    ) {
+        // Subtle ambient radial violet glow flowing behind status bar & top chrome
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(220.dp)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            Color(0x2E8B5CF6),
+                            Color(0x146D28D9),
+                            Color.Transparent,
+                        ),
+                        radius = 520f,
+                    ),
+                ),
+        )
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Minimalist edge-to-edge smoked glass top bar
             if (isTopTabRoute) {
-                androidx.compose.foundation.layout.Column(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(SpotinGlassSurface)
+                        .background(SpotinTopBarBg)
                         .statusBarsPadding(),
                 ) {
                     Row(
@@ -883,101 +938,71 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             SpotinLogoMark(size = 28.dp)
                             Text(
-                                text = "Spotin",
-                                style = MaterialTheme.typography.titleMedium,
+                                text = topBarTitle,
+                                style = MaterialTheme.typography.titleLarge,
                                 color = SpotinTextPrimary,
+                                fontWeight = FontWeight.Bold,
                             )
                         }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            androidx.compose.material3.IconButton(
+                            GlassTopBarIconButton(
                                 onClick = { navController.navigate("calendar") },
                             ) {
                                 Icon(
-                                    imageVector = androidx.compose.material.icons.Icons.Rounded.CalendarMonth,
+                                    imageVector = Icons.Rounded.CalendarMonth,
                                     contentDescription = "Release Calendar",
-                                    tint = SpotinTextMuted,
+                                    tint = SpotinTextPrimary.copy(alpha = 0.88f),
+                                    modifier = Modifier.size(18.dp),
                                 )
                             }
-                            androidx.compose.material3.IconButton(
+                            GlassTopBarIconButton(
                                 onClick = { viewModel.refresh(initial = false) },
                                 enabled = !state.isRefreshing,
                             ) {
                                 if (state.isRefreshing) {
                                     CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
+                                        modifier = Modifier.size(16.dp),
                                         color = ElectricCyan,
                                         strokeWidth = 2.dp,
                                     )
                                 } else {
                                     Icon(
-                                        imageVector = androidx.compose.material.icons.Icons.Rounded.Refresh,
+                                        imageVector = Icons.Rounded.Refresh,
                                         contentDescription = "Refresh updates",
-                                        tint = SpotinTextMuted,
+                                        tint = SpotinTextPrimary.copy(alpha = 0.88f),
+                                        modifier = Modifier.size(18.dp),
                                     )
                                 }
                             }
                             TwoLineMenuButton(onClick = { showMenuSheet = true })
                         }
                     }
-                    HorizontalDivider(color = SpotinGlassBorder, thickness = 1.dp)
+                    HorizontalDivider(color = SpotinTopBarHairline, thickness = 1.dp)
                 }
             }
-        },
-        floatingActionButton = {
-            com.spotin.app.ui.components.SpotinBotFab(
-                onClick = { showAssistant = true },
-            )
-        },
-        bottomBar = {
-            androidx.compose.foundation.layout.Column(
+
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .background(SpotinGlassSurface),
+                    .weight(1f)
+                    .fillMaxWidth(),
             ) {
-                HorizontalDivider(color = SpotinGlassBorder, thickness = 1.dp)
-                NavigationBar(containerColor = Color.Transparent) {
-                    SpotinTab.entries.forEach { tab ->
-                        val selected = currentDestination?.hierarchy?.any { it.route == tab.route } == true
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = { navigateToTab(tab.route) },
-                            icon = { Icon(tab.icon, contentDescription = tab.label) },
-                            label = { Text(tab.label) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = Color.White,
-                                selectedTextColor = Color(0xFFC4B5FD),
-                                indicatorColor = ElectricCyan.copy(alpha = 0.36f),
-                                unselectedIconColor = SpotinTextMuted,
-                                unselectedTextColor = SpotinTextMuted,
-                            ),
-                        )
-                    }
-                }
-            }
-        },
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
-            if (state.isLoading) {
-                CircularProgressIndicator(
-                    color = ElectricCyan,
-                    modifier = Modifier.align(Alignment.Center),
-                )
-            } else {
-                NavHost(
-                    navController = navController,
-                    startDestination = SpotinTab.HOME.route,
-                ) {
+                if (state.isLoading) {
+                    CircularProgressIndicator(
+                        color = ElectricCyan,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                } else {
+                    NavHost(
+                        navController = navController,
+                        startDestination = SpotinTab.HOME.route,
+                    ) {
                     composable(SpotinTab.HOME.route) {
                         HomeScreen(
                             state = state,
@@ -1092,6 +1117,26 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
                 }
             }
         }
+        }
+
+        // Floating SpotinBot orb positioned cleanly above the floating capsule dock
+        com.spotin.app.ui.components.SpotinBotFab(
+            onClick = { showAssistant = true },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 16.dp, bottom = 86.dp),
+        )
+
+        // Floating Liquid Glass capsule bottom navigation dock (all 5 tabs)
+        FloatingGlassBottomDock(
+            currentDestination = currentDestination,
+            onSelectTab = { navigateToTab(it) },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+        )
     }
 
     activeDetail?.let { detail ->
@@ -1209,5 +1254,104 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
             onOpenLegal = { section -> navController.navigate("legal/$section") },
             onDismiss = { showMenuSheet = false },
         )
+    }
+}
+
+@Composable
+private fun FloatingGlassBottomDock(
+    currentDestination: androidx.navigation.NavDestination?,
+    onSelectTab: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(32.dp),
+        color = SpotinFloatingDockBg,
+        border = BorderStroke(1.dp, SpotinFloatingDockBorder),
+        shadowElevation = 12.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SpotinTab.entries.forEach { tab ->
+                val selected = currentDestination?.hierarchy?.any { it.route == tab.route } == true
+                val interactionSource = remember { MutableInteractionSource() }
+                val pressed by interactionSource.collectIsPressedAsState()
+                val scale by animateFloatAsState(
+                    targetValue = when {
+                        pressed -> 0.92f
+                        selected -> 1.0f
+                        else -> 0.97f
+                    },
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium,
+                    ),
+                    label = "dockItemScale",
+                )
+                val pillColor by animateColorAsState(
+                    targetValue = if (selected) SpotinDockActiveBg else Color.Transparent,
+                    animationSpec = tween(durationMillis = 180),
+                    label = "dockPillBg",
+                )
+                val pillBorderColor by animateColorAsState(
+                    targetValue = if (selected) SpotinDockActiveBorder else Color.Transparent,
+                    animationSpec = tween(durationMillis = 180),
+                    label = "dockPillBorder",
+                )
+                val contentTint by animateColorAsState(
+                    targetValue = if (selected) Color.White else SpotinDockInactiveTint,
+                    animationSpec = tween(durationMillis = 180),
+                    label = "dockTint",
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = pillColor,
+                    border = BorderStroke(1.dp, pillBorderColor),
+                    modifier = Modifier
+                        .scale(scale)
+                        .clip(RoundedCornerShape(24.dp))
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = null,
+                            onClick = { onSelectTab(tab.route) },
+                        ),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(
+                            horizontal = if (selected) 14.dp else 11.dp,
+                            vertical = 10.dp,
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = tab.icon,
+                            contentDescription = tab.label,
+                            tint = contentTint,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        AnimatedVisibility(
+                            visible = selected,
+                            enter = fadeIn(tween(150)) + expandHorizontally(tween(180)),
+                            exit = fadeOut(tween(120)) + shrinkHorizontally(tween(150)),
+                        ) {
+                            Text(
+                                text = tab.label,
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }

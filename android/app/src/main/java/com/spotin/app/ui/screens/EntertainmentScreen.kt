@@ -172,16 +172,6 @@ fun EntertainmentScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = "Watch & Discover",
-                style = MaterialTheme.typography.labelSmall,
-                color = AccentViolet,
-            )
-            Text(
-                text = "Entertainment",
-                style = MaterialTheme.typography.displaySmall,
-                color = SpotinTextPrimary,
-            )
-            Text(
                 text = "Search English, Telugu, Tamil, Hindi, Malayalam, Kannada & anime.",
                 style = MaterialTheme.typography.bodySmall,
                 color = SpotinTextMuted,
@@ -240,16 +230,16 @@ fun EntertainmentScreen(
                         label = { Text(label) },
                         shape = RoundedCornerShape(50),
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = SpotinChipInactiveBg,
-                            labelColor = SpotinChipInactiveText,
-                            selectedContainerColor = SpotinViolet,
+                            containerColor = Color(0x0FFFFFFF),
+                            labelColor = SpotinTextMuted,
+                            selectedContainerColor = Color(0x478B5CF6),
                             selectedLabelColor = Color.White,
                         ),
                         border = FilterChipDefaults.filterChipBorder(
                             enabled = true,
                             selected = active,
-                            borderColor = SpotinBorder,
-                            selectedBorderColor = SpotinViolet,
+                            borderColor = Color(0x1FFFFFFF),
+                            selectedBorderColor = Color(0x73A78BFA),
                         ),
                     )
                 }
@@ -281,16 +271,16 @@ fun EntertainmentScreen(
                     label = { Text(option.label) },
                     shape = RoundedCornerShape(50),
                     colors = FilterChipDefaults.filterChipColors(
-                        containerColor = SpotinChipInactiveBg,
-                        labelColor = SpotinChipInactiveText,
-                        selectedContainerColor = SpotinViolet,
+                        containerColor = Color(0x0FFFFFFF),
+                        labelColor = SpotinTextMuted,
+                        selectedContainerColor = Color(0x478B5CF6),
                         selectedLabelColor = Color.White,
                     ),
                     border = FilterChipDefaults.filterChipBorder(
                         enabled = true,
                         selected = active,
-                        borderColor = SpotinBorder,
-                        selectedBorderColor = SpotinViolet,
+                        borderColor = Color(0x1FFFFFFF),
+                        selectedBorderColor = Color(0x73A78BFA),
                     ),
                 )
             }
@@ -316,7 +306,7 @@ fun EntertainmentScreen(
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 104.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize(),

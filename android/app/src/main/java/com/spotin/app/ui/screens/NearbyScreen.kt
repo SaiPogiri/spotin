@@ -164,7 +164,7 @@ fun NearbyScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(ObsidianBg),
-        contentPadding = PaddingValues(bottom = 24.dp),
+        contentPadding = PaddingValues(bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (state.loadError != null) {
@@ -208,8 +208,6 @@ fun NearbyScreen(
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text("Local Discovery", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
-                Text("Explore Nearby", style = MaterialTheme.typography.displaySmall, color = SpotinTextPrimary)
                 Text(
                     "Choose a city to browse local events, dining offers, and neighborhood perks.",
                     style = MaterialTheme.typography.bodySmall,
@@ -285,16 +283,16 @@ fun NearbyScreen(
                         label = { Text(city) },
                         shape = RoundedCornerShape(50),
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = ObsidianSurface,
+                            containerColor = Color(0x0FFFFFFF),
                             labelColor = SpotinTextMuted,
-                            selectedContainerColor = ElectricCyan,
+                            selectedContainerColor = Color(0x478B5CF6),
                             selectedLabelColor = Color.White,
                         ),
                         border = FilterChipDefaults.filterChipBorder(
                             enabled = true,
                             selected = active,
-                            borderColor = SpotinBorder,
-                            selectedBorderColor = ElectricCyan,
+                            borderColor = Color(0x1FFFFFFF),
+                            selectedBorderColor = Color(0x73A78BFA),
                         ),
                     )
                 }

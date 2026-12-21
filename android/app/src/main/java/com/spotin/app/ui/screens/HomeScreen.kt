@@ -190,7 +190,7 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(ObsidianBg),
-            contentPadding = PaddingValues(bottom = 24.dp),
+            contentPadding = PaddingValues(top = 6.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
         if (state.loadError != null) {

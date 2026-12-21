@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddCircleOutline
@@ -44,40 +45,62 @@ import com.spotin.app.ui.theme.ElectricIndigo
 import com.spotin.app.ui.theme.ObsidianSurface
 import com.spotin.app.ui.theme.ObsidianSurfaceElevated
 import com.spotin.app.ui.theme.SpotinBorder
+import com.spotin.app.ui.theme.SpotinIconPillBg
+import com.spotin.app.ui.theme.SpotinIconPillBorder
 import com.spotin.app.ui.theme.SpotinTextMuted
 import com.spotin.app.ui.theme.SpotinTextPrimary
 
 /**
- * Sleek two-line menu (=) icon button matching Spotin Web's top-right menu.
+ * Reusable 38.dp circular frosted-glass icon pill for the edge-to-edge top bar.
+ */
+@Composable
+fun GlassTopBarIconButton(
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.size(38.dp),
+        shape = CircleShape,
+        color = SpotinIconPillBg,
+        border = BorderStroke(1.dp, SpotinIconPillBorder),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            content()
+        }
+    }
+}
+
+/**
+ * Sleek circular frosted-glass two-line menu (=) icon pill matching Spotin Web's top-right menu.
  */
 @Composable
 fun TwoLineMenuButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    GlassTopBarIconButton(
         onClick = onClick,
-        modifier = modifier.size(40.dp),
-        shape = RoundedCornerShape(12.dp),
-        color = ObsidianSurfaceElevated,
-        border = BorderStroke(1.dp, SpotinBorder),
+        modifier = modifier,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(4.5.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
                 modifier = Modifier
-                    .width(18.dp)
-                    .height(2.dp)
+                    .width(15.dp)
+                    .height(1.8.dp)
                     .clip(RoundedCornerShape(1.dp))
                     .background(SpotinTextPrimary),
             )
             Box(
                 modifier = Modifier
-                    .width(18.dp)
-                    .height(2.dp)
+                    .width(15.dp)
+                    .height(1.8.dp)
                     .clip(RoundedCornerShape(1.dp))
                     .background(ElectricIndigo),
             )

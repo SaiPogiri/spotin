@@ -22,12 +22,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Directions
 import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -35,10 +33,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -97,66 +93,47 @@ fun SportsScreen(
             .fillMaxSize()
             .background(ObsidianBg),
     ) {
-        Row(
+        // Sleek frosted pill segmented switcher (replaces flat Material 3 TabRow)
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            shape = RoundedCornerShape(50),
+            color = Color(0x0FFFFFFF),
+            border = BorderStroke(1.dp, Color(0x1FFFFFFF)),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = "Live Matches & Local Play",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = ElectricCyan,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = "Sports",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = SpotinTextPrimary,
-                )
-            }
-            IconButton(onClick = onRefresh, enabled = !state.isRefreshing) {
-                if (state.isRefreshing) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        color = ElectricCyan,
-                        strokeWidth = 2.dp,
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "Refresh live scores",
-                        tint = SpotinTextMuted,
-                    )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                listOf(
+                    0 to "Live & Online",
+                    1 to "Nearby Events (${filteredLocalSports.size})",
+                ).forEach { (idx, label) ->
+                    val active = selectedTab == idx
+                    Surface(
+                        onClick = { selectedTab = idx },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(50),
+                        color = if (active) Color(0x478B5CF6) else Color.Transparent,
+                        border = BorderStroke(
+                            1.dp,
+                            if (active) Color(0x73A78BFA) else Color.Transparent,
+                        ),
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (active) Color.White else SpotinTextMuted,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                            modifier = Modifier.padding(vertical = 9.dp, horizontal = 8.dp),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                    }
                 }
             }
-        }
-
-        TabRow(
-            selectedTabIndex = selectedTab,
-            containerColor = ObsidianSurface,
-            contentColor = ElectricCyan,
-            indicator = { tabPositions ->
-                Surface(
-                    modifier = Modifier
-                        .tabIndicatorOffset(tabPositions[selectedTab])
-                        .height(3.dp),
-                    color = ElectricCyan,
-                ) {}
-            },
-        ) {
-            Tab(
-                selected = selectedTab == 0,
-                onClick = { selectedTab = 0 },
-                text = { Text("Live & Online") },
-            )
-            Tab(
-                selected = selectedTab == 1,
-                onClick = { selectedTab = 1 },
-                text = { Text("Nearby Events (${filteredLocalSports.size})") },
-            )
         }
 
         PullToRefreshBox(
@@ -167,7 +144,7 @@ fun SportsScreen(
         if (selectedTab == 0) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (onlineHighlights.isEmpty()) {
@@ -275,7 +252,7 @@ fun SportsScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
@@ -286,10 +263,17 @@ fun SportsScreen(
                                 selected = selected,
                                 onClick = { selectedCity = city },
                                 label = { Text(city) },
+                                shape = RoundedCornerShape(50),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = selected,
+                                    borderColor = Color(0x1FFFFFFF),
+                                    selectedBorderColor = Color(0x73A78BFA),
+                                ),
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = ElectricCyan,
-                                    selectedLabelColor = ObsidianBg,
-                                    containerColor = ObsidianSurfaceElevated,
+                                    selectedContainerColor = Color(0x478B5CF6),
+                                    selectedLabelColor = Color.White,
+                                    containerColor = Color(0x0FFFFFFF),
                                     labelColor = SpotinTextMuted,
                                 ),
                             )
