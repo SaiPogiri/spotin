@@ -75,10 +75,11 @@ import com.spotin.app.ui.theme.AccentMoviesAmber
 import com.spotin.app.ui.theme.AccentSeriesIndigo
 import com.spotin.app.ui.theme.ElectricCyan
 import com.spotin.app.ui.theme.ElectricIndigo
+import com.spotin.app.ui.theme.LocalSpotinTabAccent
 import com.spotin.app.ui.theme.ObsidianBg
-import com.spotin.app.ui.theme.ObsidianSurface
 import com.spotin.app.ui.theme.ObsidianSurfaceElevated
 import com.spotin.app.ui.theme.SpotinBorder
+import com.spotin.app.ui.theme.SpotinGlassCardFill
 import com.spotin.app.ui.theme.SpotinTextMuted
 import com.spotin.app.ui.theme.SpotinTextPrimary
 import kotlinx.coroutines.delay
@@ -179,17 +180,15 @@ fun HomeScreen(
         }
     }
 
+    val tabAccent = LocalSpotinTabAccent.current
+
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,
         onRefresh = onRefresh,
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ObsidianBg),
+        modifier = Modifier.fillMaxSize(),
     ) {
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(ObsidianBg),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = 6.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
@@ -264,13 +263,13 @@ fun HomeScreen(
                             Surface(
                                 shape = RoundedCornerShape(50),
                                 color = if (state.activeLocation?.isDetected == true) {
-                                    ElectricCyan.copy(alpha = 0.2f)
+                                    tabAccent.activePillBg
                                 } else {
-                                    ObsidianSurface
+                                    SpotinGlassCardFill
                                 },
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(50))
-                                    .border(1.dp, SpotinBorder, RoundedCornerShape(50))
+                                    .border(1.dp, tabAccent.borderTint, RoundedCornerShape(50))
                                     .clickable(onClick = onOpenLocationPicker),
                             ) {
                                 Row(
@@ -313,9 +312,9 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .width(230.dp)
                                     .clip(RoundedCornerShape(18.dp))
-                                    .border(1.dp, SpotinBorder, RoundedCornerShape(18.dp))
+                                    .border(1.dp, tabAccent.borderTint, RoundedCornerShape(18.dp))
                                     .clickable { onOpenDetail(highlight.detail) },
-                                color = ObsidianSurface,
+                                color = SpotinGlassCardFill,
                             ) {
                                 Column(
                                     modifier = Modifier.padding(14.dp),
@@ -506,8 +505,8 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .size(32.dp)
                                     .clip(CircleShape)
-                                    .background(ObsidianSurface)
-                                    .border(1.dp, SpotinBorder, CircleShape),
+                                    .background(SpotinGlassCardFill)
+                                    .border(1.dp, tabAccent.borderTint, CircleShape),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.ChevronLeft,
@@ -520,8 +519,8 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .padding(horizontal = 10.dp)
                                     .clip(RoundedCornerShape(50))
-                                    .background(ObsidianSurface)
-                                    .border(1.dp, SpotinBorder, RoundedCornerShape(50))
+                                    .background(SpotinGlassCardFill)
+                                    .border(1.dp, tabAccent.borderTint, RoundedCornerShape(50))
                                     .padding(horizontal = 6.dp, vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -539,7 +538,7 @@ fun HomeScreen(
                                                 .height(7.dp)
                                                 .width(if (active) 22.dp else 7.dp)
                                                 .clip(RoundedCornerShape(50))
-                                                .background(if (active) ElectricCyan else SpotinBorder),
+                                                .background(if (active) tabAccent.primary else SpotinBorder),
                                         )
                                     }
                                 }
@@ -549,8 +548,8 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .size(32.dp)
                                     .clip(CircleShape)
-                                    .background(ObsidianSurface)
-                                    .border(1.dp, SpotinBorder, CircleShape),
+                                    .background(SpotinGlassCardFill)
+                                    .border(1.dp, tabAccent.borderTint, CircleShape),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.ChevronRight,
@@ -588,10 +587,10 @@ fun HomeScreen(
                                 enabled = true,
                                 selected = active,
                                 borderColor = Color(0x24FFFFFF),
-                                selectedBorderColor = Color(0x61FFFFFF),
+                                selectedBorderColor = tabAccent.activeBorder,
                             ),
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = ElectricCyan.copy(alpha = 0.36f),
+                                selectedContainerColor = tabAccent.activePillBg,
                                 selectedLabelColor = Color.White,
                                 containerColor = Color(0x0FFFFFFF),
                                 labelColor = SpotinTextMuted,
@@ -616,12 +615,12 @@ fun HomeScreen(
                             .padding(horizontal = 16.dp)
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
-                            .border(1.dp, SpotinBorder, RoundedCornerShape(16.dp))
+                            .border(1.dp, tabAccent.borderTint, RoundedCornerShape(16.dp))
                             .clickable { onOpenDetail(DetailContent.TitleDetail(moodCard)) },
-                        color = ObsidianSurface,
+                        color = SpotinGlassCardFill,
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
-                            Text("Matched for $selectedMood", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
+                            Text("Matched for $selectedMood", style = MaterialTheme.typography.labelSmall, color = tabAccent.secondary)
                             Text(moodCard.title, style = MaterialTheme.typography.titleMedium, color = SpotinTextPrimary)
                             Text(moodCard.synopsis, style = MaterialTheme.typography.bodySmall, color = SpotinTextMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
@@ -636,9 +635,9 @@ fun HomeScreen(
                                 .padding(horizontal = 16.dp)
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
-                                .border(1.dp, SpotinBorder, RoundedCornerShape(16.dp))
+                                .border(1.dp, tabAccent.borderTint, RoundedCornerShape(16.dp))
                                 .clickable { onOpenDetail(DetailContent.NearbyDetail(nearbyMatch)) },
-                            color = ObsidianSurface,
+                            color = SpotinGlassCardFill,
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
                                 Text("Matched for $selectedMood", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
@@ -698,8 +697,8 @@ fun HomeScreen(
                 modifier = Modifier
                     .padding(horizontal = 16.dp)
                     .fillMaxWidth()
-                    .border(1.dp, AccentCommunityViolet.copy(alpha = 0.4f), RoundedCornerShape(22.dp)),
-                color = ObsidianSurface,
+                    .border(1.dp, tabAccent.borderTint, RoundedCornerShape(22.dp)),
+                color = SpotinGlassCardFill,
                 shape = RoundedCornerShape(22.dp),
             ) {
                 Column(
@@ -752,9 +751,9 @@ fun HomeScreen(
                     .padding(horizontal = 16.dp)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
-                    .border(1.dp, SpotinBorder, RoundedCornerShape(18.dp))
+                    .border(1.dp, tabAccent.borderTint, RoundedCornerShape(18.dp))
                     .clickable { onOpenDetail(DetailContent.NewsDetail(update)) },
-                color = ObsidianSurface,
+                color = SpotinGlassCardFill,
             ) {
                 Row(
                     modifier = Modifier.padding(14.dp),

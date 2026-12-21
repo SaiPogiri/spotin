@@ -2,7 +2,7 @@
 
 This directory contains the **native Android** companion app for **Spotin** (`com.spotin.app`) built with **Kotlin + Jetpack Compose + Material 3 + Navigation Compose + Coil + OkHttp** (no WebView wrapper).
 
-It shares the same **Pitch Black (`#000000`) + Liquid Glass** identity (`#0E0D14` smoked glass surfaces, `#8B5CF6` violet glow, `#A78BFA` highlights, crisp hairline white borders, and Light Mode parity tokens in `Theme.kt`) and public backend (`spotin_db`, Database ID `6b2560ea0007d621f443`) as the web app, with zero admin keys or hardcoded secrets.
+It shares the same **Pitch Black (`#000000`) + Chromatic Liquid Glass** identity (`SpotinTabAccent` per-tab ambient orbs behind `#000000` — Violet/Cyan **Home**, Gold/Pink **Watch**, Coral/Amber **Sports**, Emerald/Teal **Nearby**, Indigo/Violet **Profile** — paired with `46%` translucent tab-tinted cards, `54%` smoked glass top bar, `56%` floating capsule dock with tab-matched active pill gradients, `84%` text-panel readability fills, and intact Light Mode parity tokens in `Theme.kt`) and public backend (`spotin_db`, Database ID `6b2560ea0007d621f443`) as the web app, with zero admin keys or hardcoded secrets.
 
 ## App Details
 

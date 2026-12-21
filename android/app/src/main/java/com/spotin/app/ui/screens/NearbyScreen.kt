@@ -64,10 +64,11 @@ import com.spotin.app.ui.components.VerificationBadgeChip
 import com.spotin.app.ui.theme.AccentLiveCoral
 import com.spotin.app.ui.theme.ElectricCyan
 import com.spotin.app.ui.theme.ElectricIndigo
-import com.spotin.app.ui.theme.ObsidianBg
+import com.spotin.app.ui.theme.LocalSpotinTabAccent
 import com.spotin.app.ui.theme.ObsidianSurface
 import com.spotin.app.ui.theme.ObsidianSurfaceElevated
 import com.spotin.app.ui.theme.SpotinBorder
+import com.spotin.app.ui.theme.SpotinGlassCardFill
 import com.spotin.app.ui.theme.SpotinTextMuted
 import com.spotin.app.ui.theme.SpotinTextPrimary
 
@@ -153,17 +154,15 @@ fun NearbyScreen(
         }
     }
 
+    val tabAccent = LocalSpotinTabAccent.current
+
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,
         onRefresh = onRefresh,
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ObsidianBg),
+        modifier = Modifier.fillMaxSize(),
     ) {
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ObsidianBg),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -222,7 +221,7 @@ fun NearbyScreen(
                     Button(
                         onClick = onOpenHostEvent,
                         modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = Color.White),
+                        colors = ButtonDefaults.buttonColors(containerColor = tabAccent.primary, contentColor = Color(0xFF061611)),
                         shape = RoundedCornerShape(12.dp),
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -285,14 +284,14 @@ fun NearbyScreen(
                         colors = FilterChipDefaults.filterChipColors(
                             containerColor = Color(0x0FFFFFFF),
                             labelColor = SpotinTextMuted,
-                            selectedContainerColor = Color(0x478B5CF6),
+                            selectedContainerColor = tabAccent.activePillBg,
                             selectedLabelColor = Color.White,
                         ),
                         border = FilterChipDefaults.filterChipBorder(
                             enabled = true,
                             selected = active,
-                            borderColor = Color(0x1FFFFFFF),
-                            selectedBorderColor = Color(0x73A78BFA),
+                            borderColor = Color(0x24FFFFFF),
+                            selectedBorderColor = tabAccent.activeBorder,
                         ),
                     )
                 }
@@ -305,8 +304,8 @@ fun NearbyScreen(
                     .padding(horizontal = 16.dp)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
-                    .border(1.dp, SpotinBorder, RoundedCornerShape(18.dp)),
-                color = ObsidianSurface,
+                    .border(1.dp, tabAccent.borderTint, RoundedCornerShape(18.dp)),
+                color = SpotinGlassCardFill,
             ) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Row(
@@ -318,7 +317,7 @@ fun NearbyScreen(
                         Text(
                             text = "${radiusKm.toInt()} km",
                             style = MaterialTheme.typography.labelLarge,
-                            color = ElectricCyan,
+                            color = tabAccent.primary,
                         )
                     }
                     Slider(
@@ -326,9 +325,9 @@ fun NearbyScreen(
                         onValueChange = { radiusKm = it },
                         valueRange = 2f..50f,
                         colors = SliderDefaults.colors(
-                            thumbColor = ElectricCyan,
-                            activeTrackColor = ElectricCyan,
-                            inactiveTrackColor = SpotinBorder,
+                            thumbColor = tabAccent.primary,
+                            activeTrackColor = tabAccent.primary,
+                            inactiveTrackColor = tabAccent.borderTint,
                         ),
                     )
                 }
@@ -342,8 +341,8 @@ fun NearbyScreen(
                         .padding(horizontal = 16.dp)
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
-                        .border(1.dp, SpotinBorder, RoundedCornerShape(18.dp)),
-                    color = ObsidianSurface,
+                        .border(1.dp, tabAccent.borderTint, RoundedCornerShape(18.dp)),
+                    color = SpotinGlassCardFill,
                 ) {
                     Text(
                         text = "No listings within ${radiusKm.toInt()} km for $selectedCity. Try expanding your radius.",
@@ -361,9 +360,9 @@ fun NearbyScreen(
                     .padding(horizontal = 16.dp)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(20.dp))
-                    .border(1.dp, SpotinBorder, RoundedCornerShape(20.dp))
+                    .border(1.dp, tabAccent.borderTint, RoundedCornerShape(20.dp))
                     .clickable { onOpenDetail(DetailContent.NearbyDetail(item)) },
-                color = ObsidianSurface,
+                color = SpotinGlassCardFill,
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),

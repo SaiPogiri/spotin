@@ -153,9 +153,9 @@ export function TopNav({
                   type="button"
                   onClick={() => handleSelectRoute(tab.id)}
                   aria-current={isActive ? "page" : undefined}
-                  className={`relative py-1.5 text-sm font-medium whitespace-nowrap shrink-0 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent)] ${
+                  className={`relative rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap shrink-0 transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent)] ${
                     isActive
-                      ? "text-[var(--text)]"
+                      ? "text-[var(--text)] dark:spotin-nav-pill dark:text-white"
                       : "text-[var(--muted)] hover:text-[var(--text)]"
                   }`}
                 >
@@ -163,7 +163,7 @@ export function TopNav({
                   {isActive && (
                     <span
                       aria-hidden="true"
-                      className="spotin-accent-bar absolute inset-x-0 -bottom-[13px] h-[2px] rounded-full"
+                      className="spotin-accent-bar absolute inset-x-3 -bottom-[11px] h-[2px] rounded-full dark:hidden"
                     />
                   )}
                 </button>
@@ -527,16 +527,12 @@ export function TopNav({
               type="button"
               onClick={() => handleSelectRoute(tab.id)}
               aria-current={isActive ? "page" : undefined}
-              className={`relative flex min-h-[54px] flex-col items-center justify-center gap-1 py-2 text-[11px] font-semibold transition-all active:scale-[0.96] ${
-                isActive ? "text-[var(--accent-soft)]" : "text-[var(--muted)] hover:text-[var(--text)]"
+              className={`relative my-1.5 mx-1 flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-semibold transition-all active:scale-[0.95] ${
+                isActive
+                  ? "text-[var(--accent-soft)] dark:spotin-nav-pill dark:text-white"
+                  : "text-[var(--muted)] hover:text-[var(--text)]"
               }`}
             >
-              {isActive && (
-                <span
-                  aria-hidden="true"
-                  className="spotin-accent-bar absolute top-0 h-[2px] w-7 rounded-full"
-                />
-              )}
               <Icon className="h-[19px] w-[19px]" aria-hidden={true} />
               <span className="truncate">{tab.shortLabel}</span>
             </button>
@@ -547,18 +543,12 @@ export function TopNav({
           type="button"
           onClick={() => handleSelectRoute("calendar")}
           aria-current={activeRoute === "calendar" ? "page" : undefined}
-          className={`relative flex min-h-[54px] flex-col items-center justify-center gap-1 py-2 text-[11px] font-semibold transition-all active:scale-[0.96] ${
+          className={`relative my-1.5 mx-1 flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-semibold transition-all active:scale-[0.95] ${
             activeRoute === "calendar"
-              ? "text-[var(--accent-soft)]"
+              ? "text-[var(--accent-soft)] dark:spotin-nav-pill dark:text-white"
               : "text-[var(--muted)] hover:text-[var(--text)]"
           }`}
         >
-          {activeRoute === "calendar" && (
-            <span
-              aria-hidden="true"
-              className="spotin-accent-bar absolute top-0 h-[2px] w-7 rounded-full"
-            />
-          )}
           <Calendar className="h-[19px] w-[19px]" aria-hidden={true} />
           <span className="truncate">Calendar</span>
         </button>

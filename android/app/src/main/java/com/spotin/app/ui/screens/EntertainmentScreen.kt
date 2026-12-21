@@ -46,14 +46,11 @@ import com.spotin.app.model.EntertainmentItem
 import com.spotin.app.model.SpotinUiState
 import com.spotin.app.ui.components.PosterCard
 import com.spotin.app.ui.theme.AccentViolet
-import com.spotin.app.ui.theme.ObsidianBg
+import com.spotin.app.ui.theme.LocalSpotinTabAccent
 import com.spotin.app.ui.theme.ObsidianSurface
-import com.spotin.app.ui.theme.SpotinBorder
-import com.spotin.app.ui.theme.SpotinChipInactiveBg
-import com.spotin.app.ui.theme.SpotinChipInactiveText
+import com.spotin.app.ui.theme.SpotinGlassCardFill
 import com.spotin.app.ui.theme.SpotinTextMuted
 import com.spotin.app.ui.theme.SpotinTextPrimary
-import com.spotin.app.ui.theme.SpotinViolet
 import kotlinx.coroutines.delay
 
 private val EntertainmentFilters = listOf("All", "Movies", "Series", "Anime")
@@ -160,10 +157,10 @@ fun EntertainmentScreen(
         }
     }
 
+    val tabAccent = LocalSpotinTabAccent.current
+
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ObsidianBg),
+        modifier = Modifier.fillMaxSize(),
     ) {
         Column(
             modifier = Modifier
@@ -180,7 +177,7 @@ fun EntertainmentScreen(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 placeholder = { Text("Search movies, series, anime...", color = SpotinTextMuted) },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = AccentViolet) },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = tabAccent.primary) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
                         IconButton(onClick = { searchQuery = "" }) {
@@ -191,10 +188,10 @@ fun EntertainmentScreen(
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = ObsidianSurface,
-                    unfocusedContainerColor = ObsidianSurface,
-                    focusedBorderColor = SpotinViolet,
-                    unfocusedBorderColor = SpotinBorder,
+                    focusedContainerColor = SpotinGlassCardFill,
+                    unfocusedContainerColor = SpotinGlassCardFill,
+                    focusedBorderColor = tabAccent.primary,
+                    unfocusedBorderColor = tabAccent.borderTint,
                     focusedTextColor = SpotinTextPrimary,
                     unfocusedTextColor = SpotinTextPrimary,
                 ),
@@ -202,7 +199,7 @@ fun EntertainmentScreen(
             )
             if (isSearchingLive) {
                 LinearProgressIndicator(
-                    color = AccentViolet,
+                    color = tabAccent.primary,
                     trackColor = ObsidianSurface,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -232,21 +229,21 @@ fun EntertainmentScreen(
                         colors = FilterChipDefaults.filterChipColors(
                             containerColor = Color(0x0FFFFFFF),
                             labelColor = SpotinTextMuted,
-                            selectedContainerColor = Color(0x478B5CF6),
+                            selectedContainerColor = tabAccent.activePillBg,
                             selectedLabelColor = Color.White,
                         ),
                         border = FilterChipDefaults.filterChipBorder(
                             enabled = true,
                             selected = active,
-                            borderColor = Color(0x1FFFFFFF),
-                            selectedBorderColor = Color(0x73A78BFA),
+                            borderColor = Color(0x24FFFFFF),
+                            selectedBorderColor = tabAccent.activeBorder,
                         ),
                     )
                 }
             }
             if (isSearchingLive) {
                 CircularProgressIndicator(
-                    color = AccentViolet,
+                    color = tabAccent.primary,
                     strokeWidth = 2.dp,
                     modifier = Modifier
                         .padding(end = 16.dp)
@@ -273,14 +270,14 @@ fun EntertainmentScreen(
                     colors = FilterChipDefaults.filterChipColors(
                         containerColor = Color(0x0FFFFFFF),
                         labelColor = SpotinTextMuted,
-                        selectedContainerColor = Color(0x478B5CF6),
+                        selectedContainerColor = tabAccent.activePillBg,
                         selectedLabelColor = Color.White,
                     ),
                     border = FilterChipDefaults.filterChipBorder(
                         enabled = true,
                         selected = active,
-                        borderColor = Color(0x1FFFFFFF),
-                        selectedBorderColor = Color(0x73A78BFA),
+                        borderColor = Color(0x24FFFFFF),
+                        selectedBorderColor = tabAccent.activeBorder,
                     ),
                 )
             }

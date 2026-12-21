@@ -42,7 +42,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -102,16 +105,15 @@ import com.spotin.app.ui.screens.NearbyScreen
 import com.spotin.app.ui.screens.ProfileScreen
 import com.spotin.app.ui.screens.SportsScreen
 import com.spotin.app.ui.theme.ElectricCyan
+import com.spotin.app.ui.theme.LocalSpotinTabAccent
 import com.spotin.app.ui.theme.ObsidianBg
-import com.spotin.app.ui.theme.SpotinDockActiveBg
-import com.spotin.app.ui.theme.SpotinDockActiveBorder
 import com.spotin.app.ui.theme.SpotinDockInactiveTint
 import com.spotin.app.ui.theme.SpotinFloatingDockBg
-import com.spotin.app.ui.theme.SpotinFloatingDockBorder
+import com.spotin.app.ui.theme.SpotinGlassInnerHighlight
 import com.spotin.app.ui.theme.SpotinTextMuted
 import com.spotin.app.ui.theme.SpotinTextPrimary
 import com.spotin.app.ui.theme.SpotinTopBarBg
-import com.spotin.app.ui.theme.SpotinTopBarHairline
+import com.spotin.app.ui.theme.tabAccentForRoute
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -898,30 +900,58 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
         SpotinTab.PROFILE -> "Profile"
     }
 
+    val currentTabAccent = tabAccentForRoute(activeTab.route)
+    val orbAColor by animateColorAsState(
+        targetValue = currentTabAccent.glowA,
+        animationSpec = tween(durationMillis = 420),
+        label = "orbAColor",
+    )
+    val orbBColor by animateColorAsState(
+        targetValue = currentTabAccent.glowB,
+        animationSpec = tween(durationMillis = 420),
+        label = "orbBColor",
+    )
+
+    CompositionLocalProvider(LocalSpotinTabAccent provides currentTabAccent) {
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(ObsidianBg),
     ) {
-        // Subtle ambient radial violet glow flowing behind status bar & top chrome
+        // Dual vivid chromatic ambient radial orbs behind pitch black so translucent glass refracts real color
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(220.dp)
+                .size(380.dp)
+                .offset(x = (-90).dp, y = (-70).dp)
+                .align(Alignment.TopStart)
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
-                            Color(0x2E8B5CF6),
-                            Color(0x146D28D9),
+                            orbAColor,
+                            orbAColor.copy(alpha = 0.14f),
                             Color.Transparent,
                         ),
-                        radius = 520f,
+                    ),
+                ),
+        )
+        Box(
+            modifier = Modifier
+                .size(340.dp)
+                .offset(x = 110.dp, y = 210.dp)
+                .align(Alignment.TopEnd)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            orbBColor,
+                            orbBColor.copy(alpha = 0.12f),
+                            Color.Transparent,
+                        ),
                     ),
                 ),
         )
 
         Column(modifier = Modifier.fillMaxSize()) {
-            // Minimalist edge-to-edge smoked glass top bar
+            // Minimalist edge-to-edge translucent smoked glass top bar
             if (isTopTabRoute) {
                 Column(
                     modifier = Modifier
@@ -958,7 +988,7 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
                                 Icon(
                                     imageVector = Icons.Rounded.CalendarMonth,
                                     contentDescription = "Release Calendar",
-                                    tint = SpotinTextPrimary.copy(alpha = 0.88f),
+                                    tint = SpotinTextPrimary.copy(alpha = 0.90f),
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
@@ -969,14 +999,14 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
                                 if (state.isRefreshing) {
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(16.dp),
-                                        color = ElectricCyan,
+                                        color = currentTabAccent.primary,
                                         strokeWidth = 2.dp,
                                     )
                                 } else {
                                     Icon(
                                         imageVector = Icons.Rounded.Refresh,
                                         contentDescription = "Refresh updates",
-                                        tint = SpotinTextPrimary.copy(alpha = 0.88f),
+                                        tint = SpotinTextPrimary.copy(alpha = 0.90f),
                                         modifier = Modifier.size(18.dp),
                                     )
                                 }
@@ -984,7 +1014,7 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
                             TwoLineMenuButton(onClick = { showMenuSheet = true })
                         }
                     }
-                    HorizontalDivider(color = SpotinTopBarHairline, thickness = 1.dp)
+                    HorizontalDivider(color = currentTabAccent.borderTint.copy(alpha = 0.45f), thickness = 1.dp)
                 }
             }
 
@@ -1138,6 +1168,7 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         )
     }
+    }
 
     activeDetail?.let { detail ->
         LaunchedEffect(detail) {
@@ -1263,95 +1294,114 @@ private fun FloatingGlassBottomDock(
     onSelectTab: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val activeAccent = LocalSpotinTabAccent.current
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(32.dp),
         color = SpotinFloatingDockBg,
-        border = BorderStroke(1.dp, SpotinFloatingDockBorder),
-        shadowElevation = 12.dp,
+        border = BorderStroke(1.dp, activeAccent.borderTint.copy(alpha = 0.72f)),
+        shadowElevation = 10.dp,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SpotinTab.entries.forEach { tab ->
-                val selected = currentDestination?.hierarchy?.any { it.route == tab.route } == true
-                val interactionSource = remember { MutableInteractionSource() }
-                val pressed by interactionSource.collectIsPressedAsState()
-                val scale by animateFloatAsState(
-                    targetValue = when {
-                        pressed -> 0.92f
-                        selected -> 1.0f
-                        else -> 0.97f
-                    },
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMedium,
-                    ),
-                    label = "dockItemScale",
-                )
-                val pillColor by animateColorAsState(
-                    targetValue = if (selected) SpotinDockActiveBg else Color.Transparent,
-                    animationSpec = tween(durationMillis = 180),
-                    label = "dockPillBg",
-                )
-                val pillBorderColor by animateColorAsState(
-                    targetValue = if (selected) SpotinDockActiveBorder else Color.Transparent,
-                    animationSpec = tween(durationMillis = 180),
-                    label = "dockPillBorder",
-                )
-                val contentTint by animateColorAsState(
-                    targetValue = if (selected) Color.White else SpotinDockInactiveTint,
-                    animationSpec = tween(durationMillis = 180),
-                    label = "dockTint",
-                )
-
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = pillColor,
-                    border = BorderStroke(1.dp, pillBorderColor),
-                    modifier = Modifier
-                        .scale(scale)
-                        .clip(RoundedCornerShape(24.dp))
-                        .clickable(
-                            interactionSource = interactionSource,
-                            indication = null,
-                            onClick = { onSelectTab(tab.route) },
+        Box {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SpotinTab.entries.forEach { tab ->
+                    val selected = currentDestination?.hierarchy?.any { it.route == tab.route } == true
+                    val tabAccent = tabAccentForRoute(tab.route)
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val pressed by interactionSource.collectIsPressedAsState()
+                    val scale by animateFloatAsState(
+                        targetValue = when {
+                            pressed -> 0.92f
+                            selected -> 1.0f
+                            else -> 0.97f
+                        },
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium,
                         ),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(
-                            horizontal = if (selected) 14.dp else 11.dp,
-                            vertical = 10.dp,
-                        ),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = tab.label,
-                            tint = contentTint,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        AnimatedVisibility(
-                            visible = selected,
-                            enter = fadeIn(tween(150)) + expandHorizontally(tween(180)),
-                            exit = fadeOut(tween(120)) + shrinkHorizontally(tween(150)),
-                        ) {
-                            Text(
-                                text = tab.label,
-                                color = Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
+                        label = "dockItemScale",
+                    )
+                    val contentTint by animateColorAsState(
+                        targetValue = if (selected) Color.White else SpotinDockInactiveTint,
+                        animationSpec = tween(durationMillis = 180),
+                        label = "dockTint",
+                    )
+                    val pillModifier = if (selected) {
+                        Modifier
+                            .scale(scale)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(tabAccent.activePillBrush, RoundedCornerShape(24.dp))
+                            .border(1.dp, tabAccent.activeBorder, RoundedCornerShape(24.dp))
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null,
+                                onClick = { onSelectTab(tab.route) },
                             )
+                    } else {
+                        Modifier
+                            .scale(scale)
+                            .clip(RoundedCornerShape(24.dp))
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null,
+                                onClick = { onSelectTab(tab.route) },
+                            )
+                    }
+
+                    Box(modifier = pillModifier) {
+                        Row(
+                            modifier = Modifier.padding(
+                                horizontal = if (selected) 14.dp else 11.dp,
+                                vertical = 10.dp,
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = tab.label,
+                                tint = contentTint,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            AnimatedVisibility(
+                                visible = selected,
+                                enter = fadeIn(tween(150)) + expandHorizontally(tween(180)),
+                                exit = fadeOut(tween(120)) + shrinkHorizontally(tween(150)),
+                            ) {
+                                Text(
+                                    text = tab.label,
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
             }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .align(Alignment.TopCenter)
+                    .padding(horizontal = 24.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                SpotinGlassInnerHighlight,
+                                Color.Transparent,
+                            )
+                        )
+                    ),
+            )
         }
     }
 }

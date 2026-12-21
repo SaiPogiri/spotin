@@ -34,9 +34,8 @@ import com.spotin.app.model.DetailContent
 import com.spotin.app.model.SpotinUiState
 import com.spotin.app.ui.theme.ElectricCyan
 import com.spotin.app.ui.theme.ElectricIndigo
-import com.spotin.app.ui.theme.ObsidianBg
-import com.spotin.app.ui.theme.ObsidianSurface
-import com.spotin.app.ui.theme.SpotinBorder
+import com.spotin.app.ui.theme.LocalSpotinTabAccent
+import com.spotin.app.ui.theme.SpotinGlassCardFill
 import com.spotin.app.ui.theme.SpotinTextMuted
 import com.spotin.app.ui.theme.SpotinTextPrimary
 
@@ -51,10 +50,10 @@ fun CalendarScreen(
             .groupBy { Formatting.formatRelativeDayBucket(it.releaseDate) }
     }
 
+    val tabAccent = LocalSpotinTabAccent.current
+
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ObsidianBg),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -111,9 +110,9 @@ fun CalendarScreen(
                             .padding(horizontal = 16.dp)
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
-                            .border(1.dp, SpotinBorder, RoundedCornerShape(18.dp))
+                            .border(1.dp, tabAccent.borderTint, RoundedCornerShape(18.dp))
                             .clickable { onOpenDetail(DetailContent.TitleDetail(item)) },
-                        color = ObsidianSurface,
+                        color = SpotinGlassCardFill,
                     ) {
                         Row(
                             modifier = Modifier.padding(14.dp),

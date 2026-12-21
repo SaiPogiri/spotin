@@ -66,7 +66,7 @@ fun GlassTopBarIconButton(
         modifier = modifier.size(38.dp),
         shape = CircleShape,
         color = SpotinIconPillBg,
-        border = BorderStroke(1.dp, SpotinIconPillBorder),
+        border = BorderStroke(1.dp, com.spotin.app.ui.theme.LocalSpotinTabAccent.current.borderTint.copy(alpha = 0.72f)),
     ) {
         Box(contentAlignment = Alignment.Center) {
             content()

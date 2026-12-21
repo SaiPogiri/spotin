@@ -21,29 +21,127 @@ val ObsidianSurface = Color(0xFF0E0D14)
 val ObsidianSurfaceElevated = Color(0xFF15131E)
 
 // Liquid Glass surface & hairline border tokens
-val SpotinGlassSurface = Color(0x9E12101A)     // rgba(18, 16, 26, 0.62)
-val SpotinGlassSolid = Color(0xE60E0C14)       // rgba(14, 12, 20, 0.90)
-val SpotinGlassBorder = Color(0x1FFFFFFF)      // rgba(255, 255, 255, 0.12)
-val SpotinCardGlass = Color(0x0AFFFFFF)        // rgba(255, 255, 255, 0.04)
-val SpotinCardBorder = Color(0x17FFFFFF)       // rgba(255, 255, 255, 0.09)
-val SpotinButtonRim = Color(0x38FFFFFF)        // rgba(255, 255, 255, 0.22)
+val SpotinGlassSurface = Color(0x8A0C0A14)     // rgba(12, 10, 20, 0.54)
+val SpotinGlassSolid = Color(0xD60E0C16)       // rgba(14, 12, 22, 0.84) text-heavy readability guardrail
+val SpotinGlassTextPanelFill = SpotinGlassSolid
+val SpotinGlassBorder = Color(0x24FFFFFF)      // rgba(255, 255, 255, 0.14)
+val SpotinCardGlass = Color(0x75100C1C)        // rgba(16, 12, 28, 0.46)
+val SpotinGlassCardFill = SpotinCardGlass
+val SpotinCardBorder = Color(0x29FFFFFF)       // fallback hairline
+val SpotinGlassInnerHighlight = Color(0x29FFFFFF) // rgba(255, 255, 255, 0.16)
+val SpotinButtonRim = Color(0x42FFFFFF)        // rgba(255, 255, 255, 0.26)
 
 // Floating capsule dock & edge-to-edge glass top bar tokens
-val SpotinFloatingDockBg = Color(0xD112101A)   // #12101A @ 82%
-val SpotinFloatingDockBorder = Color(0x1FFFFFFF) // white @ 12%
-val SpotinDockActiveBg = Color(0x478B5CF6)     // #8B5CF6 @ 28%
-val SpotinDockActiveBorder = Color(0x73A78BFA) // #A78BFA @ 45%
-val SpotinDockInactiveTint = Color(0xA6B4B0C8) // #B4B0C8 @ 65%
-val SpotinTopBarBg = Color(0xB8000000)         // #000000 @ 72%
-val SpotinTopBarHairline = Color(0x14FFFFFF)   // white @ 8%
-val SpotinIconPillBg = Color(0x12FFFFFF)       // white @ 7%
-val SpotinIconPillBorder = Color(0x1FFFFFFF)   // white @ 12%
+val SpotinFloatingDockBg = Color(0x8F0C0A14)   // #0C0A14 @ 56%
+val SpotinFloatingDockBorder = Color(0x24FFFFFF) // white @ 14%
+val SpotinDockActiveBg = Color(0x528B5CF6)     // #8B5CF6 @ 32%
+val SpotinDockActiveBorder = Color(0x8CA78BFA) // #A78BFA @ 55%
+val SpotinDockInactiveTint = Color(0xB8B8B3CC) // #B8B3CC @ 72%
+val SpotinTopBarBg = Color(0x8A0A0812)         // #0A0812 @ 54%
+val SpotinTopBarHairline = Color(0x1CFFFFFF)   // white @ 11%
+val SpotinIconPillBg = Color(0x14FFFFFF)       // white @ 8%
+val SpotinIconPillBorder = Color(0x26FFFFFF)   // white @ 15%
 
 // Frosted pill chip tokens
-val SpotinPillActiveBg = Color(0x478B5CF6)     // #8B5CF6 @ 28%
-val SpotinPillActiveBorder = Color(0x73A78BFA) // #A78BFA @ 45%
+val SpotinPillActiveBg = Color(0x528B5CF6)     // #8B5CF6 @ 32%
+val SpotinPillActiveBorder = Color(0x8CA78BFA) // #A78BFA @ 55%
 val SpotinPillInactiveBg = Color(0x0FFFFFFF)   // white @ 6%
-val SpotinPillInactiveBorder = Color(0x1FFFFFFF) // white @ 12%
+val SpotinPillInactiveBorder = Color(0x24FFFFFF) // white @ 14%
+
+// Chromatic per-tab ambient glass accents
+data class SpotinTabAccent(
+    val primary: Color,
+    val secondary: Color,
+    val glowA: Color,
+    val glowB: Color,
+    val borderTint: Color,
+    val activePillBg: Color,
+    val activePillBrush: Brush,
+    val activeBorder: Color,
+    val buttonBrush: Brush,
+)
+
+fun tabAccentForRoute(route: String?): SpotinTabAccent = when (route) {
+    "entertainment" -> SpotinTabAccent(
+        primary = Color(0xFFFBBF24),
+        secondary = Color(0xFFF472B6),
+        glowA = Color(0x47FBBF24), // ~28%
+        glowB = Color(0x42F472B6), // ~26%
+        borderTint = Color(0x42F472B6),
+        activePillBg = Color(0x66F472B6),
+        activePillBrush = Brush.linearGradient(
+            listOf(Color(0x8CFBBF24), Color(0x8CF472B6))
+        ),
+        activeBorder = Color(0x8CFBBF24),
+        buttonBrush = Brush.linearGradient(
+            listOf(Color(0xCCFBBF24), Color(0xD1F472B6))
+        ),
+    )
+    "sports" -> SpotinTabAccent(
+        primary = Color(0xFFFB7185),
+        secondary = Color(0xFFF97316),
+        glowA = Color(0x4CFB7185), // ~30%
+        glowB = Color(0x42F97316), // ~26%
+        borderTint = Color(0x47FB7185),
+        activePillBg = Color(0x66FB7185),
+        activePillBrush = Brush.linearGradient(
+            listOf(Color(0x94FB7185), Color(0x80F97316))
+        ),
+        activeBorder = Color(0x94FB7185),
+        buttonBrush = Brush.linearGradient(
+            listOf(Color(0xD6FB7185), Color(0xC7F97316))
+        ),
+    )
+    "nearby" -> SpotinTabAccent(
+        primary = Color(0xFF34D399),
+        secondary = Color(0xFF14B8A6),
+        glowA = Color(0x4734D399), // ~28%
+        glowB = Color(0x4014B8A6), // ~25%
+        borderTint = Color(0x4234D399),
+        activePillBg = Color(0x6634D399),
+        activePillBrush = Brush.linearGradient(
+            listOf(Color(0x8C34D399), Color(0x8014B8A6))
+        ),
+        activeBorder = Color(0x8C34D399),
+        buttonBrush = Brush.linearGradient(
+            listOf(Color(0xCC34D399), Color(0xD114B8A6))
+        ),
+    )
+    "profile" -> SpotinTabAccent(
+        primary = Color(0xFF818CF8),
+        secondary = Color(0xFFA78BFA),
+        glowA = Color(0x47818CF8), // ~28%
+        glowB = Color(0x42A78BFA), // ~26%
+        borderTint = Color(0x42818CF8),
+        activePillBg = Color(0x66818CF8),
+        activePillBrush = Brush.linearGradient(
+            listOf(Color(0x91818CF8), Color(0x85A78BFA))
+        ),
+        activeBorder = Color(0x94A78BFA),
+        buttonBrush = Brush.linearGradient(
+            listOf(Color(0xD1818CF8), Color(0xCCA78BFA))
+        ),
+    )
+    else -> SpotinTabAccent( // "home" default
+        primary = Color(0xFF8B5CF6),
+        secondary = Color(0xFF06B6D4),
+        glowA = Color(0x4C8B5CF6), // ~30%
+        glowB = Color(0x4006B6D4), // ~25%
+        borderTint = Color(0x3D8B5CF6),
+        activePillBg = Color(0x668B5CF6),
+        activePillBrush = Brush.linearGradient(
+            listOf(Color(0x948B5CF6), Color(0x7A06B6D4))
+        ),
+        activeBorder = Color(0x94A78BFA),
+        buttonBrush = Brush.linearGradient(
+            listOf(Color(0xD18B5CF6), Color(0xB806B6D4))
+        ),
+    )
+}
+
+val LocalSpotinTabAccent = androidx.compose.runtime.staticCompositionLocalOf {
+    tabAccentForRoute("home")
+}
 
 // Light Mode glass parity tokens
 val SpotinLightBg = Color(0xFFF6F4FB)

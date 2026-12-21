@@ -98,6 +98,9 @@ import com.spotin.app.ui.theme.SpotinCardBorder
 import com.spotin.app.ui.theme.SpotinCardGlass
 import com.spotin.app.ui.theme.SpotinChipInactiveBg
 import com.spotin.app.ui.theme.SpotinChipInactiveText
+import com.spotin.app.ui.theme.LocalSpotinTabAccent
+import com.spotin.app.ui.theme.SpotinGlassCardFill
+import com.spotin.app.ui.theme.SpotinGlassInnerHighlight
 import com.spotin.app.ui.theme.SpotinGlassSolid
 import com.spotin.app.ui.theme.SpotinGlassSurface
 import com.spotin.app.ui.theme.SpotinSecondaryButtonBg
@@ -107,6 +110,45 @@ import com.spotin.app.ui.theme.SpotinSuccess
 import com.spotin.app.ui.theme.SpotinTextMuted
 import com.spotin.app.ui.theme.SpotinTextPrimary
 import com.spotin.app.ui.theme.SpotinWarning
+
+@Composable
+fun SpotinGlassCard(
+    modifier: Modifier = Modifier,
+    shape: RoundedCornerShape = RoundedCornerShape(18.dp),
+    containerColor: Color = SpotinGlassCardFill,
+    borderColor: Color = LocalSpotinTabAccent.current.borderTint,
+    onClick: (() -> Unit)? = null,
+    content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
+) {
+    val clickModifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+    Surface(
+        modifier = modifier
+            .clip(shape)
+            .border(1.dp, borderColor, shape)
+            .then(clickModifier),
+        color = containerColor,
+        shape = shape,
+    ) {
+        Box {
+            content()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .align(Alignment.TopCenter)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                SpotinGlassInnerHighlight,
+                                Color.Transparent,
+                            )
+                        )
+                    ),
+            )
+        }
+    }
+}
 
 @Composable
 fun SpotinLogoMark(size: Dp = 32.dp) {
@@ -164,14 +206,16 @@ fun PosterCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val tabAccent = LocalSpotinTabAccent.current
     Surface(
         modifier = modifier
             .clip(RoundedCornerShape(18.dp))
-            .border(1.dp, SpotinCardBorder, RoundedCornerShape(18.dp))
+            .border(1.dp, tabAccent.borderTint, RoundedCornerShape(18.dp))
             .clickable(onClick = onClick),
-        color = SpotinCardGlass,
+        color = SpotinGlassCardFill,
         shape = RoundedCornerShape(18.dp),
     ) {
+        Box {
         Column {
             Box(
                 modifier = Modifier
@@ -304,6 +348,22 @@ fun PosterCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .align(Alignment.TopCenter)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                SpotinGlassInnerHighlight,
+                                Color.Transparent,
+                            )
+                        )
+                    ),
+            )
         }
     }
 }

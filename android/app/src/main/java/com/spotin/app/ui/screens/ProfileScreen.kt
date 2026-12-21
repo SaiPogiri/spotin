@@ -68,10 +68,10 @@ import com.spotin.app.model.SpotinUiState
 import com.spotin.app.ui.components.SpotinLogoMark
 import com.spotin.app.ui.theme.ElectricCyan
 import com.spotin.app.ui.theme.ElectricIndigo
-import com.spotin.app.ui.theme.ObsidianBg
-import com.spotin.app.ui.theme.ObsidianSurface
+import com.spotin.app.ui.theme.LocalSpotinTabAccent
 import com.spotin.app.ui.theme.ObsidianSurfaceElevated
 import com.spotin.app.ui.theme.SpotinBorder
+import com.spotin.app.ui.theme.SpotinGlassCardFill
 import com.spotin.app.ui.theme.SpotinSuccess
 import com.spotin.app.ui.theme.SpotinTextMuted
 import com.spotin.app.ui.theme.SpotinTextPrimary
@@ -133,10 +133,10 @@ fun ProfileScreen(
         state.localSportsEvents.filter { state.rsvpEventIds.contains(it.id) }
     }
 
+    val tabAccent = LocalSpotinTabAccent.current
+
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ObsidianBg),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -154,8 +154,8 @@ fun ProfileScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(22.dp))
-                    .border(1.dp, SpotinBorder, RoundedCornerShape(22.dp)),
-                color = ObsidianSurface,
+                    .border(1.dp, tabAccent.borderTint, RoundedCornerShape(22.dp)),
+                color = SpotinGlassCardFill,
             ) {
                 Column(
                     modifier = Modifier.padding(18.dp),
@@ -234,13 +234,13 @@ fun ProfileScreen(
                                 border = FilterChipDefaults.filterChipBorder(
                                     enabled = true,
                                     selected = authMode == "signin",
-                                    borderColor = Color(0x1FFFFFFF),
-                                    selectedBorderColor = Color(0x73A78BFA),
+                                    borderColor = Color(0x24FFFFFF),
+                                    selectedBorderColor = tabAccent.activeBorder,
                                 ),
                                 colors = FilterChipDefaults.filterChipColors(
                                     containerColor = Color(0x0FFFFFFF),
                                     labelColor = SpotinTextMuted,
-                                    selectedContainerColor = Color(0x478B5CF6),
+                                    selectedContainerColor = tabAccent.activePillBg,
                                     selectedLabelColor = Color.White,
                                 ),
                             )
@@ -255,13 +255,13 @@ fun ProfileScreen(
                                 border = FilterChipDefaults.filterChipBorder(
                                     enabled = true,
                                     selected = authMode == "signup",
-                                    borderColor = Color(0x1FFFFFFF),
-                                    selectedBorderColor = Color(0x73A78BFA),
+                                    borderColor = Color(0x24FFFFFF),
+                                    selectedBorderColor = tabAccent.activeBorder,
                                 ),
                                 colors = FilterChipDefaults.filterChipColors(
                                     containerColor = Color(0x0FFFFFFF),
                                     labelColor = SpotinTextMuted,
-                                    selectedContainerColor = Color(0x478B5CF6),
+                                    selectedContainerColor = tabAccent.activePillBg,
                                     selectedLabelColor = Color.White,
                                 ),
                             )
@@ -424,13 +424,13 @@ fun ProfileScreen(
                     border = FilterChipDefaults.filterChipBorder(
                         enabled = true,
                         selected = myEventsTab == "hosted",
-                        borderColor = Color(0x1FFFFFFF),
-                        selectedBorderColor = Color(0x73A78BFA),
+                        borderColor = Color(0x24FFFFFF),
+                        selectedBorderColor = tabAccent.activeBorder,
                     ),
                     colors = FilterChipDefaults.filterChipColors(
                         containerColor = Color(0x0FFFFFFF),
                         labelColor = SpotinTextMuted,
-                        selectedContainerColor = Color(0x478B5CF6),
+                        selectedContainerColor = tabAccent.activePillBg,
                         selectedLabelColor = Color.White,
                     ),
                 )
@@ -442,13 +442,13 @@ fun ProfileScreen(
                     border = FilterChipDefaults.filterChipBorder(
                         enabled = true,
                         selected = myEventsTab == "rsvped",
-                        borderColor = Color(0x1FFFFFFF),
-                        selectedBorderColor = Color(0x73A78BFA),
+                        borderColor = Color(0x24FFFFFF),
+                        selectedBorderColor = tabAccent.activeBorder,
                     ),
                     colors = FilterChipDefaults.filterChipColors(
                         containerColor = Color(0x0FFFFFFF),
                         labelColor = SpotinTextMuted,
-                        selectedContainerColor = Color(0x478B5CF6),
+                        selectedContainerColor = tabAccent.activePillBg,
                         selectedLabelColor = Color.White,
                     ),
                 )
@@ -477,7 +477,7 @@ fun ProfileScreen(
                             )
                             pendingRequests.forEach { (ev, mem) ->
                                 Surface(
-                                    color = ObsidianSurface,
+                                    color = SpotinGlassCardFill,
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
@@ -511,8 +511,8 @@ fun ProfileScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
-                            .border(1.dp, SpotinBorder, RoundedCornerShape(18.dp)),
-                        color = ObsidianSurface,
+                            .border(1.dp, tabAccent.borderTint, RoundedCornerShape(18.dp)),
+                        color = SpotinGlassCardFill,
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -545,8 +545,8 @@ fun ProfileScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
-                            .border(1.dp, SpotinBorder, RoundedCornerShape(18.dp)),
-                        color = ObsidianSurface,
+                            .border(1.dp, tabAccent.borderTint, RoundedCornerShape(18.dp)),
+                        color = SpotinGlassCardFill,
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
@@ -621,13 +621,13 @@ fun ProfileScreen(
                                         border = FilterChipDefaults.filterChipBorder(
                                             enabled = true,
                                             selected = editJoinMode == "direct",
-                                            borderColor = Color(0x1FFFFFFF),
-                                            selectedBorderColor = Color(0x73A78BFA),
+                                            borderColor = Color(0x24FFFFFF),
+                                            selectedBorderColor = tabAccent.activeBorder,
                                         ),
                                         colors = FilterChipDefaults.filterChipColors(
                                             containerColor = Color(0x0FFFFFFF),
                                             labelColor = SpotinTextMuted,
-                                            selectedContainerColor = Color(0x478B5CF6),
+                                            selectedContainerColor = tabAccent.activePillBg,
                                             selectedLabelColor = Color.White,
                                         ),
                                     )
@@ -639,13 +639,13 @@ fun ProfileScreen(
                                         border = FilterChipDefaults.filterChipBorder(
                                             enabled = true,
                                             selected = editJoinMode == "approval",
-                                            borderColor = Color(0x1FFFFFFF),
-                                            selectedBorderColor = Color(0x73A78BFA),
+                                            borderColor = Color(0x24FFFFFF),
+                                            selectedBorderColor = tabAccent.activeBorder,
                                         ),
                                         colors = FilterChipDefaults.filterChipColors(
                                             containerColor = Color(0x0FFFFFFF),
                                             labelColor = SpotinTextMuted,
-                                            selectedContainerColor = Color(0x478B5CF6),
+                                            selectedContainerColor = tabAccent.activePillBg,
                                             selectedLabelColor = Color.White,
                                         ),
                                     )
@@ -776,8 +776,8 @@ fun ProfileScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
-                            .border(1.dp, SpotinBorder, RoundedCornerShape(18.dp)),
-                        color = ObsidianSurface,
+                            .border(1.dp, tabAccent.borderTint, RoundedCornerShape(18.dp)),
+                        color = SpotinGlassCardFill,
                     ) {
                         Text(
                             text = "No RSVP'd events yet. Tap Going or Interested on any event or local sports match to save it here.",
@@ -808,7 +808,7 @@ fun ProfileScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
-                            .border(1.dp, SpotinBorder, RoundedCornerShape(16.dp))
+                            .border(1.dp, tabAccent.borderTint, RoundedCornerShape(16.dp))
                             .clickable {
                                 onOpenDetail(
                                     DetailContent.SportDetail(
@@ -823,7 +823,7 @@ fun ProfileScreen(
                                     )
                                 )
                             },
-                        color = ObsidianSurface,
+                        color = SpotinGlassCardFill,
                     ) {
                         Row(
                             modifier = Modifier.padding(14.dp),
@@ -866,8 +866,8 @@ fun ProfileScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
-                        .border(1.dp, SpotinBorder, RoundedCornerShape(18.dp)),
-                    color = ObsidianSurface,
+                        .border(1.dp, tabAccent.borderTint, RoundedCornerShape(18.dp)),
+                    color = SpotinGlassCardFill,
                 ) {
                     Text(
                         text = "No saved titles yet. Tap any movie, series, or anime and press Save to build your watchlist.",
@@ -883,9 +883,9 @@ fun ProfileScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .border(1.dp, SpotinBorder, RoundedCornerShape(16.dp))
+                        .border(1.dp, tabAccent.borderTint, RoundedCornerShape(16.dp))
                         .clickable { onOpenDetail(DetailContent.TitleDetail(item)) },
-                    color = ObsidianSurface,
+                    color = SpotinGlassCardFill,
                 ) {
                     Row(
                         modifier = Modifier.padding(14.dp),
@@ -916,8 +916,8 @@ fun ProfileScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(20.dp))
-                    .border(1.dp, SpotinBorder, RoundedCornerShape(20.dp)),
-                color = ObsidianSurface,
+                    .border(1.dp, tabAccent.borderTint, RoundedCornerShape(20.dp)),
+                color = SpotinGlassCardFill,
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -990,9 +990,9 @@ private fun RsvpEventCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .border(1.dp, SpotinBorder, RoundedCornerShape(16.dp))
+            .border(1.dp, LocalSpotinTabAccent.current.borderTint, RoundedCornerShape(16.dp))
             .clickable { onOpen() },
-        color = ObsidianSurface,
+        color = SpotinGlassCardFill,
     ) {
         Row(
             modifier = Modifier.padding(14.dp),

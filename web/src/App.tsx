@@ -929,8 +929,27 @@ export function App() {
     showToast(`Event status updated to ${status.replace(/_/g, " ")}.`);
   };
 
+  const tabAccentKey =
+    activeRoute === "home"
+      ? "home"
+      : activeRoute === "entertainment"
+        ? "watch"
+        : activeRoute === "sports"
+          ? "sports"
+          : activeRoute === "explore"
+            ? "nearby"
+            : "profile";
+
   return (
-    <div className="min-h-[100dvh] flex flex-col bg-[var(--bg)] text-[var(--text)] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
+    <div
+      data-spotin-tab={tabAccentKey}
+      className="relative min-h-[100dvh] flex flex-col bg-[var(--bg)] text-[var(--text)] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0"
+    >
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 hidden overflow-hidden dark:block">
+        <div className="spotin-tab-orb-a absolute -top-32 -left-24 h-[460px] w-[460px] rounded-full transition-opacity duration-500 sm:h-[620px] sm:w-[620px]" />
+        <div className="spotin-tab-orb-b absolute top-[26%] -right-28 h-[420px] w-[420px] rounded-full transition-opacity duration-500 sm:h-[560px] sm:w-[560px]" />
+      </div>
+      <div className="relative z-10 flex min-h-[100dvh] flex-col">
       <SplashIntro />
       <TopNav
         activeRoute={activeRoute}
@@ -1461,6 +1480,7 @@ export function App() {
           </div>
         </div>
       </footer>
+      </div>
     </div>
   );
 }

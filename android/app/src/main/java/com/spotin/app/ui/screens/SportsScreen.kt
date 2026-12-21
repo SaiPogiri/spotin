@@ -54,11 +54,8 @@ import com.spotin.app.model.DetailContent
 import com.spotin.app.model.SpotinUiState
 import com.spotin.app.ui.components.LivePulseDot
 import com.spotin.app.ui.components.VerificationBadgeChip
-import com.spotin.app.ui.theme.ElectricCyan
-import com.spotin.app.ui.theme.ObsidianBg
-import com.spotin.app.ui.theme.ObsidianSurface
-import com.spotin.app.ui.theme.ObsidianSurfaceElevated
-import com.spotin.app.ui.theme.SpotinBorder
+import com.spotin.app.ui.theme.LocalSpotinTabAccent
+import com.spotin.app.ui.theme.SpotinGlassCardFill
 import com.spotin.app.ui.theme.SpotinSuccess
 import com.spotin.app.ui.theme.SpotinTextMuted
 import com.spotin.app.ui.theme.SpotinTextPrimary
@@ -88,19 +85,19 @@ fun SportsScreen(
         }
     }
 
+    val tabAccent = LocalSpotinTabAccent.current
+
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ObsidianBg),
+        modifier = Modifier.fillMaxSize(),
     ) {
-        // Sleek frosted pill segmented switcher (replaces flat Material 3 TabRow)
+        // Sleek frosted pill segmented switcher tinted to Coral Rose + Warm Amber
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             shape = RoundedCornerShape(50),
-            color = Color(0x0FFFFFFF),
-            border = BorderStroke(1.dp, Color(0x1FFFFFFF)),
+            color = SpotinGlassCardFill,
+            border = BorderStroke(1.dp, tabAccent.borderTint),
         ) {
             Row(
                 modifier = Modifier
@@ -117,10 +114,10 @@ fun SportsScreen(
                         onClick = { selectedTab = idx },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(50),
-                        color = if (active) Color(0x478B5CF6) else Color.Transparent,
+                        color = if (active) tabAccent.activePillBg else Color.Transparent,
                         border = BorderStroke(
                             1.dp,
-                            if (active) Color(0x73A78BFA) else Color.Transparent,
+                            if (active) tabAccent.activeBorder else Color.Transparent,
                         ),
                     ) {
                         Text(
@@ -152,8 +149,8 @@ fun SportsScreen(
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .border(1.dp, SpotinBorder, RoundedCornerShape(18.dp)),
-                            color = ObsidianSurface,
+                                .border(1.dp, tabAccent.borderTint, RoundedCornerShape(18.dp)),
+                            color = SpotinGlassCardFill,
                             shape = RoundedCornerShape(18.dp),
                         ) {
                             Column(
@@ -173,7 +170,7 @@ fun SportsScreen(
                                 Button(
                                     onClick = { selectedTab = 1 },
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = ElectricCyan,
+                                        containerColor = tabAccent.primary,
                                         contentColor = Color.White,
                                     ),
                                     shape = RoundedCornerShape(12.dp),
@@ -189,9 +186,9 @@ fun SportsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(18.dp))
-                                .border(1.dp, SpotinBorder, RoundedCornerShape(18.dp))
+                                .border(1.dp, tabAccent.borderTint, RoundedCornerShape(18.dp))
                                 .clickable { onOpenDetail(highlight.detail) },
-                            color = ObsidianSurface,
+                            color = SpotinGlassCardFill,
                             shape = RoundedCornerShape(18.dp),
                         ) {
                             Column(
@@ -211,7 +208,7 @@ fun SportsScreen(
                                         Text(
                                             text = highlight.badge,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = ElectricCyan,
+                                            color = tabAccent.primary,
                                             fontWeight = FontWeight.Bold,
                                         )
                                     }
@@ -267,11 +264,11 @@ fun SportsScreen(
                                 border = FilterChipDefaults.filterChipBorder(
                                     enabled = true,
                                     selected = selected,
-                                    borderColor = Color(0x1FFFFFFF),
-                                    selectedBorderColor = Color(0x73A78BFA),
+                                    borderColor = Color(0x24FFFFFF),
+                                    selectedBorderColor = tabAccent.activeBorder,
                                 ),
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = Color(0x478B5CF6),
+                                    selectedContainerColor = tabAccent.activePillBg,
                                     selectedLabelColor = Color.White,
                                     containerColor = Color(0x0FFFFFFF),
                                     labelColor = SpotinTextMuted,
@@ -288,8 +285,8 @@ fun SportsScreen(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, SpotinBorder, RoundedCornerShape(20.dp)),
-                        color = ObsidianSurface,
+                            .border(1.dp, tabAccent.borderTint, RoundedCornerShape(20.dp)),
+                        color = SpotinGlassCardFill,
                         shape = RoundedCornerShape(20.dp),
                     ) {
                         Column(
@@ -308,7 +305,7 @@ fun SportsScreen(
                                     Text(
                                         text = "${event.sportType} · ${event.city}",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = ElectricCyan,
+                                        color = tabAccent.primary,
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                     if (event.isVerifiedHost) {
@@ -336,7 +333,7 @@ fun SportsScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.LocationOn,
                                     contentDescription = null,
-                                    tint = ElectricCyan,
+                                    tint = tabAccent.primary,
                                     modifier = Modifier.size(15.dp),
                                 )
                                 Text(
@@ -358,7 +355,7 @@ fun SportsScreen(
                                 Text(
                                     text = "${Formatting.formatLocalCurrency(event.entryFee, event.city)} · $goingTotal going",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = ElectricCyan,
+                                    color = tabAccent.primary,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                             }
@@ -396,7 +393,7 @@ fun SportsScreen(
                                     },
                                     modifier = Modifier.weight(1f),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = ElectricCyan,
+                                        containerColor = tabAccent.primary,
                                         contentColor = Color.White,
                                     ),
                                     shape = RoundedCornerShape(12.dp),
