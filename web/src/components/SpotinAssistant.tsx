@@ -201,7 +201,7 @@ export function SpotinAssistant({
           onClick={() => setOpen(true)}
           aria-label="Open SpotinBot"
           title="SpotinBot"
-          className="spotin-bot-fab group fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-40 inline-flex h-[46px] w-[46px] items-center justify-center rounded-full border border-[rgba(196,181,253,0.45)] bg-[#140E24] shadow-[0_10px_28px_-8px_rgba(139,92,246,0.65)] transition-transform duration-200 active:scale-90 sm:right-6 md:bottom-6"
+          className="spotin-bot-fab spotin-glass group fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-40 inline-flex h-[46px] w-[46px] items-center justify-center rounded-full border border-[var(--border-hover)] shadow-[0_8px_24px_-8px_rgba(139,92,246,0.52)] transition-transform duration-200 active:scale-90 sm:right-6 md:bottom-6"
         >
           <span
             aria-hidden="true"
@@ -210,7 +210,7 @@ export function SpotinAssistant({
           />
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute right-[54px] hidden whitespace-nowrap rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text)] opacity-0 shadow-lg transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100 sm:inline-block sm:translate-x-1"
+            className="spotin-glass pointer-events-none absolute right-[54px] hidden whitespace-nowrap rounded-full border border-[var(--border)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text)] opacity-0 shadow-lg transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100 sm:inline-block sm:translate-x-1"
           >
             SpotinBot
           </span>
@@ -224,12 +224,12 @@ export function SpotinAssistant({
           role="dialog"
           aria-modal="true"
           aria-label="SpotinBot assistant"
-          className="spotin-bot-drawer fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-[55] flex h-[min(540px,calc(100vh-7.5rem))] w-[min(380px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl sm:right-6 md:bottom-6"
+          className="spotin-bot-drawer spotin-glass-solid fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-[55] flex h-[min(540px,calc(100vh-7.5rem))] w-[min(380px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-3xl border border-[var(--border)] shadow-2xl sm:right-6 md:bottom-6"
         >
           {/* Header */}
-          <div className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--surface-elevated)] px-4 py-2.5">
+          <div className="spotin-glass flex items-center justify-between border-b border-[var(--border)] px-4 py-2.5">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[rgba(196,181,253,0.3)] bg-[#140E24] shadow-sm">
+              <span className="spotin-glass flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-hover)] shadow-sm">
                 <SpotinBotIcon className="h-7 w-7" thinking={isThinking} />
               </span>
               <div>

@@ -95,8 +95,8 @@ fun SpotinBotFab(
             modifier = Modifier
                 .size(46.dp)
                 .clip(CircleShape)
-                .background(Color(0xFF140E24))
-                .border(1.5.dp, Color(0x88C4B5FD), CircleShape)
+                .background(Color(0x9E12101A))
+                .border(1.dp, Color(0x38FFFFFF), CircleShape)
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {

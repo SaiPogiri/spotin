@@ -586,7 +586,7 @@ export function DetailModal({
           if (event.target === event.currentTarget) onClose();
         }}
       >
-        <div className="relative max-h-[92dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-t-3xl border border-[var(--border)] bg-[var(--surface)] pb-[env(safe-area-inset-bottom)] shadow-2xl sm:max-h-[90vh] sm:rounded-3xl sm:pb-0">
+        <div className="spotin-glass-solid relative max-h-[92dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-t-3xl border border-[var(--border)] pb-[env(safe-area-inset-bottom)] shadow-2xl sm:max-h-[90vh] sm:rounded-3xl sm:pb-0">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute left-1/2 top-2.5 z-30 h-1 w-10 -translate-x-1/2 rounded-full bg-white/40 sm:hidden"
@@ -612,7 +612,7 @@ export function DetailModal({
           </div>
 
           {/* Visual Header */}
-          <div className="relative h-52 w-full overflow-hidden bg-gradient-to-br from-[#1c1433] via-[#140e24] to-[#0b0714] sm:h-60">
+          <div className="relative h-52 w-full overflow-hidden bg-gradient-to-br from-[#15131e] via-[#0e0d14] to-[#000000] sm:h-60">
             {showImage && rawImageUrl ? (
               <img
                 src={rawImageUrl}

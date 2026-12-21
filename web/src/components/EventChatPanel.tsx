@@ -135,7 +135,7 @@ export function EventChatPanel({
 
   if (!currentUser) {
     return (
-      <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-6 text-center">
+      <div className="spotin-glass-solid rounded-2xl border border-[var(--border)] p-6 text-center">
         <span className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--accent)]/15 text-[var(--accent-soft)]">
           <Lock className="h-5 w-5" aria-hidden={true} />
         </span>
@@ -162,7 +162,7 @@ export function EventChatPanel({
     const isPending = memberStatus === "pending";
     const isDeclined = memberStatus === "declined";
     return (
-      <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-6 text-center">
+      <div className="spotin-glass-solid rounded-2xl border border-[var(--border)] p-6 text-center">
         <span className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--accent)]/15 text-[var(--accent-soft)]">
           {isPending ? (
             <Clock className="h-5 w-5" aria-hidden={true} />
@@ -212,7 +212,7 @@ export function EventChatPanel({
   const remainingChars = MAX_MESSAGE_CHARS - draft.length;
 
   return (
-    <div className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-4">
+    <div className="spotin-glass-solid space-y-3 rounded-2xl border border-[var(--border)] p-4">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
         <div className="flex items-center gap-2">
           <MessageCircle className="h-4 w-4 text-[var(--accent-soft)]" aria-hidden={true} />

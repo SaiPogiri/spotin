@@ -85,6 +85,8 @@ import com.spotin.app.ui.theme.ElectricCyan
 import com.spotin.app.ui.theme.ObsidianBg
 import com.spotin.app.ui.theme.ObsidianSurface
 import com.spotin.app.ui.theme.SpotinBorder
+import com.spotin.app.ui.theme.SpotinGlassBorder
+import com.spotin.app.ui.theme.SpotinGlassSurface
 import com.spotin.app.ui.theme.SpotinTextMuted
 import com.spotin.app.ui.theme.SpotinTextPrimary
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -869,7 +871,7 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
                 androidx.compose.foundation.layout.Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(ObsidianSurface)
+                        .background(SpotinGlassSurface)
                         .statusBarsPadding(),
                 ) {
                     Row(
@@ -924,7 +926,7 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
                             TwoLineMenuButton(onClick = { showMenuSheet = true })
                         }
                     }
-                    HorizontalDivider(color = SpotinBorder)
+                    HorizontalDivider(color = SpotinGlassBorder, thickness = 1.dp)
                 }
             }
         },
@@ -934,22 +936,29 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
             )
         },
         bottomBar = {
-            NavigationBar(containerColor = ObsidianSurface) {
-                SpotinTab.entries.forEach { tab ->
-                    val selected = currentDestination?.hierarchy?.any { it.route == tab.route } == true
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = { navigateToTab(tab.route) },
-                        icon = { Icon(tab.icon, contentDescription = tab.label) },
-                        label = { Text(tab.label) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Color.White,
-                            selectedTextColor = Color(0xFFA78BFA),
-                            indicatorColor = ElectricCyan,
-                            unselectedIconColor = SpotinTextMuted,
-                            unselectedTextColor = SpotinTextMuted,
-                        ),
-                    )
+            androidx.compose.foundation.layout.Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SpotinGlassSurface),
+            ) {
+                HorizontalDivider(color = SpotinGlassBorder, thickness = 1.dp)
+                NavigationBar(containerColor = Color.Transparent) {
+                    SpotinTab.entries.forEach { tab ->
+                        val selected = currentDestination?.hierarchy?.any { it.route == tab.route } == true
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = { navigateToTab(tab.route) },
+                            icon = { Icon(tab.icon, contentDescription = tab.label) },
+                            label = { Text(tab.label) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = Color.White,
+                                selectedTextColor = Color(0xFFC4B5FD),
+                                indicatorColor = ElectricCyan.copy(alpha = 0.36f),
+                                unselectedIconColor = SpotinTextMuted,
+                                unselectedTextColor = SpotinTextMuted,
+                            ),
+                        )
+                    }
                 }
             }
         },

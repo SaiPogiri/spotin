@@ -239,16 +239,23 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = Color(0x0FFFFFFF),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x1FFFFFFF)),
                         ) {
-                            LivePulseDot()
-                            Text(
-                                text = "Live & Happening Now",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = SpotinTextPrimary,
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            ) {
+                                LivePulseDot()
+                                Text(
+                                    text = "Live & Happening Now",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = SpotinTextPrimary,
+                                )
+                            }
                         }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -577,10 +584,16 @@ fun HomeScreen(
                             selected = active,
                             onClick = { selectedMood = mood },
                             label = { Text(mood) },
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = active,
+                                borderColor = Color(0x24FFFFFF),
+                                selectedBorderColor = Color(0x61FFFFFF),
+                            ),
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = ElectricCyan,
-                                selectedLabelColor = ObsidianBg,
-                                containerColor = ObsidianSurface,
+                                selectedContainerColor = ElectricCyan.copy(alpha = 0.36f),
+                                selectedLabelColor = Color.White,
+                                containerColor = Color(0x0FFFFFFF),
                                 labelColor = SpotinTextMuted,
                             ),
                         )

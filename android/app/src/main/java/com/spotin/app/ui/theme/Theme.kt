@@ -14,10 +14,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// Core Dark Violet palette
-val ObsidianBg = Color(0xFF0B0714)
-val ObsidianSurface = Color(0xFF140E24)
-val ObsidianSurfaceElevated = Color(0xFF1C1433)
+// Core Pitch Black + Smoked Glass palette
+val ObsidianBg = Color(0xFF000000)
+val ObsidianSurface = Color(0xFF0E0D14)
+val ObsidianSurfaceElevated = Color(0xFF15131E)
+
+// Liquid Glass surface & hairline border tokens
+val SpotinGlassSurface = Color(0x9E12101A) // rgba(18, 16, 26, 0.62)
+val SpotinGlassSolid = Color(0xE60E0C14)   // rgba(14, 12, 20, 0.90)
+val SpotinGlassBorder = Color(0x1FFFFFFF)  // rgba(255, 255, 255, 0.12)
+val SpotinCardGlass = Color(0x0AFFFFFF)    // rgba(255, 255, 255, 0.04)
+val SpotinCardBorder = Color(0x17FFFFFF)   // rgba(255, 255, 255, 0.09)
+val SpotinButtonRim = Color(0x38FFFFFF)    // rgba(255, 255, 255, 0.22)
 
 // Primary & secondary violet accents (ElectricCyan aliased to violet for zero breakages)
 val SpotinViolet = Color(0xFF8B5CF6)
@@ -34,25 +42,25 @@ val AccentSeriesIndigo = Color(0xFFA78BFA)
 val AccentEventsEmerald = Color(0xFF34D399)
 val AccentCommunityViolet = Color(0xFFC4B5FD)
 
-// High-contrast text & borders
-val SpotinTextPrimary = Color(0xFFF5F3FF)
-val SpotinTextMuted = Color(0xFFB8B0D4)
-val SpotinBorder = Color(0x2EA78BFA) // rgba(167, 139, 250, 0.18)
-val SpotinBorderHover = Color(0x73A78BFA) // rgba(167, 139, 250, 0.45)
+// High-contrast text & crisp hairline borders
+val SpotinTextPrimary = Color(0xFFF8F7FF)
+val SpotinTextMuted = Color(0xFFB4B0C8)
+val SpotinBorder = Color(0x1AFFFFFF)      // rgba(255, 255, 255, 0.10)
+val SpotinBorderHover = Color(0x38FFFFFF) // rgba(255, 255, 255, 0.22)
 
-// Crisp button & chip surface tokens
-val SpotinSecondaryButtonBg = Color(0x1F8B5CF6) // rgba(139, 92, 246, 0.12)
-val SpotinSecondaryButtonBorder = Color(0x59A78BFA) // rgba(167, 139, 250, 0.35)
-val SpotinSecondaryButtonText = Color(0xFFEDE9FE)
-val SpotinChipInactiveBg = Color(0xFF1A1230)
-val SpotinChipInactiveText = Color(0xFFD6CEFA)
+// Frosted pill button & chip surface tokens
+val SpotinSecondaryButtonBg = Color(0x0FFFFFFF)     // rgba(255, 255, 255, 0.06)
+val SpotinSecondaryButtonBorder = Color(0x24FFFFFF) // rgba(255, 255, 255, 0.14)
+val SpotinSecondaryButtonText = Color(0xFFF8F7FF)
+val SpotinChipInactiveBg = Color(0x0FFFFFFF)        // rgba(255, 255, 255, 0.06)
+val SpotinChipInactiveText = Color(0xFFD6D2EB)
 
 val SpotinSuccess = Color(0xFF34D399)
 val SpotinWarning = Color(0xFFFBBF24)
 val SpotinDanger = Color(0xFFFB7185)
 
 val SpotinAccentBrush = Brush.linearGradient(
-    colors = listOf(SpotinViolet, SpotinVioletHover, AccentViolet)
+    colors = listOf(Color(0xD18B5CF6), Color(0xE06D28D9))
 )
 
 private val SpotinDarkColorScheme = darkColorScheme(
@@ -72,7 +80,7 @@ private val SpotinDarkColorScheme = darkColorScheme(
     surfaceVariant = ObsidianSurfaceElevated,
     onSurfaceVariant = SpotinTextMuted,
     outline = SpotinBorder,
-    outlineVariant = Color(0x3DA78BFA),
+    outlineVariant = SpotinGlassBorder,
     error = SpotinDanger,
     onError = ObsidianBg,
 )

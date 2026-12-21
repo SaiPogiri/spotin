@@ -94,8 +94,12 @@ import com.spotin.app.ui.theme.ObsidianSurface
 import com.spotin.app.ui.theme.ObsidianSurfaceElevated
 import com.spotin.app.ui.theme.SpotinAccentBrush
 import com.spotin.app.ui.theme.SpotinBorder
+import com.spotin.app.ui.theme.SpotinCardBorder
+import com.spotin.app.ui.theme.SpotinCardGlass
 import com.spotin.app.ui.theme.SpotinChipInactiveBg
 import com.spotin.app.ui.theme.SpotinChipInactiveText
+import com.spotin.app.ui.theme.SpotinGlassSolid
+import com.spotin.app.ui.theme.SpotinGlassSurface
 import com.spotin.app.ui.theme.SpotinSecondaryButtonBg
 import com.spotin.app.ui.theme.SpotinSecondaryButtonBorder
 import com.spotin.app.ui.theme.SpotinSecondaryButtonText
@@ -113,10 +117,10 @@ fun SpotinLogoMark(size: Dp = 32.dp) {
             .clip(shape)
             .background(
                 Brush.linearGradient(
-                    colors = listOf(Color(0xFF1C1433), Color(0xFF140E24), Color(0xFF0B0714))
+                    colors = listOf(Color(0xFF15131E), Color(0xFF0E0D14), Color(0xFF000000))
                 )
             )
-            .border(1.dp, Color(0x66A78BFA), shape),
+            .border(1.dp, Color(0x38FFFFFF), shape),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.size(size * 0.72f)) {
@@ -163,9 +167,9 @@ fun PosterCard(
     Surface(
         modifier = modifier
             .clip(RoundedCornerShape(18.dp))
-            .border(1.dp, SpotinBorder, RoundedCornerShape(18.dp))
+            .border(1.dp, SpotinCardBorder, RoundedCornerShape(18.dp))
             .clickable(onClick = onClick),
-        color = ObsidianSurface,
+        color = SpotinCardGlass,
         shape = RoundedCornerShape(18.dp),
     ) {
         Column {
@@ -175,7 +179,7 @@ fun PosterCard(
                     .height(185.dp)
                     .background(
                         Brush.linearGradient(
-                            colors = listOf(Color(0xFF1C1433), Color(0xFF2E1E59), Color(0xFF140E24))
+                            colors = listOf(Color(0xFF15131E), Color(0xFF211A3A), Color(0xFF0E0D14))
                         )
                     )
             ) {
@@ -233,7 +237,8 @@ fun PosterCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Surface(
-                        color = ObsidianBg.copy(alpha = 0.82f),
+                        color = SpotinGlassSurface,
+                        border = BorderStroke(1.dp, SpotinCardBorder),
                         shape = RoundedCornerShape(50),
                     ) {
                         Text(
@@ -246,7 +251,8 @@ fun PosterCard(
                     }
                     item.rating?.let { score ->
                         Surface(
-                            color = ObsidianBg.copy(alpha = 0.82f),
+                            color = SpotinGlassSurface,
+                            border = BorderStroke(1.dp, SpotinCardBorder),
                             shape = RoundedCornerShape(50),
                         ) {
                             Row(
@@ -403,7 +409,7 @@ fun SpotinDetailBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ObsidianSurface,
+        containerColor = SpotinGlassSolid,
         contentColor = SpotinTextPrimary,
         dragHandle = {
             Box(
