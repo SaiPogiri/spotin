@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -68,11 +69,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -89,13 +87,10 @@ import com.spotin.app.ui.theme.AccentSeriesIndigo
 import com.spotin.app.ui.theme.AccentViolet
 import com.spotin.app.ui.theme.ElectricCyan
 import com.spotin.app.ui.theme.ElectricIndigo
-import com.spotin.app.ui.theme.ObsidianBg
 import com.spotin.app.ui.theme.ObsidianSurface
 import com.spotin.app.ui.theme.ObsidianSurfaceElevated
-import com.spotin.app.ui.theme.SpotinAccentBrush
 import com.spotin.app.ui.theme.SpotinBorder
 import com.spotin.app.ui.theme.SpotinCardBorder
-import com.spotin.app.ui.theme.SpotinCardGlass
 import com.spotin.app.ui.theme.SpotinChipInactiveBg
 import com.spotin.app.ui.theme.SpotinChipInactiveText
 import com.spotin.app.ui.theme.LocalSpotinTabAccent
@@ -782,6 +777,17 @@ fun SpotinDetailBottomSheet(
                             style = MaterialTheme.typography.titleMedium,
                             color = SpotinTextPrimary,
                         )
+                    } else if (item.minBill != null) {
+                        Text(
+                            text = if (item.minBill <= 0.0) {
+                                "Entry fee: Free"
+                            } else {
+                                "Entry fee: ${Formatting.formatLocalCurrency(item.minBill, item.city)}"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = ElectricCyan,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                     }
                     if (item.details.isNotBlank()) {
                         Text(item.details, style = MaterialTheme.typography.bodyMedium, color = SpotinTextPrimary.copy(alpha = 0.88f))
@@ -1127,6 +1133,26 @@ fun SpotinDetailBottomSheet(
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = AccentViolet, modifier = Modifier.size(15.dp))
                             }
+                        }
+                    }
+                    if (!item.isOffer) {
+                        OutlinedButton(
+                            onClick = {
+                                Formatting.openGoogleCalendar(
+                                    context = context,
+                                    title = item.title,
+                                    startIso = null,
+                                    details = "${item.dateLabel} · ${item.details}".trim(),
+                                    location = "${item.venueOrBrand}, ${item.city}",
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.45f)),
+                        ) {
+                            Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = AccentViolet, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Add to Calendar", color = SpotinTextPrimary, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }

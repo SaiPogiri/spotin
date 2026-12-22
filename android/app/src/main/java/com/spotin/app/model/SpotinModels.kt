@@ -96,6 +96,40 @@ data class LocalSportsEvent(
     val sourceUrl: String? = null,
 )
 
+fun LocalSportsEvent.toNearbyItem(): NearbyItem = NearbyItem(
+    id = id,
+    title = title,
+    subtitle = "$sportType · $venue",
+    category = "Sports Events",
+    city = city,
+    venueOrBrand = venue,
+    dateLabel = dateLabel,
+    minBill = entryFee,
+    distanceKm = distanceKm,
+    verificationStatus = verificationStatus,
+    sourceUrl = sourceUrl,
+    details = buildString {
+        append(sportType)
+        append(" event at ")
+        append(venue)
+        if (address.isNotBlank()) {
+            append(", ")
+            append(address)
+        }
+        if (organizerName.isNotBlank()) {
+            append(". Hosted by ")
+            append(organizerName)
+            append(".")
+        }
+    },
+    isOffer = false,
+    isVerifiedHost = isVerifiedHost,
+    baseGoingCount = baseGoingCount,
+    visibility = "public",
+    joinMode = "direct",
+    organizerName = organizerName,
+)
+
 data class CommunityReview(
     val id: String,
     val authorName: String,

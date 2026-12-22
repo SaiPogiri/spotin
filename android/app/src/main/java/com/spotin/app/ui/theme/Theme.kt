@@ -32,8 +32,8 @@ val SpotinGlassInnerHighlight = Color(0x29FFFFFF) // rgba(255, 255, 255, 0.16)
 val SpotinButtonRim = Color(0x42FFFFFF)        // rgba(255, 255, 255, 0.26)
 
 // Floating capsule dock & edge-to-edge glass top bar tokens
-val SpotinFloatingDockBg = Color(0x8F0C0A14)   // #0C0A14 @ 56%
-val SpotinFloatingDockBorder = Color(0x24FFFFFF) // white @ 14%
+val SpotinFloatingDockBg = Color(0xDB0A0812)   // #0A0812 @ 86%
+val SpotinFloatingDockBorder = Color(0x2EFFFFFF) // white @ 18%
 val SpotinDockActiveBg = Color(0x528B5CF6)     // #8B5CF6 @ 32%
 val SpotinDockActiveBorder = Color(0x8CA78BFA) // #A78BFA @ 55%
 val SpotinDockInactiveTint = Color(0xB8B8B3CC) // #B8B3CC @ 72%

@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Explore
@@ -110,7 +109,6 @@ import com.spotin.app.ui.theme.ObsidianBg
 import com.spotin.app.ui.theme.SpotinDockInactiveTint
 import com.spotin.app.ui.theme.SpotinFloatingDockBg
 import com.spotin.app.ui.theme.SpotinGlassInnerHighlight
-import com.spotin.app.ui.theme.SpotinTextMuted
 import com.spotin.app.ui.theme.SpotinTextPrimary
 import com.spotin.app.ui.theme.SpotinTopBarBg
 import com.spotin.app.ui.theme.tabAccentForRoute
@@ -1148,6 +1146,23 @@ fun SpotinApp(viewModel: SpotinViewModel = viewModel()) {
             }
         }
         }
+
+        // Subtle bottom gradient scrim so scrolling card text fades behind the floating dock
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(128.dp)
+                .align(Alignment.BottomCenter)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color(0x9905040A),
+                            Color(0xE605040A),
+                        )
+                    )
+                ),
+        )
 
         // Floating SpotinBot orb positioned cleanly above the floating capsule dock
         com.spotin.app.ui.components.SpotinBotFab(

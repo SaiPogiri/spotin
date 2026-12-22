@@ -1,6 +1,11 @@
 package com.spotin.app.ui.screens
 
 import android.util.Log
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,6 +51,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,6 +71,7 @@ import coil.compose.AsyncImage
 import com.spotin.app.data.Formatting
 import com.spotin.app.model.DetailContent
 import com.spotin.app.model.SpotinUiState
+import com.spotin.app.model.toNearbyItem
 import com.spotin.app.ui.components.LivePulseDot
 import com.spotin.app.ui.components.PosterCard
 import com.spotin.app.ui.theme.AccentAnimeMagenta
@@ -91,6 +98,17 @@ private data class SpotlightSlide(
     val title: String,
     val subtitle: String,
     val imageUrl: String?,
+    val detail: DetailContent,
+)
+
+private data class VibeMatch(
+    val id: String,
+    val badge: String,
+    val accent: Color,
+    val title: String,
+    val subtitle: String,
+    val imageUrl: String?,
+    val rating: Double? = null,
     val detail: DetailContent,
 )
 
@@ -598,51 +616,290 @@ fun HomeScreen(
                         )
                     }
                 }
-                val moodCard = remember(selectedMood, state.entertainment, state.nearbyItems) {
+                var vibeMatchIndex by remember(selectedMood) { mutableIntStateOf(0) }
+                val vibeMatches = remember(
+                    selectedMood,
+                    state.entertainment,
+                    state.nearbyItems,
+                    state.localSportsEvents,
+                ) {
+                    val nearbyPool = (
+                        state.nearbyItems.filter { !it.isOffer } +
+                            state.localSportsEvents.map { it.toNearbyItem() }
+                        ).distinctBy { it.id }
+
                     when (selectedMood) {
-                        "Need a Laugh" -> state.entertainment.firstOrNull {
-                            it.genres.any { g -> g.contains("Comedy", ignoreCase = true) || g.contains("Slice", ignoreCase = true) }
-                        } ?: state.entertainment.firstOrNull()
-                        "Late Night Binge" -> state.entertainment.firstOrNull {
-                            it.type.equals("series", ignoreCase = true) || it.type.equals("anime", ignoreCase = true)
-                        } ?: state.entertainment.firstOrNull()
-                        else -> null
-                    }
-                }
-                if (moodCard != null) {
-                    Surface(
-                        modifier = Modifier
-                            .padding(horizontal = 16.dp)
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .border(1.dp, tabAccent.borderTint, RoundedCornerShape(16.dp))
-                            .clickable { onOpenDetail(DetailContent.TitleDetail(moodCard)) },
-                        color = SpotinGlassCardFill,
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text("Matched for $selectedMood", style = MaterialTheme.typography.labelSmall, color = tabAccent.secondary)
-                            Text(moodCard.title, style = MaterialTheme.typography.titleMedium, color = SpotinTextPrimary)
-                            Text(moodCard.synopsis, style = MaterialTheme.typography.bodySmall, color = SpotinTextMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        "Need a Laugh" -> {
+                            val comedyTitles = state.entertainment.filter { item ->
+                                item.genres.any { g ->
+                                    g.contains("Comedy", ignoreCase = true) ||
+                                        g.contains("Slice", ignoreCase = true) ||
+                                        g.contains("Family", ignoreCase = true) ||
+                                        g.contains("Adventure", ignoreCase = true)
+                                } || item.title.contains("comedy", ignoreCase = true) ||
+                                    item.synopsis.contains("comedy", ignoreCase = true) ||
+                                    item.synopsis.contains("laugh", ignoreCase = true) ||
+                                    item.synopsis.contains("hilarious", ignoreCase = true)
+                            }.sortedByDescending { it.rating ?: 0.0 }
+                            val comedyEvents = nearbyPool.filter {
+                                it.category.contains("Comedy", ignoreCase = true) ||
+                                    it.title.contains("comedy", ignoreCase = true) ||
+                                    it.title.contains("stand-up", ignoreCase = true)
+                            }
+                            val picks = buildList {
+                                comedyEvents.forEach { ev ->
+                                    add(
+                                        VibeMatch(
+                                            id = "vibe_ev_${ev.id}",
+                                            badge = "Comedy Event",
+                                            accent = AccentMoviesAmber,
+                                            title = ev.title,
+                                            subtitle = "${ev.venueOrBrand} · ${ev.city} · ${ev.dateLabel}",
+                                            imageUrl = null,
+                                            detail = DetailContent.NearbyDetail(ev),
+                                        )
+                                    )
+                                }
+                                (comedyTitles.ifEmpty { state.entertainment.sortedByDescending { it.rating ?: 0.0 } })
+                                    .take(8)
+                                    .forEach { item ->
+                                        add(
+                                            VibeMatch(
+                                                id = "vibe_ent_${item.id}",
+                                                badge = item.genres.firstOrNull() ?: item.type.replaceFirstChar { it.uppercase() },
+                                                accent = AccentMoviesAmber,
+                                                title = item.title,
+                                                subtitle = item.synopsis.ifBlank { "${item.type.replaceFirstChar { it.uppercase() }} · ${Formatting.friendlySourceName(item.source)}" },
+                                                imageUrl = item.posterUrl,
+                                                rating = item.rating,
+                                                detail = DetailContent.TitleDetail(item),
+                                            )
+                                        )
+                                    }
+                            }
+                            picks
+                        }
+                        "Late Night Binge" -> {
+                            val binge = state.entertainment.filter {
+                                it.type.equals("series", ignoreCase = true) ||
+                                    it.type.equals("anime", ignoreCase = true)
+                            }.sortedByDescending { it.rating ?: 0.0 }
+                            (binge.ifEmpty { state.entertainment })
+                                .take(8)
+                                .map { item ->
+                                    val isAnime = item.type.equals("anime", ignoreCase = true)
+                                    VibeMatch(
+                                        id = "vibe_binge_${item.id}",
+                                        badge = if (isAnime) "Anime Binge" else "Series Binge",
+                                        accent = if (isAnime) AccentAnimeMagenta else AccentSeriesIndigo,
+                                        title = item.title,
+                                        subtitle = item.synopsis.ifBlank { Formatting.friendlySourceName(item.source) },
+                                        imageUrl = item.posterUrl,
+                                        rating = item.rating,
+                                        detail = DetailContent.TitleDetail(item),
+                                    )
+                                }
+                        }
+                        "Free Tonight" -> {
+                            val freeEvents = nearbyPool.filter { (it.minBill ?: 1.0) <= 0.0 }
+                                .sortedBy { it.distanceKm }
+                            val pool = freeEvents.ifEmpty {
+                                nearbyPool.sortedWith(compareBy({ it.minBill ?: Double.MAX_VALUE }, { it.distanceKm }))
+                            }
+                            pool.take(8).map { ev ->
+                                val feeLabel = if ((ev.minBill ?: 0.0) <= 0.0) {
+                                    "Free Entry"
+                                } else {
+                                    Formatting.formatLocalCurrency(ev.minBill, ev.city)
+                                }
+                                VibeMatch(
+                                    id = "vibe_free_${ev.id}",
+                                    badge = feeLabel,
+                                    accent = AccentEventsEmerald,
+                                    title = ev.title,
+                                    subtitle = "${ev.venueOrBrand} · ${ev.city} · ${ev.dateLabel}",
+                                    imageUrl = null,
+                                    detail = DetailContent.NearbyDetail(ev),
+                                )
+                            }
+                        }
+                        else -> { // "Weekend Plans"
+                            nearbyPool
+                                .sortedBy { it.distanceKm }
+                                .take(8)
+                                .map { ev ->
+                                    val feeLabel = if ((ev.minBill ?: 0.0) <= 0.0) {
+                                        "Free"
+                                    } else {
+                                        Formatting.formatLocalCurrency(ev.minBill, ev.city)
+                                    }
+                                    VibeMatch(
+                                        id = "vibe_wknd_${ev.id}",
+                                        badge = ev.category.ifBlank { "Weekend Plan" },
+                                        accent = ElectricCyan,
+                                        title = ev.title,
+                                        subtitle = "${ev.venueOrBrand} · ${ev.city} · $feeLabel · ${String.format("%.1f", ev.distanceKm)} km",
+                                        imageUrl = null,
+                                        detail = DetailContent.NearbyDetail(ev),
+                                    )
+                                }
                         }
                     }
-                } else {
-                    val nearbyMatch = state.nearbyItems.firstOrNull {
-                        if (selectedMood == "Free Tonight") (it.minBill ?: 1.0) <= 0.0 else !it.isOffer
-                    } ?: state.nearbyItems.firstOrNull()
-                    if (nearbyMatch != null) {
+                }
+                val safeVibeIndex = if (vibeMatches.isEmpty()) 0 else vibeMatchIndex % vibeMatches.size
+                val activeMatch = vibeMatches.getOrNull(safeVibeIndex)
+
+                if (activeMatch != null) {
+                    AnimatedContent(
+                        targetState = activeMatch,
+                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                        label = "vibeMatchCard",
+                    ) { match ->
+                        val resolvedArt = remember(match.imageUrl) {
+                            Formatting.resolveImageUrl(match.imageUrl)
+                        }
+                        var artFailed by remember(resolvedArt) { mutableStateOf(false) }
+
                         Surface(
                             modifier = Modifier
                                 .padding(horizontal = 16.dp)
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .border(1.dp, tabAccent.borderTint, RoundedCornerShape(16.dp))
-                                .clickable { onOpenDetail(DetailContent.NearbyDetail(nearbyMatch)) },
+                                .clip(RoundedCornerShape(18.dp))
+                                .border(1.dp, match.accent.copy(alpha = 0.42f), RoundedCornerShape(18.dp))
+                                .clickable { onOpenDetail(match.detail) },
                             color = SpotinGlassCardFill,
+                            shape = RoundedCornerShape(18.dp),
                         ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
-                                Text("Matched for $selectedMood", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
-                                Text(nearbyMatch.title, style = MaterialTheme.typography.titleMedium, color = SpotinTextPrimary)
-                                Text("${nearbyMatch.venueOrBrand} · ${nearbyMatch.city}", style = MaterialTheme.typography.bodySmall, color = SpotinTextMuted)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(68.dp)
+                                        .height(86.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(
+                                            Brush.linearGradient(
+                                                colors = listOf(
+                                                    match.accent.copy(alpha = 0.34f),
+                                                    Color(0xFF15131E),
+                                                )
+                                            )
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (resolvedArt != null && !artFailed) {
+                                        AsyncImage(
+                                            model = resolvedArt,
+                                            contentDescription = match.title,
+                                            contentScale = ContentScale.Crop,
+                                            onError = { artFailed = true },
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = if (match.detail is DetailContent.NearbyDetail) {
+                                                Icons.Rounded.LocationOn
+                                            } else {
+                                                Icons.Rounded.AutoAwesome
+                                            },
+                                            contentDescription = null,
+                                            tint = match.accent,
+                                            modifier = Modifier.size(28.dp),
+                                        )
+                                    }
+                                }
+
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Surface(
+                                            color = match.accent.copy(alpha = 0.18f),
+                                            shape = RoundedCornerShape(50),
+                                        ) {
+                                            Text(
+                                                text = match.badge,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = match.accent,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                        match.rating?.let { score ->
+                                            Text(
+                                                text = "★ ${String.format("%.1f", score)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = AccentMoviesAmber,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                        }
+                                    }
+
+                                    Text(
+                                        text = match.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = SpotinTextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+
+                                    Text(
+                                        text = match.subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = SpotinTextMuted,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "Tap for details · ${safeVibeIndex + 1}/${vibeMatches.size}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = SpotinTextMuted,
+                                        )
+                                        if (vibeMatches.size > 1) {
+                                            Surface(
+                                                onClick = { vibeMatchIndex = (safeVibeIndex + 1) % vibeMatches.size },
+                                                color = Color(0x1FFFFFFF),
+                                                shape = RoundedCornerShape(50),
+                                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x2EFFFFFF)),
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                                ) {
+                                                    Text(
+                                                        text = "Next pick",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = SpotinTextPrimary,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                    )
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.ChevronRight,
+                                                        contentDescription = "Cycle match",
+                                                        tint = SpotinTextPrimary,
+                                                        modifier = Modifier.size(14.dp),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

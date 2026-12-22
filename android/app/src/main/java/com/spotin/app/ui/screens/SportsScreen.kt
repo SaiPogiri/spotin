@@ -1,6 +1,5 @@
 package com.spotin.app.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -52,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.spotin.app.data.Formatting
 import com.spotin.app.model.DetailContent
 import com.spotin.app.model.SpotinUiState
+import com.spotin.app.model.toNearbyItem
 import com.spotin.app.ui.components.LivePulseDot
 import com.spotin.app.ui.components.VerificationBadgeChip
 import com.spotin.app.ui.theme.LocalSpotinTabAccent
@@ -283,6 +282,9 @@ fun SportsScreen(
                     val goingTotal = event.baseGoingCount + if (isGoing) 1 else 0
 
                     Surface(
+                        onClick = {
+                            onOpenDetail(DetailContent.NearbyDetail(event.toNearbyItem()))
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .border(1.dp, tabAccent.borderTint, RoundedCornerShape(20.dp)),
