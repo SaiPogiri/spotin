@@ -37,7 +37,7 @@ flowchart TB
         DB["Appwrite TablesDB: spotin_db\nID: 6b2560ea0007d621f443\nPublic Catalog (read:any, rowSecurity:false)\nUser/Social (create:users, rowSecurity:true)"]
     end
 
-    subgraph Automation["CI/CD & Scheduled Ingestion — GitHub Actions (7 Workflows + Dependabot)"]
+    subgraph Automation["CI/CD & Scheduled Ingestion — GitHub Actions (7 Workflows)"]
         GHA_CI["ci.yml (PR + main gate)\nnode --test (12 tests) + tsc + vite build\n+ JSON & script syntax checks"]
         GHA_SYNC["sync-feeds.yml\ncron: 17 */2 * * * (every 2h)\nscripts/sync-feeds.mjs + Feed Health + cleanup-db.mjs\n+ optional ALERT_WEBHOOK_URL"]
         GHA_WEB["deploy-web.yml\npush web/** -> tsc + vite build\n-> wrangler deploy"]
@@ -99,7 +99,7 @@ flowchart TB
 
 ## 3. CI/CD & Automation Evidence (Implementation Evidence)
 
-> All 7 workflows below exist in `.github/workflows/` (plus weekly `.github/dependabot.yml` updates for `web`, `scripts`, `android` Gradle, and `github-actions`). Execution history and pass/fail badges are **not** stored in this workspace — link directly to the GitHub Actions tab or add verified run links before claiming passing status.
+> All 7 workflows below exist in `.github/workflows/`. Execution history and pass/fail badges are **not** stored in this workspace — link directly to the GitHub Actions tab or add verified run links before claiming passing status.
 
 | Workflow | File | Triggers | Key Stages & Guardrails | Secrets / Vars Used |
 | --- | --- | --- | --- | --- |
@@ -136,7 +136,7 @@ flowchart TB
 
 - **Android Binary Hardening & Encrypted Session Storage (`build.gradle.kts`, `proguard-rules.pro`, `AuthProvider.kt`):** Release builds enable `isMinifyEnabled = true` and `isShrinkResources = true` with explicit keep rules and stack-trace line numbers. Appwrite `session_secret` tokens are encrypted at rest via zero-dependency **Android Keystore AES-256-GCM** (`SessionCipher`, `enc:v1:<iv>:<ciphertext>`) with automatic legacy plaintext migration and safe fallback on restricted emulators.
 - **Verified HTTPS App Links (`AndroidManifest.xml`, `web/public/.well-known/assetlinks.json`):** Declares `android:autoVerify="true"` for `https://spotin.spotinmyapps.workers.dev` (awaiting release certificate SHA-256 fingerprint).
-- **Automated PR & `main` CI Gate + Dependency Hygiene (`.github/workflows/ci.yml`, `.github/dependabot.yml`):** Enforces unit tests, script syntax checks, TypeScript typechecking, Vite build, and JSON config validation on every PR and push; weekly Dependabot PRs across all ecosystems.
+- **Automated PR & `main` CI Gate (`.github/workflows/ci.yml`):** Enforces unit tests, script syntax checks, TypeScript typechecking, Vite build, and JSON config validation on every PR and push.
 
 ### Planned / Not Yet Implemented (Keep Clearly Separated)
 - **Distributed Rate Limiting:** Current rate limit store in `web/src/worker.ts` is an in-memory `Map` per Worker isolate (resets on cold start / varies across edge PoPs). Planned upgrade: Cloudflare Rate Limiting rules or KV/Durable Object counter.

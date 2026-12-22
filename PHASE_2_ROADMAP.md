@@ -15,7 +15,7 @@ This document tracks the **zero-cost (free-tier) Phase 2 upgrades** implemented 
 ### Testing, CI/CD & Hygiene
 - **Zero-Dependency Unit Tests (`scripts/tests/spotin-core.test.mjs`, `scripts/package.json`):** Added `npm test` using Node's built-in `node:test` + `node:assert/strict` (no extra packages required) — **12 passing tests across 5 suites** verifying URL sanitization, tracking-param stripping, closed/cancelled event filtering, active 10-day event window checks, title normalization, regional language inference, and `RETENTION_LIMITS` alignment.
 - **PR & `main` CI Gate (`.github/workflows/ci.yml`):** Runs `npm test` (zero-dependency unit tests), `tsc --noEmit`, `vite build`, JSON config validation (`appwrite.config.json`, `web/public/.well-known/assetlinks.json`), `node --check` on sync scripts, and confirms `web/public/_redirects` remains absent.
-- **Weekly Dependency Updates (`.github/dependabot.yml`):** Automated weekly Dependabot PRs for `web/`, `scripts/`, `android/` (Gradle), and `github-actions`.
+- **No Automated Dependabot PR Noise:** Removed `.github/dependabot.yml` so GitHub does not open unsolicited dependency branches or PRs automatically; update dependencies deliberately when needed.
 - **Optional Failure Alert Webhook (`.github/workflows/sync-feeds.yml`):** On sync failure, posts a concise alert containing the Actions run URL to `secrets.ALERT_WEBHOOK_URL` (gracefully skipped if unset).
 - **Removed Duplicate Standalone Worker:** Deleted unused `workers/chat/` (`index.ts` and `wrangler.toml`) because production routes `/api/chat` directly through `web/src/worker.ts`.
 

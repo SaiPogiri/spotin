@@ -52,7 +52,7 @@
 - **Backend SDK:** Appwrite Web SDK (`TablesDB`, `Account`)
 - **Feed Sync Script:** Node.js 22, `node-appwrite`, `fast-xml-parser` (`scripts/sync-feeds.mjs`)
 - **Typography:** Outfit (display), Plus Jakarta Sans (body), JetBrains Mono (tabular metadata & checksums)
-- **CI/CD & Security:** 7 GitHub Actions workflows including PR/`main` CI gate (`ci.yml`), Cloudflare Workers deploy (`deploy-web.yml`), 2-hour scheduled sync (`sync-feeds.yml` with Feed Health table & optional `ALERT_WEBHOOK_URL`), automated APK releases (`build-android.yml`), weekly Dependabot updates (`dependabot.yml`), zero-dependency `node:test` unit tests (`scripts/tests/spotin-core.test.mjs`), Android R8 shrinking, **Android Keystore AES-256-GCM** session encryption, and App Links (`assetlinks.json`).
+- **CI/CD & Security:** 7 GitHub Actions workflows including PR/`main` CI gate (`ci.yml`), Cloudflare Workers deploy (`deploy-web.yml`), 2-hour scheduled sync (`sync-feeds.yml` with Feed Health table & optional `ALERT_WEBHOOK_URL`), automated APK releases (`build-android.yml`), zero-dependency `node:test` unit tests (`scripts/tests/spotin-core.test.mjs`), Android R8 shrinking, **Android Keystore AES-256-GCM** session encryption, and App Links (`assetlinks.json`).
 
 ## Environment Variables
 
