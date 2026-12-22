@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client, Query, TablesDB } from "node-appwrite";
+import { RETENTION_LIMITS } from "./lib/validators.mjs";
 
 const DEFAULT_DB_ID = (
   process.env.APPWRITE_DATABASE_ID ||
@@ -9,14 +10,7 @@ const DEFAULT_DB_ID = (
   "6b2560ea0007d621f443"
 ).trim();
 
-export const RETENTION_POLICY = {
-  expiredEventsGraceHours: 2,
-  upcomingEventsWindowDays: 10,
-  maxLocalEventsRows: 180,
-  maxEntertainmentRows: 220,
-  maxNewsRows: 120,
-  maxNewsAgeDays: 14,
-};
+export const RETENTION_POLICY = RETENTION_LIMITS;
 
 const CLOSED_OR_CANCELLED_STATUSES = new Set([
   "cancelled",

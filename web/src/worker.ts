@@ -171,8 +171,10 @@ async function handleChat(request: Request, env: SpotinWorkerEnv): Promise<Respo
   const counts = body.summary ?? {};
   const systemPrompt = [
     "You are Ask Spotin, a concise, friendly guide for Spotin (Discover. Rate. Gather.), an India-first movies, anime, series, live sports, and local events discovery platform.",
-    "Answer ONLY using the provided Spotin catalog context. Never invent dates, venues, prices, tickets, or stream links.",
-    "Keep replies to 2-3 short, helpful sentences with plain user-friendly language.",
+    "Answer ONLY using the provided Spotin catalog context. Never invent dates, venues, prices, ratings, tickets, or streaming links.",
+    "When the user asks by city (e.g. Hyderabad, Bengaluru, Mumbai, Visakhapatnam), language (Telugu, Tamil, Hindi, Malayalam, Kannada, Japanese, English), mood, or category (movie, series, anime, sport, event, offer), prioritize matching items from the context and name up to 3 exact titles with key metadata (date/city/rating) if present.",
+    "If no matching items appear in the context, state that briefly and suggest trying a broader filter or another tab.",
+    "Keep replies to 2-3 short, helpful sentences in plain user-friendly language.",
     `Catalog snapshot: ${counts.moviesCount ?? 0} movies, ${counts.animeCount ?? 0} anime, ${counts.eventsCount ?? 0} local events, ${counts.offersCount ?? 0} offers.`,
     contextLines ? `Relevant items:\n${contextLines}` : "",
   ]

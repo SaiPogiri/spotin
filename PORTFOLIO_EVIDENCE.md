@@ -6,7 +6,7 @@
 > - Workflow entries below are **implementation evidence** (configuration verified in `.github/workflows/*.yml`), **not** live passing-status badges.
 
 **Repository URL (referenced in `build-android.yml`):** `https://github.com/SaiPogiri/spotin`  
-**Live Production URL (referenced in `build.gradle.kts`, `workers/chat/wrangler.toml`, `qa-smoke-test.mjs`):** `https://spotin.spotinmyapps.workers.dev`  
+**Live Production URL (referenced in `build.gradle.kts`, `qa-smoke-test.mjs`, `AndroidManifest.xml`):** `https://spotin.spotinmyapps.workers.dev`  
 **Android Direct Release APK URL:** `https://github.com/SaiPogiri/spotin/releases/latest/download/spotin.apk`
 
 ---
@@ -37,11 +37,12 @@ flowchart TB
         DB["Appwrite TablesDB: spotin_db\nID: 6b2560ea0007d621f443\nPublic Catalog (read:any, rowSecurity:false)\nUser/Social (create:users, rowSecurity:true)"]
     end
 
-    subgraph Automation["CI/CD & Scheduled Ingestion — GitHub Actions"]
-        GHA_SYNC["sync-feeds.yml\ncron: 17 */2 * * * (every 2h)\nscripts/sync-feeds.mjs + cleanup-db.mjs"]
+    subgraph Automation["CI/CD & Scheduled Ingestion — GitHub Actions (7 Workflows + Dependabot)"]
+        GHA_CI["ci.yml (PR + main gate)\nnode --test (12 tests) + tsc + vite build\n+ JSON & script syntax checks"]
+        GHA_SYNC["sync-feeds.yml\ncron: 17 */2 * * * (every 2h)\nscripts/sync-feeds.mjs + Feed Health + cleanup-db.mjs\n+ optional ALERT_WEBHOOK_URL"]
         GHA_WEB["deploy-web.yml\npush web/** -> tsc + vite build\n-> wrangler deploy"]
-        GHA_AND["build-android.yml\npush android/** -> JDK 17 + Gradle 8.11.1\n-> SHA-256 + GitHub Release APK"]
-        GHA_SCHEMA["appwrite-sync.yml & set-permissions.yml\nCLI schema push + role/permission matrix"]
+        GHA_AND["build-android.yml\npush android/** -> JDK 17 + Gradle 8.11.1 (R8)\n-> SHA-256 + GitHub Release APK"]
+        GHA_SCHEMA["appwrite-sync.yml & set-permissions.yml\nCLI schema push (incl. language/platform)\n+ role/permission matrix"]
         GHA_QA["qa-smoke-test.yml (workflow_dispatch)\nE2E smoke test + auto-cleanup"]
     end
 
@@ -75,12 +76,11 @@ flowchart TB
 ```
 
 ### Component Breakdown
-- **Spotin Web / PWA (`web/`):** React 19 SPA compiled with Vite 8 and Tailwind CSS v4. Serves an interactive dark Leaflet map with local India boundary corrections (`india_boundary_corrections.pmtiles`), PWA manifest, and Service Worker (`web/public/sw.js` v3) implementing network-first navigation/sports, cache-first fonts, and stale-while-revalidate static assets.
-- **Native Android App (`android/`):** Standalone Kotlin + Jetpack Compose + Material 3 app (`com.spotin.app`, no WebView wrapper). Uses OkHttp, Coil, and Navigation Compose, connects to the same Appwrite backend and `POST /api/chat` endpoint, and caches catalog/hosted-event state in `SharedPreferences`.
-- **Cloudflare Worker Edge (`web/src/worker.ts`):** Single edge entry point (`run_worker_first: ["/api/*"]`) that injects strict security headers across every response, serves the SPA bundle via `env.ASSETS`, proxies `POST /api/chat` to Workers AI (`@cf/meta/llama-3.1-8b-instruct`), and runs live on-demand event aggregation at `GET /api/events` (cached 15 minutes via `Cache-Control: public, max-age=900`).
+- **Spotin Web / PWA (`web/`):** React 19 SPA compiled with Vite 8 and Tailwind CSS v4. Serves an interactive dark Leaflet map with local India boundary corrections (`india_boundary_corrections.pmtiles`), RFC 5545 `.ics` calendar export (`web/src/lib/ics.ts`), Digital Asset Links (`web/public/.well-known/assetlinks.json`), PWA manifest, and Service Worker (`web/public/sw.js` v3) implementing network-first navigation/sports, cache-first fonts, and stale-while-revalidate static assets.
+- **Native Android App (`android/`):** Standalone Kotlin + Jetpack Compose + Material 3 app (`com.spotin.app`, no WebView wrapper). Uses OkHttp, Coil, and Navigation Compose, enables R8 shrinking/obfuscation in release builds, encrypts `session_secret` at rest via **Android Keystore AES-256-GCM**, declares HTTPS **App Links** (`autoVerify="true"`), connects to the same Appwrite backend and `POST /api/chat` endpoint, and caches catalog/hosted-event state locally.
+- **Cloudflare Worker Edge (`web/src/worker.ts`):** Single edge entry point (`run_worker_first: ["/api/*"]`) that injects strict security headers across every response, serves the SPA bundle via `env.ASSETS`, proxies `POST /api/chat` to Workers AI (`@cf/meta/llama-3.1-8b-instruct`) with city/language/mood/category grounding instructions, and runs live on-demand event aggregation at `GET /api/events` (cached 15 minutes via `Cache-Control: public, max-age=900`). The legacy duplicate `workers/chat/` directory has been removed.
 - **Dual AI Fallback (`SpotinAssistantAdapter.ts` / `SpotinAssistantAdapter.kt`):** Both Web and Android send compact catalog context (up to 12 items, query capped at 260 chars) to `/api/chat`. Whenever AI is unavailable, rate-limited (`429`), errors, times out (`9s` on Android), or returns `{ fallback: true }`, both clients seamlessly switch to `LocalSpotinAssistantAdapter`.
-- **Appwrite TablesDB (`spotin_db`, `appwrite.config.json`):** Separates public read-only catalog tables (`entertainment_items`, `promotions`, `news_feed`) from row-security-protected user/community tables (`watchlists`, `local_events`, `event_members`, `event_messages`).
-- **Note on Standalone Worker:** A separate `workers/chat/` directory (`spotin-chat`) also exists as an optional standalone AI proxy using `ALLOWED_ORIGIN` CORS restrictions; production Web routing currently uses `web/src/worker.ts`.
+- **Appwrite TablesDB (`spotin_db`, `appwrite.config.json`):** Separates public read-only catalog tables (`entertainment_items` with `language`, `platform`, and `idx_entertainment_language`; `promotions`; `news_feed`) from row-security-protected user/community tables (`watchlists`, `local_events`, `event_members`, `event_messages`).
 
 ---
 
@@ -99,13 +99,14 @@ flowchart TB
 
 ## 3. CI/CD & Automation Evidence (Implementation Evidence)
 
-> All 6 workflows below exist in `.github/workflows/`. Execution history and pass/fail badges are **not** stored in this workspace — link directly to the GitHub Actions tab or add verified run links before claiming passing status.
+> All 7 workflows below exist in `.github/workflows/` (plus weekly `.github/dependabot.yml` updates for `web`, `scripts`, `android` Gradle, and `github-actions`). Execution history and pass/fail badges are **not** stored in this workspace — link directly to the GitHub Actions tab or add verified run links before claiming passing status.
 
 | Workflow | File | Triggers | Key Stages & Guardrails | Secrets / Vars Used |
 | --- | --- | --- | --- | --- |
+| **CI Gate** | `.github/workflows/ci.yml` | `pull_request` (`main`), `push` (`main`) | Runs zero-dependency `node:test` suite (`scripts`), `node --check` on sync scripts, `tsc --noEmit`, `vite build`, JSON config validation (`appwrite.config.json`, `assetlinks.json`), and asserts `web/public/_redirects` is absent. Permissions: `contents: read`. Timeout: 10m. | None required |
 | **Deploy Web to Cloudflare Workers** | `.github/workflows/deploy-web.yml` | `push` to `main` (`web/**`, workflow file), `workflow_dispatch` | `concurrency` (`cancel-in-progress: true`), `npm ci`, `tsc --noEmit`, `npm run build`, `wrangler deploy --config web/wrangler.jsonc`. Timeout: 10m. Permissions: `contents: read`, `deployments: write`. | Secret: `CLOUDFLARE_API_TOKEN`; Vars: `CLOUDFLARE_ACCOUNT_ID`, `VITE_APPWRITE_*`, `VITE_APK_DOWNLOAD_URL` |
-| **Sync Live Feeds to Appwrite** | `.github/workflows/sync-feeds.yml` | `schedule` (`cron: "17 */2 * * *"` — off-peak every 2h), `workflow_dispatch` | `concurrency` (`cancel-in-progress: false`), runs `node scripts/sync-feeds.mjs` (media APIs, RSS, regional events, then `cleanup-db.mjs`). Timeout: 10m. Permissions: `contents: read`. | Secrets: `APPWRITE_API_KEY`, `OMDB_API_KEY`, `YOUTUBE_API_KEY`; Vars: `VITE_APPWRITE_*` |
-| **Build & Release Android APK** | `.github/workflows/build-android.yml` | `push` to `main` (`android/**`, workflow file), `workflow_dispatch` | JDK 17 + Gradle 8.11.1. Signed release if keystore secrets exist, else debug preview fallback. Always deletes temporary keystore (`if: always()`). Computes SHA-256 checksum, writes `$GITHUB_STEP_SUMMARY`, publishes `spotin.apk` + `.sha256` to GitHub Releases. Timeout: 25m. | Secrets: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`; Vars: `VITE_APPWRITE_*` |
+| **Sync Live Feeds to Appwrite** | `.github/workflows/sync-feeds.yml` | `schedule` (`cron: "17 */2 * * *"` — off-peak every 2h), `workflow_dispatch` | `concurrency` (`cancel-in-progress: false`), runs `node scripts/sync-feeds.mjs` (media APIs, RSS, regional events, Feed Health summary, then `cleanup-db.mjs`), plus optional `ALERT_WEBHOOK_URL` notification on failure. Timeout: 10m. Permissions: `contents: read`. | Secrets: `APPWRITE_API_KEY`, `OMDB_API_KEY`, `YOUTUBE_API_KEY`, optional `ALERT_WEBHOOK_URL`; Vars: `VITE_APPWRITE_*` |
+| **Build & Release Android APK** | `.github/workflows/build-android.yml` | `push` to `main` (`android/**`, workflow file), `workflow_dispatch` | JDK 17 + Gradle 8.11.1 (R8 shrinking + resource shrinking enabled on `release`). Signed release if keystore secrets exist, else debug preview fallback. Always deletes temporary keystore (`if: always()`). Computes SHA-256 checksum, writes `$GITHUB_STEP_SUMMARY`, publishes `spotin.apk` + `.sha256` to GitHub Releases. Timeout: 25m. | Secrets: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`; Vars: `VITE_APPWRITE_*` |
 | **Sync Appwrite TablesDB Schema** | `.github/workflows/appwrite-sync.yml` | `push` to `main` (`appwrite.config.json`, workflow file), `workflow_dispatch` | Installs `appwrite-cli`, authenticates via secret API key, runs `appwrite push tables --all --force`. Timeout: 5m. | Secret: `APPWRITE_API_KEY`; Vars: `VITE_APPWRITE_*` |
 | **Set Appwrite Table Permissions** | `.github/workflows/set-permissions.yml` | `push` to `main` (`scripts/set-permissions.mjs`, workflow file), `workflow_dispatch` | Enforces repo-managed table permission matrix (`read(any)` catalog vs `rowSecurity: true` user tables). Exits non-zero if any update fails. Timeout: 5m. | Secret: `APPWRITE_API_KEY`; Vars: `VITE_APPWRITE_*` |
 | **QA Smoke Test (Appwrite E2E)** | `.github/workflows/qa-smoke-test.yml` | `workflow_dispatch` (optional masked `temp_password` input) | Masks optional input via `::add-mask::`; defaults to ephemeral per-run CSPRNG password. Runs `scripts/qa-smoke-test.mjs` and writes Markdown report to `$GITHUB_STEP_SUMMARY`. Timeout: 5m. | Secret: `APPWRITE_API_KEY`; Vars: `VITE_APPWRITE_*` |
@@ -133,10 +134,14 @@ flowchart TB
 - **URL & Input Sanitization (`web/src/worker.ts`):** `cleanHttpsUrl` upgrades `http://` to `https://`, validates `URL.protocol === "https:"`, and strips tracking parameters (`utm_*`, `fbclid`, `gclid`). `decodeEntities` strips HTML tags from scraped JSON-LD fields.
 - **Least-Privilege Workflow Permissions:** All workflows default to `contents: read` except `deploy-web.yml` (`deployments: write`) and `build-android.yml` (`contents: write` for GitHub Releases).
 
+- **Android Binary Hardening & Encrypted Session Storage (`build.gradle.kts`, `proguard-rules.pro`, `AuthProvider.kt`):** Release builds enable `isMinifyEnabled = true` and `isShrinkResources = true` with explicit keep rules and stack-trace line numbers. Appwrite `session_secret` tokens are encrypted at rest via zero-dependency **Android Keystore AES-256-GCM** (`SessionCipher`, `enc:v1:<iv>:<ciphertext>`) with automatic legacy plaintext migration and safe fallback on restricted emulators.
+- **Verified HTTPS App Links (`AndroidManifest.xml`, `web/public/.well-known/assetlinks.json`):** Declares `android:autoVerify="true"` for `https://spotin.spotinmyapps.workers.dev` (awaiting release certificate SHA-256 fingerprint).
+- **Automated PR & `main` CI Gate + Dependency Hygiene (`.github/workflows/ci.yml`, `.github/dependabot.yml`):** Enforces unit tests, script syntax checks, TypeScript typechecking, Vite build, and JSON config validation on every PR and push; weekly Dependabot PRs across all ecosystems.
+
 ### Planned / Not Yet Implemented (Keep Clearly Separated)
 - **Distributed Rate Limiting:** Current rate limit store in `web/src/worker.ts` is an in-memory `Map` per Worker isolate (resets on cold start / varies across edge PoPs). Planned upgrade: Cloudflare Rate Limiting rules or KV/Durable Object counter.
-- **Android Binary Hardening & Encrypted Storage:** `android/app/build.gradle.kts` currently sets `isMinifyEnabled = false` and `isShrinkResources = false`, and `AuthProvider.kt` stores session metadata in standard `SharedPreferences("spotin_auth_prefs", MODE_PRIVATE)`. Planned upgrades: enable R8 shrinking/obfuscation and migrate tokens to Android Keystore / `EncryptedSharedPreferences`.
-- **Automated Unit/Integration Test Suite & PR Checks:** No `*.test.*` / `*.spec.*` / `*Test.kt` suite or PR-gate workflow currently exists.
+- **Android Automated Unit/UI Tests (`JUnit` / Compose):** JVM and instrumented Android tests are not yet implemented.
+- **Release App Links Fingerprint & Custom Domain:** Replace `REPLACE_WITH_RELEASE_CERT_SHA256` in `assetlinks.json` once release keystore signing is enabled.
 - **Strict HSTS / Subresource Integrity & Dynamic `ALLOWED_ORIGIN` Validation:** Worker relies on Cloudflare platform defaults for HSTS; CSP uses `connect-src 'self' https:` and `img-src 'self' data: https:` to accommodate varied external media APIs.
 
 ---
@@ -145,13 +150,13 @@ flowchart TB
 
 | Area | What Actually Exists | Source / How Verified |
 | --- | --- | --- |
-| **Unit / Component Test Suite** | **None present.** Zero `*.test.*`, `*.spec.*`, or `*Test.kt` files exist in the repository. | Workspace search (`find` across repo excluding `node_modules`/`.git`) |
-| **Static Type & Build Verification** | `tsc --noEmit` + `vite build` enforced in `deploy-web.yml` and root `package.json` (`npm run lint`, `npm run build`). | `.github/workflows/deploy-web.yml`, `web/package.json` |
+| **Zero-Dependency Unit Test Suite** | **12 passing tests across 5 suites** (`node:test` + `node:assert/strict`, zero `node_modules` required) covering HTTPS URL hygiene, tracking-param stripping, closed/cancelled event filtering, 10-day event window checks, title normalization, regional language inference, and `RETENTION_LIMITS` single-source alignment. | `scripts/tests/spotin-core.test.mjs` (`npm test --prefix scripts` -> `pass 12, fail 0`) |
+| **Static Type, Syntax & Build Verification** | `node --check` on sync scripts, `tsc --noEmit`, `vite build`, and JSON config validation enforced in `ci.yml` and `deploy-web.yml`. | `.github/workflows/ci.yml`, `.github/workflows/deploy-web.yml` |
 | **End-to-End Smoke Test** | `scripts/qa-smoke-test.mjs` (triggered via `qa-smoke-test.yml`): ensures 2 QA accounts with ephemeral CSPRNG password, tests unauthenticated guest reads across 4 catalog tables, creates a `[QA-TEST]` event with owner-only edit/delete permissions, verifies immediate guest visibility, deletes the test row in `finally`, and writes a Markdown report to `$GITHUB_STEP_SUMMARY`. | `scripts/qa-smoke-test.mjs` |
-| **Network Retry & Backoff** | `fetchWithRetry` in `scripts/sync-feeds.mjs`: `AbortSignal.timeout(12000)`, up to 2 retries (`retries = 2`), honors HTTP `429` `Retry-After` capped at 15s (or linear fallback `2500ms * (attempt + 1)`). | `scripts/sync-feeds.mjs:371-405` |
-| **Automated Data Retention & Hygiene** | `RETENTION_POLICY` in `scripts/cleanup-db.mjs`: deletes completed events (`>2h` past end/start), cancelled/closed/sold-out events, and synced events `>10d` ahead; cascades deletes to `event_members` & `event_messages`; caps `local_events` at `180`, `entertainment_items` at `220`, `news_feed` at `120` rows (`<=14d` old). Writes DB hygiene table to `$GITHUB_STEP_SUMMARY`. | `scripts/cleanup-db.mjs:12-19, 74-97` |
+| **Network Retry & Backoff** | `fetchWithRetry` in `scripts/sync-feeds.mjs`: `AbortSignal.timeout(12000)`, up to 2 retries (`retries = 2`), honors HTTP `429` `Retry-After` capped at 15s (or linear fallback `2500ms * (attempt + 1)`). | `scripts/sync-feeds.mjs` |
+| **Feed Health & Automated Retention** | Per-feed **Feed Health** table (`OK`/`SKIP`/`WARN`, item count) written to `$GITHUB_STEP_SUMMARY`; optional `ALERT_WEBHOOK_URL` webhook on failure. `RETENTION_LIMITS` (shared from `scripts/lib/validators.mjs`) deletes completed events (`>2h` past end/start), cancelled/closed/sold-out events, and synced events `>10d` ahead; cascades deletes to `event_members` & `event_messages`; caps `local_events` at `180`, `entertainment_items` at `220`, `news_feed` at `120` rows (`<=14d` old). | `scripts/lib/validators.mjs`, `scripts/cleanup-db.mjs`, `.github/workflows/sync-feeds.yml` |
 | **Offline & AI Fallback Behavior** | Web PWA caches app shell (`spotin-shell-v3`) and static/sports/font assets (`spotin-runtime-v3`). Both Web and Android fall back cleanly to `LocalSpotinAssistantAdapter` if `/api/chat` times out (`9s` Android OkHttp call timeout), hits `429`, or returns `{ fallback: true }`. | `web/public/sw.js`, `web/src/lib/ai/SpotinAssistantAdapter.ts`, `android/.../SpotinAssistantAdapter.kt` |
-| **Observability / Monitoring** | Console logging + GitHub Actions `$GITHUB_STEP_SUMMARY` tables for sync counts, DB hygiene, QA smoke checks, and APK SHA-256. No external APM/Sentry/uptime monitoring wired (`ENABLE_ANALYTICS` defaults to `false`). | `scripts/*.mjs`, `build-android.yml`, `android/app/build.gradle.kts:87` |
+| **Observability / Monitoring** | Console logging + GitHub Actions `$GITHUB_STEP_SUMMARY` tables for sync counts, Feed Health, DB hygiene, QA smoke checks, and APK SHA-256 + optional `ALERT_WEBHOOK_URL` failure alerts. No external APM/Sentry wired (`ENABLE_ANALYTICS` defaults to `false`). | `scripts/*.mjs`, `build-android.yml`, `sync-feeds.yml`, `android/app/build.gradle.kts:87` |
 
 ---
 

@@ -34,6 +34,7 @@ import { ReportIssueModal } from "./ReportIssueModal";
 import { ReviewsAndComments } from "./ReviewsAndComments";
 import { VerificationBadge } from "./VerificationBadge";
 import { formatLocalCurrency } from "../lib/currency";
+import { downloadEventIcs } from "../lib/ics";
 import { resolveSourceInfo } from "../lib/sourceLinks";
 import {
   fetchEventMembers,
@@ -1404,15 +1405,62 @@ export function DetailModal({
               )}
 
               {calendarUrl && (
-                <a
-                  href={calendarUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="spotin-btn-secondary inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold whitespace-nowrap shrink-0"
-                >
-                  <CalendarPlus className="h-3.5 w-3.5 text-[var(--accent-soft)]" aria-hidden={true} />
-                  <span>Add to Google Calendar</span>
-                </a>
+                <>
+                  <a
+                    href={calendarUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="spotin-btn-secondary inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold whitespace-nowrap shrink-0"
+                  >
+                    <CalendarPlus className="h-3.5 w-3.5 text-[var(--accent-soft)]" aria-hidden={true} />
+                    <span>Add to Google Calendar</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const ok =
+                        item.kind === "event"
+                          ? downloadEventIcs({
+                              id: item.data.$id,
+                              title,
+                              startDate: item.data.start_date,
+                              endDate: item.data.end_date,
+                              description: `${item.data.category} at ${item.data.venue}, ${item.data.city}`,
+                              location: canSeeExactAddress && item.data.address
+                                ? `${item.data.venue}, ${item.data.address}, ${item.data.city}`
+                                : `${item.data.venue}, ${item.data.city}`,
+                              url: sourceInfo.url,
+                            })
+                          : item.kind === "entertainment" && item.data.release_date
+                            ? downloadEventIcs({
+                                id: item.data.$id,
+                                title: `${title} (${category})`,
+                                startDate: item.data.release_date,
+                                description: item.data.synopsis ?? "Saved from Spotin",
+                                url: sourceInfo.url,
+                              })
+                            : item.kind === "sport"
+                              ? downloadEventIcs({
+                                  id: item.data.id,
+                                  title,
+                                  startDate: item.data.startTimeIso,
+                                  description: item.data.competition,
+                                  location: item.data.venue,
+                                  url: sourceInfo.url,
+                                })
+                              : false;
+                      onNotify?.(
+                        ok
+                          ? "Calendar file (.ics) downloaded."
+                          : "Could not create calendar file for this item."
+                      );
+                    }}
+                    className="spotin-btn-secondary inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold whitespace-nowrap shrink-0"
+                  >
+                    <Calendar className="h-3.5 w-3.5 text-[var(--accent-soft)]" aria-hidden={true} />
+                    <span>Add to Calendar (.ics)</span>
+                  </button>
+                </>
               )}
 
               {(item.kind === "event" || item.kind === "promotion") &&

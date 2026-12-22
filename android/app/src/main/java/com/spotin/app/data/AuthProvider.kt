@@ -1,9 +1,17 @@
 package com.spotin.app.data
 
 import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import com.spotin.app.BuildConfig
 import com.spotin.app.config.AppConfig
+import java.security.KeyStore
 import java.util.concurrent.TimeUnit
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -82,7 +90,15 @@ class AppwriteRestAuthProvider(
 
     private fun readStoredSession(): AuthSession? {
         val userId = prefs.getString(KEY_USER_ID, null)?.takeIf { it.isNotBlank() } ?: return null
-        val secret = prefs.getString(KEY_SESSION_SECRET, null)?.takeIf { it.isNotBlank() } ?: return null
+        val rawSecret = prefs.getString(KEY_SESSION_SECRET, null)?.takeIf { it.isNotBlank() } ?: return null
+        val secret = SessionCipher.decrypt(rawSecret) ?: run {
+            clearSession()
+            return null
+        }
+        if (!rawSecret.startsWith(SessionCipher.PREFIX)) {
+            // Migrate legacy plaintext value to AES-256-GCM encrypted form.
+            prefs.edit().putString(KEY_SESSION_SECRET, SessionCipher.encrypt(secret)).apply()
+        }
         val email = prefs.getString(KEY_EMAIL, "").orEmpty()
         val displayName = prefs.getString(KEY_NAME, "")?.takeIf { it.isNotBlank() }
             ?: email.substringBefore("@").ifBlank { "Spotin Member" }
@@ -96,11 +112,14 @@ class AppwriteRestAuthProvider(
 
     private fun saveSession(session: AuthSession) {
         cachedSession = session
+        val storedSecret = session.sessionSecret?.takeIf { it.isNotBlank() }?.let {
+            SessionCipher.encrypt(it)
+        }.orEmpty()
         prefs.edit()
             .putString(KEY_USER_ID, session.userId)
             .putString(KEY_NAME, session.displayName)
             .putString(KEY_EMAIL, session.email)
-            .putString(KEY_SESSION_SECRET, session.sessionSecret.orEmpty())
+            .putString(KEY_SESSION_SECRET, storedSecret)
             .apply()
     }
 
@@ -353,3 +372,73 @@ class AppwriteRestAuthProvider(
         private const val KEY_SESSION_SECRET = "session_secret"
     }
 }
+
+/**
+ * Zero-dependency Android Keystore AES-256-GCM cipher for encrypting session
+ * secrets at rest. Falls back safely to returning the raw value only if the
+ * device Keystore is unavailable (e.g. restricted emulator environments).
+ */
+private object SessionCipher {
+    const val PREFIX = "enc:v1:"
+    private const val KEY_ALIAS = "spotin_session_key_v1"
+    private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
+    private const val TRANSFORMATION = "AES/GCM/NoPadding"
+    private const val GCM_TAG_LENGTH_BITS = 128
+
+    private fun getOrCreateKey(): SecretKey? = try {
+        val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+        val existing = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
+        if (existing != null) {
+            existing
+        } else {
+            val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
+            val spec = KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build()
+            generator.init(spec)
+            generator.generateKey()
+        }
+    } catch (_: Exception) {
+        null
+    }
+
+    fun encrypt(plaintext: String): String {
+        if (plaintext.isBlank()) return ""
+        val key = getOrCreateKey() ?: return plaintext
+        return try {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, key)
+            val iv = cipher.iv
+            val ciphertext = cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8))
+            val ivB64 = Base64.encodeToString(iv, Base64.NO_WRAP)
+            val ctB64 = Base64.encodeToString(ciphertext, Base64.NO_WRAP)
+            "$PREFIX$ivB64:$ctB64"
+        } catch (_: Exception) {
+            plaintext
+        }
+    }
+
+    fun decrypt(stored: String): String? {
+        if (stored.isBlank()) return null
+        if (!stored.startsWith(PREFIX)) return stored
+        val body = stored.removePrefix(PREFIX)
+        val parts = body.split(":", limit = 2)
+        if (parts.size != 2) return null
+        val key = getOrCreateKey() ?: return null
+        return try {
+            val iv = Base64.decode(parts[0], Base64.NO_WRAP)
+            val ciphertext = Base64.decode(parts[1], Base64.NO_WRAP)
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv))
+            String(cipher.doFinal(ciphertext), Charsets.UTF_8).takeIf { it.isNotBlank() }
+        } catch (_: Exception) {
+            null
+        }
+    }
+}
+

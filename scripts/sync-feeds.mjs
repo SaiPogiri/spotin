@@ -4,6 +4,11 @@ import { XMLParser } from "fast-xml-parser";
 import { Client, Permission, Query, Role, TablesDB } from "node-appwrite";
 import { runDbCleanup } from "./cleanup-db.mjs";
 import { fetchRealIndiaEvents } from "./fetch-real-events.mjs";
+import {
+  inferLanguageFromText,
+  normalizeTitleKey,
+  toSafeHttpsUrl,
+} from "./lib/validators.mjs";
 
 const APPWRITE_ENDPOINT = (process.env.APPWRITE_ENDPOINT ?? "").trim();
 const APPWRITE_PROJECT_ID = (process.env.APPWRITE_PROJECT_ID ?? "").trim();
@@ -111,7 +116,20 @@ function createDeterministicRowId(namespace, externalId) {
 }
 
 const sourceFailures = [];
+const sourceHealth = new Map();
+
+function recordSourceHealth(source, status, items = 0, note = "") {
+  const key = String(source ?? "unknown").slice(0, 64);
+  sourceHealth.set(key, {
+    source: key,
+    status, // "ok" | "warn" | "skipped"
+    items: Number.isFinite(items) ? items : 0,
+    note: String(note ?? "").slice(0, 120),
+  });
+}
+
 function recordSourceFailure(source, reason) {
+  recordSourceHealth(source, "warn", 0, reason);
   if (sourceFailures.length >= 25) return;
   sourceFailures.push({
     source: String(source ?? "unknown").slice(0, 80),
@@ -127,33 +145,6 @@ function createEventDedupHash(title, date, city) {
   return crypto.createHash("sha256").update(norm).digest("hex").slice(0, 20);
 }
 
-const TRACKING_QUERY_PARAMS = new Set([
-  "fbclid",
-  "gclid",
-  "dclid",
-  "mc_cid",
-  "mc_eid",
-  "igshid",
-  "ref_src",
-  "ref_url",
-  "spm",
-]);
-
-const BLOCKED_REDIRECT_HOSTS = new Set([
-  "l.facebook.com",
-  "l.instagram.com",
-  "t.co",
-  "bit.ly",
-  "tinyurl.com",
-]);
-
-function normalizeTitleKey(title) {
-  return String(title ?? "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-}
-
 function formatIstTimestamp(date = new Date()) {
   return new Intl.DateTimeFormat("en-IN", {
     timeZone: "Asia/Kolkata",
@@ -165,33 +156,6 @@ function formatIstTimestamp(date = new Date()) {
     second: "2-digit",
     hour12: true,
   }).format(date) + " IST";
-}
-
-function toSafeHttpsUrl(rawUrl) {
-  if (!rawUrl || typeof rawUrl !== "string") return null;
-  const trimmed = rawUrl.trim();
-  if (!trimmed) return null;
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol !== "https:") return null;
-    const host = parsed.hostname.toLowerCase();
-    if (
-      BLOCKED_REDIRECT_HOSTS.has(host) ||
-      ((host === "google.com" || host.endsWith(".google.com")) &&
-        parsed.pathname === "/url")
-    ) {
-      return null;
-    }
-    for (const key of Array.from(parsed.searchParams.keys())) {
-      const lowerKey = key.toLowerCase();
-      if (lowerKey.startsWith("utm_") || TRACKING_QUERY_PARAMS.has(lowerKey)) {
-        parsed.searchParams.delete(key);
-      }
-    }
-    return parsed.toString();
-  } catch {
-    return null;
-  }
 }
 
 function sanitizeText(input, maxLength = 500) {
@@ -563,11 +527,14 @@ async function fetchTVmazeData() {
           genres,
           synopsis: showSummary,
           official_url: showUrl,
+          language: sanitizeText(show.language || "", 32) || null,
+          platform: networkName || null,
         },
       });
     }
   }
 
+  recordSourceHealth("tvmaze", entertainment.length > 0 ? "ok" : "warn", entertainment.length, `${news.length} schedule items`);
   console.log(
     `[sync] TVmaze (today + ${TVMAZE_LOOKAHEAD_DAYS}d) fetched ${entertainment.length} series and ${news.length} upcoming schedule entries.`
   );
@@ -677,6 +644,7 @@ async function fetchAniListData() {
           genres,
           synopsis: `Episode ${sched.episode} airs ${airDate}. ${synopsis}`.slice(0, 1000),
           official_url: officialUrl,
+          language: "Japanese",
         },
       });
     }
@@ -741,10 +709,12 @@ async function fetchAniListData() {
         genres,
         synopsis,
         official_url: officialUrl,
+        language: "Japanese",
       },
     });
   }
 
+  recordSourceHealth("anilist", entertainment.length > 0 ? "ok" : "warn", entertainment.length, `${news.length} airing highlights`);
   console.log(
     `[sync] AniList fetched ${entertainment.length} anime items and ${news.length} airing schedule highlights.`
   );
@@ -806,10 +776,12 @@ async function fetchJikanAnime() {
           genres,
           synopsis,
           official_url: officialUrl,
+          language: "Japanese",
         },
       });
     }
 
+    recordSourceHealth("jikan", items.length > 0 ? "ok" : "warn", items.length);
     console.log(`[sync] Jikan fetched ${items.length} seasonal SFW anime items.`);
     return items;
   } catch (error) {
@@ -875,10 +847,12 @@ async function fetchKitsuAnime() {
           genres: ["Anime"],
           synopsis,
           official_url: officialUrl,
+          language: "Japanese",
         },
       });
     }
 
+    recordSourceHealth("kitsu", items.length > 0 ? "ok" : "warn", items.length);
     console.log(`[sync] Kitsu fetched ${items.length} airing anime items.`);
     return items;
   } catch (error) {
@@ -1088,7 +1062,12 @@ async function fetchRssFeeds() {
             added += 1;
           }
 
-          if (added > 0) succeededFeeds += 1;
+          if (added > 0) {
+            succeededFeeds += 1;
+            recordSourceHealth(`rss:${feed.name}`, "ok", added);
+          } else {
+            recordSourceHealth(`rss:${feed.name}`, "skipped", 0, "No recent items in window");
+          }
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           recordSourceFailure(feed.name, message);
@@ -1251,6 +1230,20 @@ function writeStepSummary({
     `| Source Warnings | ${sourceFailures.length} |`,
     "",
   ];
+  if (sourceHealth.size > 0) {
+    lines.push("#### Feed Health");
+    lines.push("| Source | Status | Items | Note |");
+    lines.push("| :--- | :---: | :---: | :--- |");
+    const orderedHealth = Array.from(sourceHealth.values()).sort((a, b) => {
+      const rank = { warn: 0, skipped: 1, ok: 2 };
+      return (rank[a.status] ?? 3) - (rank[b.status] ?? 3) || a.source.localeCompare(b.source);
+    });
+    for (const entry of orderedHealth.slice(0, 32)) {
+      const badge = entry.status === "ok" ? "OK" : entry.status === "warn" ? "WARN" : "SKIP";
+      lines.push(`| ${entry.source} | ${badge} | ${entry.items} | ${entry.note || "—"} |`);
+    }
+    lines.push("");
+  }
   if (sourceFailures.length > 0) {
     lines.push("#### Source Warnings (compact)");
     for (const item of sourceFailures.slice(0, 10)) {
@@ -1341,6 +1334,8 @@ async function fetchItunesMovies() {
             genres: [genre, "Movies"].filter(Boolean).slice(0, 4),
             synopsis: synopsis.slice(0, 1000),
             official_url: officialUrl,
+            language: inferLanguageFromText(`${title} ${synopsis}`, chart.region === "IN" ? null : "English"),
+            platform: "Apple TV",
           },
         });
       }
@@ -1351,6 +1346,7 @@ async function fetchItunesMovies() {
   }
 
   movies.sort((a, b) => String(b.data.release_date || "").localeCompare(String(a.data.release_date || "")));
+  recordSourceHealth("itunes_in", movies.length > 0 ? "ok" : "warn", movies.length);
   console.log(`[sync] iTunes IN fetched ${movies.length} structured movies with real release dates.`);
   return movies;
 }

@@ -1,9 +1,0 @@
-name = "spotin-chat"
-main = "src/index.ts"
-compatibility_date = "2026-12-18"
-
-[ai]
-binding = "AI"
-
-[vars]
-ALLOWED_ORIGIN = "https://spotin.spotinmyapps.workers.dev"

@@ -89,6 +89,20 @@
           "format": "url",
           "required": false,
           "array": false
+        },
+        {
+          "key": "language",
+          "type": "varchar",
+          "size": 32,
+          "required": false,
+          "array": false
+        },
+        {
+          "key": "platform",
+          "type": "varchar",
+          "size": 128,
+          "required": false,
+          "array": false
         }
       ],
       "indexes": [
@@ -102,6 +116,12 @@
           "key": "idx_entertainment_type",
           "type": "key",
           "columns": ["type"],
+          "orders": ["ASC"]
+        },
+        {
+          "key": "idx_entertainment_language",
+          "type": "key",
+          "columns": ["language"],
           "orders": ["ASC"]
         },
         {

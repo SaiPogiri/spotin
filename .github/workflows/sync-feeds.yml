@@ -44,3 +44,17 @@ jobs:
           OMDB_API_KEY: ${{ secrets.OMDB_API_KEY }}
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
         run: node scripts/sync-feeds.mjs
+
+      - name: Send optional failure alert webhook
+        if: failure()
+        env:
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$ALERT_WEBHOOK_URL" ]; then
+            echo "ALERT_WEBHOOK_URL not configured — skipping webhook alert."
+            exit 0
+          fi
+          PAYLOAD=$(node -e 'console.log(JSON.stringify({ content: `⚠️ Spotin feed sync failed: ${process.env.RUN_URL}` }))')
+          curl -fsS -H "Content-Type: application/json" -d "$PAYLOAD" "$ALERT_WEBHOOK_URL"
+
