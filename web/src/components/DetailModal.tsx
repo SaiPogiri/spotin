@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { DigitalEventPassModal } from "./DigitalEventPassModal";
 import { EventChatPanel } from "./EventChatPanel";
+import { EventExtrasPanel } from "./EventExtrasPanel";
 import { ReportIssueModal } from "./ReportIssueModal";
 import { ReviewsAndComments } from "./ReviewsAndComments";
 import { VerificationBadge } from "./VerificationBadge";
@@ -1161,6 +1162,23 @@ export function DetailModal({
                 </div>
               );
             })()}
+
+            {/* Live Weather / Rain-Backup + Zero-Fee UPI Bill Split */}
+            {item.kind === "event" && (
+              <EventExtrasPanel
+                eventId={item.data.$id}
+                title={item.data.title}
+                category={item.data.category}
+                city={item.data.city}
+                venue={item.data.venue}
+                startDate={item.data.start_date}
+                mode={item.data.mode}
+                lat={item.data.lat}
+                lng={item.data.lng}
+                defaultEntryFee={item.data.entry_fee}
+                onNotify={onNotify}
+              />
+            )}
 
             {/* Lightweight Group Notes: What to Bring, Private Invite Security & Pass Check-In */}
             {item.kind === "event" &&

@@ -7,10 +7,15 @@ import {
   Lock,
   Share2,
   ShieldAlert,
+  Sparkles,
   UserCheck,
   Users,
   X,
 } from "lucide-react";
+import {
+  parseWhatsAppEventText,
+  QUICK_PLAN_PRESETS,
+} from "../lib/eventForwardParser";
 import {
   ANIME_SUB_TAGS,
   INDIA_EVENT_CATEGORIES,
@@ -127,6 +132,9 @@ export function SubmitDiscoveryModal({
     eventRow?: LocalEventRow;
   } | null>(null);
   const [inviteCopied, setInviteCopied] = useState(false);
+  const [forwardText, setForwardText] = useState("");
+  const [showForwardParser, setShowForwardParser] = useState(false);
+  const [parseFeedback, setParseFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -490,6 +498,88 @@ export function SubmitDiscoveryModal({
             </div>
 
             <form onSubmit={(e) => void handleSubmit(e)} className="mt-5 space-y-4">
+              {/* Quick Spontaneous Plans ("Who's Down Tonight?") & WhatsApp Forward Parser */}
+              <div className="space-y-2.5 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--accent)]">
+                    <Sparkles className="h-3.5 w-3.5" aria-hidden={true} />
+                    <span>Quick Plan or Paste WhatsApp Forward</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowForwardParser((v) => !v)}
+                    className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text)] hover:border-[var(--accent)]/60"
+                  >
+                    {showForwardParser ? "Hide Parser" : "Paste Forward Text"}
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {QUICK_PLAN_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => {
+                        setTitle(preset.title);
+                        setCategory(preset.category);
+                        setMaxGuests(preset.maxGuests);
+                        setWhatToBring(preset.whatToBring);
+                        setIsFreeEvent(preset.isFree);
+                        if (preset.isFree) setEntryFee("0");
+                        setParseFeedback(`Preset applied: ${preset.label}`);
+                      }}
+                      className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--muted)] hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+
+                {showForwardParser && (
+                  <div className="space-y-2 pt-1">
+                    <textarea
+                      rows={3}
+                      value={forwardText}
+                      onChange={(e) => setForwardText(e.target.value)}
+                      placeholder="Paste any messy WhatsApp/Instagram event forward here (e.g. 'Box Cricket tomorrow 7pm @ Rush Arena Vizag, ₹250, need 6 players')..."
+                      className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const parsed = parseWhatsAppEventText(forwardText);
+                        if (parsed.matchedFields.length === 0) {
+                          setParseFeedback("Could not detect event details — try adding venue, city, or time.");
+                          return;
+                        }
+                        if (parsed.title) setTitle(parsed.title);
+                        if (parsed.city) setCity(parsed.city);
+                        if (parsed.venue) setVenue(parsed.venue);
+                        if (parsed.startDateInput) setStartDate(parsed.startDateInput);
+                        if (typeof parsed.isFree === "boolean") setIsFreeEvent(parsed.isFree);
+                        if (parsed.entryFee) setEntryFee(parsed.entryFee);
+                        if (parsed.maxGuests) setMaxGuests(parsed.maxGuests);
+                        if (parsed.category) setCategory(parsed.category);
+                        if (parsed.mode) setMode(parsed.mode);
+                        if (parsed.sourceUrl) setSourceUrl(parsed.sourceUrl);
+                        if (parsed.whatToBring) setWhatToBring(parsed.whatToBring);
+                        setParseFeedback(`Auto-filled: ${parsed.matchedFields.join(", ")}`);
+                      }}
+                      className="spotin-btn-primary inline-flex min-h-[34px] items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" aria-hidden={true} />
+                      <span>Auto-Fill Details</span>
+                    </button>
+                  </div>
+                )}
+
+                {parseFeedback && (
+                  <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-300">
+                    {parseFeedback}
+                  </p>
+                )}
+              </div>
+
               {/* Visibility Toggle */}
               <div className="space-y-2">
                 <span className="block text-xs font-semibold text-[var(--text)]">

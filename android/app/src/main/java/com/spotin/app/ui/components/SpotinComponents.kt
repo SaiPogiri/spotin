@@ -792,6 +792,9 @@ fun SpotinDetailBottomSheet(
                     if (item.details.isNotBlank()) {
                         Text(item.details, style = MaterialTheme.typography.bodyMedium, color = SpotinTextPrimary.copy(alpha = 0.88f))
                     }
+                    if (!item.isOffer) {
+                        EventExtrasSection(item = item)
+                    }
                     if (!item.whatToBring.isNullOrBlank()) {
                         Surface(
                             color = ObsidianSurfaceElevated,

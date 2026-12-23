@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Lock
@@ -55,6 +56,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.spotin.app.data.EventForwardParser
 import com.spotin.app.data.Formatting
 import com.spotin.app.model.NearbyItem
 import com.spotin.app.model.WatchPartyPrefill
@@ -143,6 +145,9 @@ fun SubmitEventSheet(
     var isSubmitting by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
     var createdEvent by remember { mutableStateOf<NearbyItem?>(null) }
+    var showForwardParser by remember { mutableStateOf(false) }
+    var forwardText by remember { mutableStateOf("") }
+    var parseFeedback by remember { mutableStateOf<String?>(null) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -275,6 +280,116 @@ fun SubmitEventSheet(
             ) {
                 Text("Apartments · Friends · Clubs · Any Host", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
                 Text("Host an Event", style = MaterialTheme.typography.headlineSmall, color = SpotinTextPrimary)
+
+                // Quick Plans & WhatsApp Forward Auto-Fill Parser
+                Surface(
+                    color = ObsidianSurfaceElevated,
+                    shape = RoundedCornerShape(16.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, SpotinBorder),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(16.dp))
+                                Text("Quick Plan / Forward", style = MaterialTheme.typography.labelLarge, color = ElectricCyan)
+                            }
+                            OutlinedButton(
+                                onClick = { showForwardParser = !showForwardParser },
+                                shape = RoundedCornerShape(50),
+                            ) {
+                                Text(
+                                    text = if (showForwardParser) "Hide" else "Paste Text",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SpotinTextPrimary,
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            EventForwardParser.quickPresets.forEach { preset ->
+                                FilterChip(
+                                    selected = title == preset.title,
+                                    onClick = {
+                                        title = preset.title
+                                        category = preset.category
+                                        maxGuestsText = preset.maxGuests
+                                        whatToBring = preset.whatToBring
+                                        isFree = preset.isFree
+                                        if (preset.isFree) entryFeeText = "0"
+                                        parseFeedback = "Preset applied: ${preset.label}"
+                                    },
+                                    label = { Text(preset.label, style = MaterialTheme.typography.labelSmall) },
+                                    shape = RoundedCornerShape(50),
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = ObsidianBg,
+                                        labelColor = SpotinTextMuted,
+                                        selectedContainerColor = ElectricCyan.copy(alpha = 0.22f),
+                                        selectedLabelColor = SpotinTextPrimary,
+                                    ),
+                                )
+                            }
+                        }
+
+                        if (showForwardParser) {
+                            OutlinedTextField(
+                                value = forwardText,
+                                onValueChange = { forwardText = it },
+                                placeholder = { Text("Paste WhatsApp/IG forward (e.g. 'Box Cricket tomorrow 7pm @ Rush Arena Vizag, ₹250, need 6 players')") },
+                                modifier = Modifier.fillMaxWidth(),
+                                minLines = 2,
+                                maxLines = 4,
+                            )
+                            Button(
+                                onClick = {
+                                    val parsed = EventForwardParser.parse(forwardText)
+                                    if (parsed.matchedFields.isEmpty()) {
+                                        parseFeedback = "No event details detected — add venue, city, or time."
+                                    } else {
+                                        parsed.title?.let { title = it }
+                                        parsed.city?.let { city = it }
+                                        parsed.venue?.let { venue = it }
+                                        parsed.dateLabel?.let { dateLabel = it }
+                                        parsed.isFree?.let { isFree = it }
+                                        parsed.entryFee?.let { entryFeeText = it }
+                                        parsed.maxGuests?.let { maxGuestsText = it }
+                                        parsed.category?.let { cat ->
+                                            if (GatheringCategories.contains(cat)) category = cat
+                                        }
+                                        parsed.sourceUrl?.let { sourceUrl = it }
+                                        parsed.whatToBring?.let { whatToBring = it }
+                                        parseFeedback = "Auto-filled: ${parsed.matchedFields.joinToString(", ")}"
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = Color.White),
+                                shape = RoundedCornerShape(50),
+                            ) {
+                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Auto-Fill Details", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+
+                        parseFeedback?.let {
+                            Text(it, style = MaterialTheme.typography.labelSmall, color = SpotinSuccess)
+                        }
+                    }
+                }
 
                 // Visibility Toggle
                 Row(
